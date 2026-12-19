@@ -22,6 +22,8 @@ internal static class PetRenameTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B156 pet enchant honors full expiry suppression without the fixed-only switch", ()=>PetEnchantDeadline(true));
+        yield return ("110CN B156 pet enchant preserves an active pet expiry boundary", ()=>PetEnchantDeadline(false));
         yield return("Pet rename native captured request ACK source and N101 encoded boundaries",Wire);
         yield return("Pet rename qualification exact card slot equipped target full identities and unknown resource rejection",Rules);
         yield return("Pet bead enchant consumes one bead and changes only the pet card core",PetEnchant);
@@ -284,5 +286,48 @@ internal static class PetRenameTests
         Check.Equal("黄金波比",names.DefaultName(100330838,catalog.GetPet(100330838)!.ResourceHash)!);
         Check.True(names.DefaultName(63023,new string('0',64)) is null);
         Check.True(catalog.GetPet(63022) is null);return Task.CompletedTask;
+    }
+
+    private static Task PetEnchantDeadline(bool suppressed)
+    {
+        const int end=1900000000;
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var pet=SpecialAssetsTests.Asset(LocalSpecialItemKind.Pet,id:200);
+        byte[] raw=pet.Core153.ToArray();
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(56),end);
+        pet=pet with {Template=pet.Template with {ResourceExpiration=end},Attributes=pet.Attributes with {ExpiresAt=end},Core153=raw.ToImmutableArray()};
+        var character=account.Selected! with {Gameplay=account.Selected!.Gameplay with {SpecialAssets=new([pet])}};
+        account=account with {Selected=character,Characters=[character]};
+        var template=new EquipmentCraftTests.Templates().Get(EquipmentCraftTests.Bead)!;
+        var grant=LocalGiftBoxRules.Grant(template,2,DateTimeOffset.FromUnixTimeSeconds(end-1));
+        var assets=LocalAssetsRules.PlanGrant(account,empty,grant);
+        var bead=assets.Items.Single() with {InstanceId=Guid.NewGuid()};
+        assets=assets with {Items=[bead]};
+        var catalog=new EquipmentCraftTests.Catalog {Enchant=new(EquipmentCraftTests.Bead,EquipmentCraftTests.Card,[0],["[creature]"],[],[200],new('A',64),new('B',64))};
+        var request=new LocalPetEnchantCommand(3,7,pet.Slot,0,bead.Slot);
+        var fixedPolicy=LocalFixedExpirationPolicy.DisableFixedExpirations;
+        var allPolicy=LocalFixedExpirationPolicy.DisableAllItemExpirations;
+        try
+        {
+            LocalFixedExpirationPolicy.DisableFixedExpirations=false;
+            LocalFixedExpirationPolicy.DisableAllItemExpirations=suppressed;
+            LocalPetEnchantPlan Apply()=>LocalPetEnchantRules.Plan(account,assets,request,catalog,end*1000L);
+            if(!suppressed)Check.Throws<InvalidDataException>(()=>Apply());
+            else
+            {
+                var plan=Apply();
+                LocalPetEnchantRules.ValidatePlan(account,assets,plan);
+                var changed=plan.Character.Gameplay.SpecialAssets.Items.Single();
+                Check.Equal((long)end,changed.Attributes.ExpiresAt!.Value);
+                Check.Equal(EquipmentCraftTests.Card,changed.Attributes.Enchantment);
+                Check.Equal(1u,plan.Assets.Items.Single().Count);
+            }
+        }
+        finally
+        {
+            LocalFixedExpirationPolicy.DisableFixedExpirations=fixedPolicy;
+            LocalFixedExpirationPolicy.DisableAllItemExpirations=allPolicy;
+        }
+        return Task.CompletedTask;
     }
 }

@@ -44,8 +44,7 @@ public static class LocalPetEnchantRules
         var pet=state.Items.SingleOrDefault(x=>x.Location==request.List&&x.Slot==request.Slot)
             ??throw new InvalidDataException("Pet enchant target slot is empty");
         if(pet.Template.Kind!=LocalSpecialItemKind.Pet||pet.Pet is null||pet.Attributes.Locked
-            ||LocalFixedExpirationPolicy.EffectiveExpiry(pet) is {} petEnd&&petEnd<=now/1000
-            ||(!LocalFixedExpirationPolicy.DisableFixedExpirations&&pet.Template.ResourceExpiration is {} petResourceEnd&&petResourceEnd<=now/1000)
+            ||LocalFixedExpirationPolicy.IsExpired(pet,now/1000)
             ||!enchant.TargetTemplateIds.IsEmpty&&!enchant.TargetTemplateIds.Contains(pet.Template.TemplateId)
             ||!enchant.LimitedTemplateIds.IsEmpty&&!enchant.LimitedTemplateIds.Contains(pet.Template.TemplateId)
             ||BinaryPrimitives.ReadUInt32LittleEndian(pet.Core153.AsSpan(14,4))!=pet.Attributes.Enchantment
