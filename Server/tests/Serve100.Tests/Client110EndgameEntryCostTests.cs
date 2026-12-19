@@ -19,6 +19,8 @@ public static partial class Client110EndgameEntryCostTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B196 dungeon entry cannot charge a subsequent character selection", () => AdmissionSelection(true));
+        yield return ("110CN B196 dungeon entry can charge the original selection", () => AdmissionSelection(false));
         yield return ("110CN B195 dungeon a prior character's ticket cannot waive fatigue", () => TicketOwner(false));
         yield return ("110CN B195 dungeon a current ticket qualifies its owner at zero fatigue", () => TicketOwner(true));
         yield return ("110CN B94 dungeon White Ocean closed slot cannot waive fatigue",
@@ -72,6 +74,28 @@ public static partial class Client110EndgameEntryCostTests
         yield return ("110CN Wisdom and Watcher prioritize soonest-expiring passes and event/limited time guide stones over permanent stones",
             WisdomAndWatcherEventStoneAndExpiryPassPriority);
     }
+    private static async Task AdmissionSelection(bool reselected)
+    {
+        var now = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.FromHours(8));
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        var executor = new LocalCommerceExecutor(store, new Client110BakalRaidTests.DummyCommerceCatalog(),
+            new SimpleItemTemplates(), new FoundationExecutor(), clock: () => now);
+        await using var session = new GameSession(8, new SeededExecutor(executor));
+        var (account, bag) = CreateAccountAndAssets(session.Id, 3032, "Advanced", 156, []);
+        var channel = new LocalChannelState(LocalChannelKind.Town, Ready: true) { SelectionGeneration = 7 };
+        await session.SubmitAsync(new SeedSnapshotCommand(account, bag, channel));
+        var context = new RouteContext(session, (_, _) => ValueTask.CompletedTask, (_, _) => ValueTask.CompletedTask);
+        var member = new Client110EndgameEntryCostHelper.MemberTarget(context, account.Account, 3032, "Advanced", 1);
+        if (reselected)
+            await session.SubmitAsync(new SeedSnapshotCommand(account, bag, channel with { SelectionGeneration = 8 }));
+        store.Seed(account, bag);
+        var charge = await Client110EndgameEntryCostHelper.TryChargeMembersAsync(
+            [member], "test:b196:entry", "白云溪谷", 30, [], [], [], null, now, default);
+        Check.Equal(!reselected, charge.Success);
+        Check.Equal(reselected ? 156 : 126, (int)store.Account.Selected!.Gameplay.Progression.Fatigue);
+        if (reselected) Check.Equal(bag, store.CurrentAssets);
+    }
+
     private static async Task TicketOwner(bool current)
     {
         await using var session = new GameSession(8, new SeededExecutor(new FoundationExecutor()));

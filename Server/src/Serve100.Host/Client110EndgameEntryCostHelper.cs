@@ -76,7 +76,7 @@ internal static class Client110EndgameEntryCostHelper
         ushort Sequence,
         LocalCommerceOwnerScope? ExpectedScope = null)
     {
-        // Capture the recipient before waiting on any member. Bakal already supplies
+        // Capture the payer and notice recipient before waiting on any member. Bakal already supplies
         // the original selection when it defers synchronization until raid start.
         public LocalCommerceOwnerScope? NoticeScope { get; } = ExpectedScope ?? Capture(Context, Account, CharacterId);
 
@@ -207,6 +207,8 @@ internal static class Client110EndgameEntryCostHelper
         // 1. 全员预检（先不扣任何人的门票/疲劳，避免一人失败导致他人白扣）
         foreach (var member in members)
         {
+            if (member.NoticeScope is null && member.Context.Session.Snapshot.Get<LocalAssetsSnapshot>() is not null)
+                return new(false, null, chargedTickets);
             if (!requiredTickets.IsDefaultOrEmpty && !HasAnyTicketInSnapshot(member.Context, requiredTickets, now, out _))
             {
                 string suffix = string.IsNullOrWhiteSpace(missingTicketAnnouncementSuffix)
@@ -234,7 +236,7 @@ internal static class Client110EndgameEntryCostHelper
                 OptionalTicketIds: optionalTickets,
                 FreeFatigueTicketIds: freeFatigueTickets)
             {
-                ExpectedScope = member.ExpectedScope,
+                ExpectedScope = member.NoticeScope,
                 PriorityTicketIds = priorityTickets
             };
             try
