@@ -132,6 +132,8 @@ public static class LocalPastQuestsRules
             {
                 if(question is 0 or >=30000||choice==byte.MaxValue)
                     throw new InvalidDataException("Invalid chapter answer prerequisite");
+                if(catalog.TryGetValue(question,out var definition)&&definition.QuestionChoices>0
+                    &&choice>=definition.QuestionChoices)return false;
                 byte saved=original.Cleared.GetValueOrDefault(question);
                 if(saved!=0&&saved!=choice+1
                     ||original.Active.GetValueOrDefault(question)?.Answer is {} selected&&selected!=choice

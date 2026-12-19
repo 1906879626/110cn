@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B205 quest chapter bypasses unavailable option without poisoning the valid fallback", () => ChapterOptionBound(true));
+        yield return ("110CN B205 quest chapter keeps the requested last legal option", () => ChapterOptionBound(false));
         yield return ("110CN B204 quest chapter retries after same group prerequisites turn out mutually exclusive", () => ChapterSiblingChoice(true));
         yield return ("110CN B204 quest chapter keeps all compatible siblings on its preferred route", () => ChapterSiblingChoice(false));
         yield return ("110CN B203 quest skip cannot complete the opposite of a current choice", () => ChapterChoice(true));
@@ -1314,6 +1316,18 @@ public static class Client110MainlineQuestFixTests
         var state = LocalPastQuestsRules.SkipEpicChapter(hero, [root, first, fallback, last], 0, last.Id, default).Gameplay.Quests;
         Check.True(state.Cleared.ContainsKey(fallback.Id) == conflict && state.Cleared.ContainsKey(last.Id));
         Check.True(state.Cleared.ContainsKey(first.Id) != conflict && state.Cleared.ContainsKey(root.Id) != conflict);
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterOptionBound(bool missing)
+    {
+        var (hero, question, end) = ChapterWithQuestion();
+        var first = end with { Id = 3901, Answers = [(question.Id, missing ? (byte)2 : (byte)1)] };
+        var other = end with { Id = 3902, Answers = [(question.Id, 0)] };
+        var last = end with { Required = [[3901], [3902]], Answers = [] };
+        var state = LocalPastQuestsRules.SkipEpicChapter(hero, [question, first, other, last], 0, last.Id, default).Gameplay.Quests;
+        Check.Equal(missing ? (byte)1 : (byte)2, state.Cleared[question.Id]);
+        Check.True(state.Cleared.ContainsKey(first.Id) != missing && state.Cleared.ContainsKey(other.Id) == missing);
         return Task.CompletedTask;
     }
 
