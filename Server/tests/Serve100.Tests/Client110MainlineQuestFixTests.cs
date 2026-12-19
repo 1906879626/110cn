@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B210 quest awakening title cannot be confirmed by the client before the requested stage", () => AwakeningTitle(true));
+        yield return ("110CN B210 quest awakening title confirmation accepts a later saved stage", () => AwakeningTitle(false));
         yield return ("110CN B209 quest legion operation Q22544 uses one clear instead of operation 17", () => LegionOperationCount(true));
         yield return ("110CN B209 quest legion operations retain multi-clear counts and deduplicate evidence", () => LegionOperationCount(false));
         yield return ("110CN B208 quest chain omits grants for followups already over maximum level", () => SkipGrantLevel(true));
@@ -1397,6 +1399,21 @@ public static class Client110MainlineQuestFixTests
         LocalCharacter Clear(LocalCharacter actor) => LocalQuestsRules.AdvanceDungeon(actor, f.Bag,
             new("legion-final", 100003431, LocalQuestDungeonEventKind.DungeonCleared, Difficulty: 0), catalog);
         Check.Equal(count - 1, LocalQuestsRules.Remaining(Clear(Clear(c)), f.Bag, q, catalog));
+        return Task.CompletedTask;
+    }
+
+    private static Task AwakeningTitle(bool shortOfStage)
+    {
+        var f = new SkipChain();
+        var q = f.Reward with { Id = 6762, Kind = LocalQuestKind.ClientAction, Grade = "title",
+            MinimumLevel = 75, ObjectiveType = "awakening", Data = [2] };
+        var catalog = new SyntheticPastQuestCatalog([q]);
+        var hero = f.Before with { Level = 100, Gameplay = f.Before.Gameplay with
+            { Progression = f.Before.Gameplay.Progression with { GrowType = shortOfStage ? (byte)0x11 : (byte)0x31 } } };
+        var c = LocalQuestsRules.Accept(hero, f.Bag, q, catalog);
+        LocalCharacter Confirm() => LocalQuestsRules.Trigger(c, f.Bag, q, 1, 1, catalog, hasExplicitTrigger: true);
+        if (shortOfStage) Check.Throws<InvalidDataException>(() => Confirm());
+        else Check.Equal(0u, LocalQuestsRules.Remaining(Confirm(), f.Bag, q, catalog));
         return Task.CompletedTask;
     }
 

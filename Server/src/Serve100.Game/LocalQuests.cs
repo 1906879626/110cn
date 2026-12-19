@@ -280,14 +280,15 @@ public static partial class LocalQuestsRules
     internal static int HuntStride(LocalQuestDefinition q)
         =>LocalDailyHuntQuestRules.Regional(q)||q.Kind==LocalQuestKind.HuntEnemy
             ||q.Client110Verified&&q.Kind==LocalQuestKind.HuntMonster&&q.Data.Length>=5&&q.Data.Length%5==0&&q.Data[0] is -2 or -4?5:4;
-    internal static bool ReadsGrowthGuideProgress(LocalQuestDefinition q)
-        =>q.Client110Verified&&q.Grade=="110lv growth guide"&&q.Kind==LocalQuestKind.ClientAction
-            &&q.ObjectiveType is "new clear quest" or "awakening";
+    internal static bool ReadsCharacterProgress(LocalQuestDefinition q)
+        =>q.Client110Verified&&q.Kind==LocalQuestKind.ClientAction
+            &&(q.Grade=="110lv growth guide"&&q.ObjectiveType is "new clear quest" or "awakening"
+                ||q.Grade=="title"&&q.ObjectiveType=="awakening"&&q.Data is [>=1 and <=3]);
 
     internal static bool IsSatisfiedClientStateObjective(LocalCharacter c,LocalQuestDefinition q,ILocalQuestCatalog catalog)
     {
         if(!q.Client110Verified||q.Kind!=LocalQuestKind.ClientAction)return false;
-        if(ReadsGrowthGuideProgress(q)&&q.ObjectiveType=="new clear quest")
+        if(ReadsCharacterProgress(q)&&q.ObjectiveType=="new clear quest")
             return !q.Data.IsEmpty&&q.Data.All(id=>id is >0 and <40000&&catalog.Get((ushort)id) is not null
                 &&c.Gameplay.Quests.Cleared.GetValueOrDefault((ushort)id)!=0);
         return q.ObjectiveType switch
@@ -381,7 +382,7 @@ public static partial class LocalQuestsRules
             bool satisfied=IsSatisfiedClientStateObjective(c,q,catalog);
             // Older active quests can have zero stored from a client callback. These
             // guide objectives read the character's saved facts on every projection.
-            if(satisfied||ReadsGrowthGuideProgress(q))return satisfied?0u:1u;
+            if(satisfied||ReadsCharacterProgress(q))return satisfied?0u:1u;
         }
         return active.Remaining[0];
     }
@@ -422,7 +423,7 @@ public static partial class LocalQuestsRules
                     Remaining=[0],Receipts=clientActive.Receipts.Add(LocalGrowthGuideEquipmentRules.ConfirmedFact)
                 });
             }
-            if(ReadsGrowthGuideProgress(q))
+            if(ReadsCharacterProgress(q))
             {
                 if(!IsSatisfiedClientStateObjective(c,q,catalog))throw new InvalidDataException("Quest objective is not complete");
                 return c;
@@ -1874,7 +1875,7 @@ public sealed class LocalQuestsExecutor(ILocalAssetsStore store,ILocalQuestCatal
                         throw new InvalidDataException("Quest is not active");
                     LocalQuestsRules.ValidateActive(q,activeForClaim);
                     bool clientAutonomousClaim=q.Client110Verified&&(q.Kind==LocalQuestKind.ClientAction
-                        &&!LocalQuestsRules.ReadsGrowthGuideProgress(q)&&!LocalGrowthGuideEquipmentRules.Supports(q)
+                        &&!LocalQuestsRules.ReadsCharacterProgress(q)&&!LocalGrowthGuideEquipmentRules.Supports(q)
                         ||q.Kind==LocalQuestKind.RaidPhaseClear&&q.Id!=8746
                         ||q.Kind==LocalQuestKind.UiClick&&q.Id!=12196);
                     if(!clientAutonomousClaim)
