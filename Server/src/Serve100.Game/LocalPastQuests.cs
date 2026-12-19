@@ -94,6 +94,8 @@ public static class LocalPastQuestsRules
         if(startQuestId!=0&&(!catalog.TryGetValue(startQuestId,out var startDef)||!startDef.Epic))
             throw new InvalidDataException($"Start skip quest Q{startQuestId} is not a valid epic quest");
 
+        if(endDef.Level>character.Level||startQuestId!=0&&catalog[startQuestId].Level>character.Level)
+            throw new InvalidDataException("Chapter skip exceeds the current character level");
         return MarkChapter(character,character,catalog,startQuestId,endQuestId,token);
     }
 

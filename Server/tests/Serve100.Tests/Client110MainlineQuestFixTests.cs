@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B201 quest skip cannot clear a future chapter at level 17", () => ChapterLevel(true));
+        yield return ("110CN B201 quest skip can clear the chapter at its exact level", () => ChapterLevel(false));
         yield return ("110CN Mainline Quest3145 omitted reward type & job 16 reward parse only on Client110", Quest3145OmittedRewardTypeAndJob16);
         yield return ("110CN Mainline Archer job & target character restrictions parse only on Client110", ArcherJobAndTargetCharacterRestrictions);
         yield return ("110CN Mainline P1 quests (MeetNpc sub2, negative ReachRange, duplicate reward type, Q3292 drop, Q12884 question)", P1MainlineSinglePointQuests);
@@ -1261,4 +1263,15 @@ public static class Client110MainlineQuestFixTests
 
         return Task.CompletedTask;
     }
+
+    private static Task ChapterLevel(bool tooLow)
+    {
+        var (hero, question, end) = ChapterWithQuestion();
+        var player = hero with { Level = tooLow ? (byte)17 : end.Level };
+        LocalCharacter Skip() => LocalPastQuestsRules.SkipEpicChapter(player, [question, end], 0, end.Id, default);
+        if (tooLow) Check.Throws<InvalidDataException>(() => Skip());
+        else Check.True(Skip().Gameplay.Quests.Cleared.ContainsKey(end.Id));
+        return Task.CompletedTask;
+    }
+
 }
