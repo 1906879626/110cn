@@ -25,6 +25,8 @@ internal static class LocalGuildTests
         yield return("110CN B163 guild guild command without id takes newest",()=>TakeByChat("/抢红包", 6, true));
         yield return("110CN B164 guild packet command cannot reward another selection during ACK",()=>ChatSelection(true));
         yield return("110CN B164 guild packet command tolerates an ordinary revision",()=>ChatSelection(false));
+        yield return("110CN B165 guild rejected roster return keeps online presence",()=>GuildLogout(false));
+        yield return("110CN B165 guild completed roster return notifies the peer",()=>GuildLogout(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -121,6 +123,38 @@ internal static class LocalGuildTests
         }};
         await player.Chat("/抢红包", 6);
         Check.Equal(changed ? 0 : 1, player.Store.Read(7, GuildNow, rec => rec.Hongbaos.Single().Takers.Count));
+    }
+
+    private sealed class InnerRoute(Func<Task> run, string result) : IFrameHandler
+    {
+        public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
+        {
+            await run();
+            return new(result);
+        }
+    }
+
+    private static async Task GuildLogout(bool left)
+    {
+        await using var player = new GuildClient();
+        await using var peer = new GuildClient();
+        await player.Select();
+        await SelectPeer(peer);
+        var builder = new RouteTableBuilder();
+        builder.AddUnique(RouteTableBuilder.GameKey(7), new InnerRoute(
+            () => left ? player.Select(player.Account with { Selected = null, Phase = LocalEntryPhase.CharacterList })
+                : Task.CompletedTask, left ? "Returned" : "Rejected"), "Roster");
+        Client110GuildRuntimeBridge.Apply(builder, player.Store, null);
+        await builder.Build().Single(r => r.Key.Opcode == 7).Value.HandleAsync(
+            LocalGuildGrowthHostTests.Packet(7, 1, []), player.Context with { OnlinePeers = () => [peer.Context] }, default);
+        Check.Equal(left ? 1 : 0, peer.Frames.Count(f => f.Opcode == 64));
+    }
+
+    private static Task SelectPeer(GuildClient peer, uint guild = 7, byte grade = 4)
+    {
+        var actor = peer.Account.Selected!;
+        var next = actor with { Id = 3, Name = "Peer", Gameplay = actor.Gameplay with { Guild = new(guild, "Alpha", grade, 1) } };
+        return peer.Select(peer.Account with { Account = "cloud:3", Selected = next, Characters = [next] });
     }
 
     private static Task Registration()

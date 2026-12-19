@@ -269,7 +269,12 @@ internal static class Client110GuildRuntimeBridge
             string charName = beforeSelected?.Name ?? "";
 
             var result = await inner.HandleAsync(packet, context, token);
-            if (guildId != 0 && !string.IsNullOrEmpty(charName))
+            var after = context.Session.Snapshot;
+            if (guildId != 0 && !string.IsNullOrEmpty(charName)
+                && !(after.Active && after.Get<LocalAccountSnapshot>() is
+                    { Phase: not LocalEntryPhase.Exited, Selected: { } current }
+                    && current.Id == beforeSelected!.Id && current.Created == beforeSelected.Created
+                    && current.Gameplay.Guild?.Id == guildId))
             {
                 try
                 {
