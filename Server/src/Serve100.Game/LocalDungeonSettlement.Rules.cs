@@ -702,6 +702,7 @@ public static class LocalDungeonSettlementRules
         }
         if(expected.Count==0){if(!grants.IsEmpty)throw new InvalidDataException("Free-card acquired an unexpected item");return;}
         if(grants.Any(grant=>grant.InstanceId==Guid.Empty||grant.Granted==0||!expected.ContainsKey(grant.TemplateId)
+                ||grant.Granted>LocalItemRules.StackCapacity(templates[grant.TemplateId])
                 ||!LocalDungeonCompletionRewardRules.GrantSlot(templates[grant.TemplateId],grant.Location,grant.Slot))
             ||grants.Select(grant=>grant.InstanceId).Distinct().Count()!=grants.Length
             ||grants.Select(grant=>(grant.Location,grant.Slot)).Distinct().Count()!=grants.Length

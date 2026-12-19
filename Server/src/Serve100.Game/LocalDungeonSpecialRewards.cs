@@ -86,6 +86,7 @@ public static class LocalDungeonSpecialRewardRules
             .ToDictionary(group=>group.Key,group=>group.Sum(row=>(long)row.Count));
         if(grants.Any(grant=>grant.InstanceId==Guid.Empty||grant.Location!=0||grant.Granted==0
                 ||!expected.ContainsKey(grant.TemplateId)
+                ||grant.Granted>LocalItemRules.StackCapacity(plan.Items.First(row=>row.Template.TemplateId==grant.TemplateId).Template)
                 ||!LocalSharedMaterialRules.GrantSlot(plan.Items.First(row=>row.Template.TemplateId==grant.TemplateId).Template,grant.Slot))
             ||grants.Select(grant=>grant.InstanceId).Distinct().Count()!=grants.Length
             ||grants.Select(grant=>(grant.Location,grant.Slot)).Distinct().Count()!=grants.Length

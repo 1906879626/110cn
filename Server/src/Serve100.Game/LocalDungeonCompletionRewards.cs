@@ -81,7 +81,7 @@ public static class LocalDungeonCompletionRewardRules
         var templates=plan.Items.GroupBy(item=>item.Template.TemplateId)
             .ToDictionary(group=>group.Key,group=>group.First().Template);
         if(grants.Any(grant=>grant.InstanceId==Guid.Empty||grant.Granted==0
-                ||!expected.ContainsKey(grant.TemplateId)||grant.Granted>templates[grant.TemplateId].StackLimit
+                ||!expected.ContainsKey(grant.TemplateId)||grant.Granted>LocalItemRules.StackCapacity(templates[grant.TemplateId])
                 ||!GrantSlot(templates[grant.TemplateId],grant.Location,grant.Slot))
             ||grants.Select(grant=>grant.InstanceId).Distinct().Count()!=grants.Length
             ||grants.Select(grant=>(grant.Location,grant.Slot)).Distinct().Count()!=grants.Length
@@ -121,6 +121,7 @@ public static class LocalDungeonCompletionRewardRules
             return;
         }
         if(grants.Any(grant=>grant.InstanceId==Guid.Empty||grant.Granted==0||!expected.ContainsKey(grant.TemplateId)
+                ||grant.Granted>LocalItemRules.StackCapacity(templates[grant.TemplateId])
                 ||!GrantSlot(templates[grant.TemplateId],grant.Location,grant.Slot))
             ||grants.Select(grant=>grant.InstanceId).Distinct().Count()!=grants.Length
             ||grants.Select(grant=>(grant.Location,grant.Slot)).Distinct().Count()!=grants.Length

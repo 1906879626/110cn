@@ -13,11 +13,26 @@ internal static class LocalDungeonCompletionRewardTests
 
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B189 dungeon merged completion reward cannot exceed a stack limit",()=>MergedStacks(false));
+        yield return ("110CN B189 dungeon split completion material honors stack capacity",()=>MergedStacks(true));
         yield return("Dungeon completion accepts PVF quantities without a fixed total or stack split",NativeQuantity);
         yield return("Dungeon completion actual grants accept the frozen PVF item quantities and reject an altered total",GrantIdentity);
         yield return("Dungeon completion validates every supported PVF item instead of assuming time-guide stone",MixedItems);
         yield return("Dungeon completion accepts a native one-item equipment row",EquipmentItem);
     }
+    private static Task MergedStacks(bool split)
+    {
+        var plan=Plan(29);
+        var first=new LocalAssetGrantResult(Guid.NewGuid(),Item,0,121,split?28u:29u);
+        ImmutableArray<LocalAssetGrantResult> slots=split?[first,new(Guid.NewGuid(),Item,0,122,1)]:[first];
+        var free=new LocalDungeonCardRewardPlan("gold",new string('A',64),1,[]);
+        void Immediate()=>LocalDungeonCompletionRewardRules.ValidateCombinedGrants(null,plan,slots);
+        void OnCard()=>LocalDungeonSettlementRules.ValidateFreeGrants(free,null,plan,slots);
+        if(split){Immediate();OnCard();}
+        else{Check.Throws<InvalidDataException>(Immediate);Check.Throws<InvalidDataException>(OnCard);}
+        return Task.CompletedTask;
+    }
+
 
     private static LocalDungeonCompletionRewardPlan Plan(uint total)
     {
