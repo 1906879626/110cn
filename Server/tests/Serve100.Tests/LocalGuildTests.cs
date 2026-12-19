@@ -21,6 +21,8 @@ internal static class LocalGuildTests
         yield return("110CN B162 guild invalid explicit packet id never takes newest",()=>TakeByChat("/抢红包 bad", 3, false));
         yield return("110CN B162 guild zero packet id never takes newest",()=>TakeByChat("/抢红包 0", 6, false));
         yield return("110CN B162 guild valid explicit packet id claims selected share",()=>TakeByChat("/抢红包 15", 3, true));
+        yield return("110CN B163 guild whispering a packet command keeps the share",()=>TakeByChat("/抢红包", 1, false));
+        yield return("110CN B163 guild guild command without id takes newest",()=>TakeByChat("/抢红包", 6, true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -98,6 +100,8 @@ internal static class LocalGuildTests
         Check.Equal(accepted ? 4 : 5, (int)player.Store.Read(7, GuildNow, rec => rec.Hongbaos.Single().RemainingShares));
         Check.Equal(accepted, player.Frames.Any(f => f.Opcode == 1298));
     }
+
+    // 聊天命令使用同一份红包，私聊仍由原聊天处理器处理。
 
     private static Task Registration()
     {

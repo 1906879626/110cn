@@ -182,7 +182,7 @@ internal static class Client110GuildRuntimeBridge
                 // 交给内层处理
             }
 
-            if (parsed is not null)
+            if (parsed is { Kind: 3 or 6 })
             {
                 string trimmed = parsed.Text.Trim();
                 if (trimmed.Equals("/抢红包", StringComparison.Ordinal) || trimmed.StartsWith("/抢红包 ", StringComparison.Ordinal))
