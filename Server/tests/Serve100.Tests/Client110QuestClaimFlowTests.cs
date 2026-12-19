@@ -8,6 +8,8 @@ internal static class Client110QuestClaimFlowTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B220 quest old objective hash cannot block settlement using a replacement objective", () => PendingReplacement(true));
+        yield return ("110CN B220 quest matching active objective remains a settlement dependency", () => PendingReplacement(false));
         yield return ("110CN B219 quest clear condition cannot block a run below its difficulty", () => PendingDifficulty(true));
         yield return ("110CN B219 quest clear condition still blocks a run at the required difficulty", () => PendingDifficulty(false));
         yield return ("110CN B133 quest cascade preserves a completed question and its receipt",
@@ -467,6 +469,21 @@ internal static class Client110QuestClaimFlowTests
         var cleared = LocalQuestsRules.AdvanceDungeon(active, assets,
             new("done", 53, LocalQuestDungeonEventKind.DungeonCleared, Difficulty: difficulty), catalog);
         Check.Equal(below ? 1u : 0u, LocalQuestsRules.Remaining(cleared, assets, quest, catalog));
+        return Task.CompletedTask;
+    }
+
+    private static Task PendingReplacement(bool replaced)
+    {
+        var quest = LocalQuestCatalog.Parse(7012, LocalGameplayRulesTests.MeetNpc) with
+            { Client110Verified = true, Kind = LocalQuestKind.HuntEnemy, Data = [123, -1, 80454, 3, 1] };
+        var assets = new LocalAssetsSnapshot(Guid.NewGuid(), 1, 1, 0, []);
+        var active = LocalQuestsRules.Accept(QuestCharacter(), assets, quest, new LocalGameplayRulesTests.QuestCatalog(quest));
+        var replacement = replaced ? quest with { Hash = new string('E', 64), Data = [123, -1, 80455, 3, 1] } : quest;
+        var room = new LocalDungeonRoom(0, 0, 701, []) { PassiveObjectCodes = [80454,80455] };
+        var run = LocalDungeonState.Empty with { Definition = new(123, 1, 0, 0, 0, room) };
+        var catalog = new LocalGameplayRulesTests.QuestCatalog(replacement);
+        Check.Equal(!replaced, LocalQuestsRules.HasPendingRoomObjective(active, catalog, run, room));
+        Check.Equal(quest.Hash, active.Gameplay.Quests.Active[quest.Id].ObjectiveHash);
         return Task.CompletedTask;
     }
 

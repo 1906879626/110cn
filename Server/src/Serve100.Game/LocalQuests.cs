@@ -582,6 +582,7 @@ public static partial class LocalQuestsRules
         foreach(var (id,active) in character.Gameplay.Quests.Active)
         {
             if(quests.Get(id) is not {} quest||quest.UnsupportedReason is not null||active.Remaining.IsDefault
+                ||quest.Client110Verified&&(quest.HasUnsupportedEligibility||active.ObjectiveHash!=quest.Hash)
                 ||LocalDailyHuntQuestRules.Supported(quest))continue;
             switch(quest.Kind)
             {
