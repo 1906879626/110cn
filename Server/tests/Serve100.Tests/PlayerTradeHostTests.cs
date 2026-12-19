@@ -9,6 +9,8 @@ internal static class PlayerTradeHostTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B152 trade entry notices a single received ticket as soon as its deadline arrives", ()=>TradeEntryExpiry(true));
+        yield return ("110CN B152 trade entry retains the same ticket just before its deadline", ()=>TradeEntryExpiry(false));
         yield return("110CN B87 trade C19 refuses an unopened item without a peer preview",()=>TradeSourceSlot(153,0,false));
         yield return("110CN B87 trade C19 accepts the same source after a bag expansion",()=>TradeSourceSlot(153,8,true));
         yield return("110CN B87 trade C19 accepts a usable quick slot",()=>TradeSourceSlot(3,0,true));
@@ -672,5 +674,32 @@ internal static class PlayerTradeHostTests
         public LocalPlayerMailAttachmentPolicy? Attachment(uint id)=>id==490707980?new(id,Hash,LocalMailAttachmentRule.TradeLimit,true)
             :id==10040001?new(id,Hash,LocalMailAttachmentRule.Sealed)
             :id is 110 or 3037?new(id,Hash,LocalMailAttachmentRule.Free):null;
+    }
+
+    private static async Task TradeEntryExpiry(bool expired)
+    {
+        const int end=1901829600;
+        var template=LocalPlayerTradeTests.Stack with
+            {TemplateId=490707980,PvfGiftItem=true,ResourceExpiration=end,AccountAfterFirstTrade=true};
+        var raw=new byte[119];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(56),end);
+        var item=LocalPlayerTradeTests.Item(1,126) with
+            {Template=template,Raw119=raw.ToImmutableArray(),Attributes=new(0,0,ExpiresAt:end)};
+        await using var f=await Fixture.Create(new Clock(),item:item);
+        await f.Accept();
+        await f.Move(f.Left,0,126,490707980,1,4,0);
+        foreach(byte stage in new byte[]{5,1,3}){await f.StateRequest(f.Left,stage);await f.StateRequest(f.Right,stage);}
+        var receiver=f.Store.Participants["cloud:2"];
+        var before=receiver.Assets!;
+        Check.Equal(item.InstanceId,before.Items.Single().InstanceId);
+        var now=DateTimeOffset.FromUnixTimeSeconds(expired?end:end-1);
+        Check.Equal(expired,LocalInventoryExpiryRules.HasRetirableExpired(before,now));
+        var next=LocalInventoryExpiryRules.Plan(receiver.Account,before,new Policy(),now);
+        Check.Equal(expired,next.Items.IsEmpty);
+        Check.Equal(expired,next.Receipts.ContainsKey("inventory:trade-expiry:"+item.InstanceId.ToString("N")));
+        var stripped=receiver.Account.Selected! with
+            {Gameplay=receiver.Account.Selected!.Gameplay with {PlayerTradeReceipts=receiver.Account.Selected!.Gameplay.PlayerTradeReceipts.Clear()}};
+        var noReceipt=receiver.Account with {Selected=stripped,Characters=[stripped]};
+        Check.True(ReferenceEquals(before,LocalInventoryExpiryRules.Plan(noReceipt,before,new Policy(),now)));
     }
 }

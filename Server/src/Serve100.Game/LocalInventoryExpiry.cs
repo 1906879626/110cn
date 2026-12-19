@@ -14,6 +14,7 @@ public static class LocalInventoryExpiryRules
             && LocalFixedExpirationPolicy.EffectiveExpiry(row) is {} end && end>0 && end<=nowSeconds
             && (row.Attributes.CompoundEmblemDeadline
                 || row.Template.RentalWeapon
+                || LocalItemTradeRules.SupportedDeadline(row,end-1)
                 || (row.Template.DailyDeletion || row.Template.WeeklyDeletionDay is not null)
                     && row.Template.Kind==LocalItemKind.Stackable
                     && LocalItemRules.OrdinaryNew(LocalInventorySortRules.WithoutBagSortLock(row))));
