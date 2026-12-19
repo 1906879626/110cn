@@ -78,7 +78,7 @@ public static class LocalQualityBoxRules
         var definition=catalog.Target(targetTemplate)??throw new InvalidDataException("Quality box target resource is unavailable");
         bool jobAllowed=character.Job<=15?(source.Template.UsableJobs&(1<<character.Job))!=0:character.Job==16&&source.Template.UsableJobs==ushort.MaxValue;
         if(!LocalItemRules.SameBoxSourceTemplate(source.Template,material)||source.Template.Kind!=LocalItemKind.Stackable
-            ||!LocalItemRules.OrdinaryNew(source)||source.InstanceId==Guid.Empty||source.Count==0
+            ||!LocalItemRules.OrdinaryUsable(source)||source.InstanceId==Guid.Empty||source.Count==0
             ||!LocalItemQuickSlots.OpenInventory(source,before)||source.Attributes.Locked||!source.Detail.IsEmpty
             ||character.Level<source.Template.MinimumLevel||!jobAllowed)
             throw new InvalidDataException("Quality box source identity, quantity or qualification changed");

@@ -53,6 +53,9 @@ internal static partial class LocalQualityBoxTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B157 quality box can be used after its last permitted trade", ()=>TradedQualityBox(1));
+        yield return ("110CN B157 quality box still accepts the initial trade state", ()=>TradedQualityBox(0));
+        yield return ("110CN B157 quality box rejects an inconsistent trade count", ()=>TradedQualityBox(2));
         yield return("110CN B58 craft mythic instances follow template levels and reject mismatched profiles and tails",MythicLevels);
         yield return("110CN B58 craft level 105 mythic gear can be worn but a second mythic still cannot",MythicWear105);
         yield return("Quality81 native ten-byte request mythology1733 and native ACKs",Wire);
@@ -817,6 +820,29 @@ internal static partial class LocalQualityBoxTests
         var plan=LocalQualityBoxRules.Plan(account,assets,cmd,catalog,1796470000,123456);
         Check.Equal(123456u,plan.Assets.Weapons.Single().Attributes!.QualitySeed);
         Check.Equal(4u,plan.Result.Remaining);
+        return Task.CompletedTask;
+    }
+
+    private static Task TradedQualityBox(int completed)
+    {
+        var c=new Catalog();
+        c.Material=c.Material with {PvfGiftItem=true,AccountAfterFirstTrade=true,TradePolicy=new(1,true,Hash)};
+        var time=DateTimeOffset.FromUnixTimeSeconds(1900000000);
+        var (account,bag)=PlanningInputs(100,LocalGiftBoxRules.Grant(c.Equipment,1,time,8123),LocalGiftBoxRules.Grant(c.Material,3,time));
+        var box=Source(bag);
+        var state=new LocalItemTradeState(completed,1,true,Hash);
+        box=box with {Attributes=box.Attributes with {TradeState=state}};
+        var before=LocalItemRules.WithItems(bag,[Target(bag),box]);
+        LocalQualityBoxPlan Adjust()=>LocalQualityBoxRules.Plan(account,before,Request(before),c,time.ToUnixTimeSeconds(),98765);
+        if(completed>1)Check.Throws<InvalidDataException>(()=>Adjust());
+        else
+        {
+            var plan=Adjust();
+            LocalQualityBoxRules.ValidatePlan(account,before,plan);
+            Check.Equal(98765u,Target(plan.Assets).Attributes.QualitySeed);
+            Check.Equal(2u,Source(plan.Assets).Count);
+            Check.Equal(state,Source(plan.Assets).Attributes.TradeState);
+        }
         return Task.CompletedTask;
     }
 }
