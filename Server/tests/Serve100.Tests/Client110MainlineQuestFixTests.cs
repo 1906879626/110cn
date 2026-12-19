@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B211 quest potion use does not mark a previous version objective complete", () => PotionObjectiveVersion(true));
+        yield return ("110CN B211 quest potion use advances the matching definition only once", () => PotionObjectiveVersion(false));
         yield return ("110CN B210 quest awakening title cannot be confirmed by the client before the requested stage", () => AwakeningTitle(true));
         yield return ("110CN B210 quest awakening title confirmation accepts a later saved stage", () => AwakeningTitle(false));
         yield return ("110CN B209 quest legion operation Q22544 uses one clear instead of operation 17", () => LegionOperationCount(true));
@@ -1414,6 +1416,20 @@ public static class Client110MainlineQuestFixTests
         LocalCharacter Confirm() => LocalQuestsRules.Trigger(c, f.Bag, q, 1, 1, catalog, hasExplicitTrigger: true);
         if (shortOfStage) Check.Throws<InvalidDataException>(() => Confirm());
         else Check.Equal(0u, LocalQuestsRules.Remaining(Confirm(), f.Bag, q, catalog));
+        return Task.CompletedTask;
+    }
+
+    private static Task PotionObjectiveVersion(bool stale)
+    {
+        var f = new SkipChain();
+        var q = f.Reward with { Id = 9165, Kind = LocalQuestKind.ClientAction, Grade = "guide",
+            ObjectiveType = "use stackable", Data = [1017,1018] };
+        var catalog = new SyntheticPastQuestCatalog([q]);
+        var c = LocalQuestsRules.Accept(f.Before, f.Bag, stale ? q with { Hash = new string('B',64) } : q, catalog);
+        var used = LocalQuestsRules.RecordClient110StackableUse(c, catalog, 1018);
+        Check.Equal(stale, ReferenceEquals(c, used));
+        Check.Equal(stale ? 1u : 0u, used.Gameplay.Quests.Active[q.Id].Remaining.Single());
+        Check.True(ReferenceEquals(used, LocalQuestsRules.RecordClient110StackableUse(used, catalog, 1018)));
         return Task.CompletedTask;
     }
 

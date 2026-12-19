@@ -1528,7 +1528,9 @@ public static partial class LocalQuestsRules
         {
             if(catalog.Get(id) is not {Client110Verified:true,Kind:LocalQuestKind.ClientAction,ObjectiveType:"use stackable"} quest)continue;
             if(quest.Data.IsDefaultOrEmpty||!quest.Data.Any(id=>id>0&&(uint)id==templateId))continue;
-            if(active.Remaining.IsDefaultOrEmpty||active.Remaining.Length!=1||active.Remaining[0]==0)continue;
+            if(quest.Id!=id||quest.HasUnsupportedEligibility||quest.UnsupportedReason is not null
+                ||active.ObjectiveHash!=quest.Hash||active.Remaining.IsDefaultOrEmpty||active.Remaining.Length!=1
+                ||active.Remaining[0]!=1||active.Receipts is null)continue;
             c=Set(c,id,active with
             {
                 Remaining=[0],
