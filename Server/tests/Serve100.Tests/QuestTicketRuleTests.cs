@@ -9,6 +9,8 @@ internal static class QuestTicketRuleTests
     private const string Hash="0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B217 quest title-only coupons leave the duel TP quest and its points unspent", () => DuelTicketPoints(true));
+        yield return ("110CN B217 quest explicit duel completion still grants its two TP", () => DuelTicketPoints(false));
         yield return("110CN B135 quest ticket preview rejects a closed expansion slot",
             ()=>TicketSlot(120,LocalQuestTicketStatus.Rejected));
         yield return("110CN B135 quest ticket direct use refuses a closed expansion slot",
@@ -366,4 +368,26 @@ internal static class QuestTicketRuleTests
         public ImmutableArray<LocalSkillRequirement> AdvancementGrants(byte job,byte level,byte growType)=>
             Enumerable.Range(1,growType>>4).Select(stage=>new LocalSkillRequirement((ushort)(100+stage),1)).ToImmutableArray();
     }
+
+    private static Task DuelTicketPoints(bool titlesOnly)
+    {
+        var duel=Quest(2674,50) with {RewardType="tp",TpAward=2};
+        var c=Character();
+        if(titlesOnly)
+        {
+            foreach(var kind in new[]{LocalQuestTicketKind.Achievement,LocalQuestTicketKind.Side})
+            {
+                var plan=Complete(c,Ticket(kind),duel,Quest(821));
+                Check.True(plan.Completed.SequenceEqual(new ushort[]{821}));
+                Check.Equal(c.Gameplay.Progression.Tp,plan.Character.Gameplay.Progression.Tp);
+            }
+        }
+        else
+        {
+            var plan=Complete(c,Ticket(LocalQuestTicketKind.AnyQuest,2674),duel);
+            Check.Equal((ushort)(c.Gameplay.Progression.Tp+2),plan.Character.Gameplay.Progression.Tp);
+        }
+        return Task.CompletedTask;
+    }
+
 }

@@ -224,8 +224,8 @@ public static class LocalQuestTicketRules
                 ||!q.CascadeClear.IsEmpty))
                 return "Level tickets only clear ordinary side quests without functional advancement rewards";
             if((ticket.Kind is LocalQuestTicketKind.Achievement or LocalQuestTicketKind.Side)
-                &&(q.AdvancementChain!=0||q.AwakeningAward is not null||!q.SkillEffects.IsEmpty||q.RewardType=="slot expansion"))
-                return "Title-only quest tickets cannot award awakening, skills or equipment slots";
+                &&(q.AdvancementChain!=0||q.AwakeningAward is not null||!q.SkillEffects.IsEmpty||q.TpAward!=0||q.RewardType is "slot expansion" or "tp"))
+                return "Title-only quest tickets cannot award awakening, skills, TP or equipment slots";
             if((ticket.Kind is LocalQuestTicketKind.Achievement or LocalQuestTicketKind.Side)&&AchievementExcluded(q.Name))
                 return "Quest is excluded by achievement ticket resource text";
             if(q.ProhibitedFlags.Any(flag=>flag!="exposed by npc"||ticket.Kind is not (LocalQuestTicketKind.AnyQuest
