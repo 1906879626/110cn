@@ -296,7 +296,7 @@ public static partial class LocalEquipmentCraftRules
                 || portableSource.Raw119.Length!=119 || !portableSource.Detail.IsEmpty
                 || portableSource.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(portableSource,now)
                 || !LocalItemQuickSlots.OpenInventory(portableSource,before)
-                || !LocalItemRules.OrdinaryNew(portableSource))
+                || !LocalItemRules.OrdinaryUsable(portableSource))
                 throw new InvalidDataException("Portable equipment device or target is unavailable");
         }
         LocalEquipmentCraftQuote quote;LocalItemAsset? bead=null;LocalEquipmentEnchantDefinition? enchant=null;

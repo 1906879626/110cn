@@ -18,6 +18,9 @@ public static class Client110EquipmentCraftTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B158 portable amplifier remains usable after account binding by trade", () => PortableAmplifier(1));
+        yield return ("110CN B158 portable amplifier still charges one untraded device", () => PortableAmplifier(0));
+        yield return ("110CN B158 portable amplifier rejects an overdrawn trade count", () => PortableAmplifier(2));
         yield return ("110CN B145 portable enchant refuses a closed card slot", () => PortableBag(9, 65, 265, 0));
         yield return ("110CN B145 portable enchant refuses a closed device slot", () => PortableBag(9, 97, 233, 0));
         yield return ("110CN B145 portable enchant refuses a closed target slot", () => PortableBag(41, 65, 233, 0));
@@ -1190,6 +1193,41 @@ public static class Client110EquipmentCraftTests
             var after = Apply();
             Check.Equal(card.Template.TemplateId, LocalItemRules.All(after).Single().Attributes.Enchantment);
             LocalClient110RecipeEnchantExecutor.ValidatePlan(account, before, new(request, after, now, null));
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task PortableAmplifier(int completed)
+    {
+        var account = ReadyAccount();
+        var weapon = MakeEquip(10001, 0, 9, LocalItemKind.Weapon, 12, 100, reinforce: 10, ampType: 1, ampValue: 10);
+        var device = MakeStack(20001, 65, 2);
+        var state = new LocalItemTradeState(completed, 1, true, HashA);
+        device = device with
+        {
+            Template = device.Template with { PvfGiftItem = true, AccountAfterFirstTrade = true, TradePolicy = new(1, true, HashA) },
+            Attributes = device.Attributes with { TradeState = state }
+        };
+        var before = MakeAssets(account, 5_000_000, weapon, device);
+        var templates = new SyntheticTemplates(LocalItemRules.All(before).ToDictionary(r => r.Template.TemplateId, r => r.Template));
+        var catalog = new SyntheticCatalog
+        {
+            UpgradeQuoter = (_, _, _) => new LocalEquipmentCraftQuote(
+                100_000, 3037, 10, 80_000, 1, 0, ImmutableDictionary<uint, uint>.Empty) { ResourceHash = HashA }
+        };
+        catalog.Equipments[10001] = new(10001, HashA, "[weapon]", 12, 100, 106, 4);
+        catalog.Portables[20001] = new(20001, LocalEquipmentCraftMethod.Amplify, 1, 100, HashA);
+        LocalEquipmentCraftPlan Apply() => LocalEquipmentCraftRules.Plan(account, before,
+            new LocalEquipmentCraftCommand(3, LocalEquipmentCraftMethod.Amplify, 0, 9, 10001, MaterialSlot: 65),
+            catalog, templates, draw: 99_999);
+        if (completed > 1) Check.Throws<InvalidDataException>(() => Apply());
+        else
+        {
+            var plan = Apply();
+            Check.True(plan.Result.Succeeded && plan.Result.NewLevel == 11);
+            var remaining = plan.Assets.Items.Single(row => row.InstanceId == device.InstanceId);
+            Check.Equal(1u, remaining.Count);
+            Check.Equal(state, remaining.Attributes.TradeState);
         }
         return Task.CompletedTask;
     }
