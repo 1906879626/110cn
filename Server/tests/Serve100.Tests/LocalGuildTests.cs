@@ -44,6 +44,8 @@ internal static class LocalGuildTests
         yield return("110CN B172 guild individual craft stays private",()=>CraftDelivery(false));
         yield return("110CN B173 guild repeated hall input cannot debit twice",()=>HallReplay(false));
         yield return("110CN B173 guild fresh hall purchase remains available",()=>HallReplay(true));
+        yield return("110CN B174 guild management refresh preserves extended permission mask",()=>GradeNotice(true));
+        yield return("110CN B174 guild management refresh preserves legacy layout",()=>GradeNotice(false));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -286,6 +288,18 @@ internal static class LocalGuildTests
         player.Context = player.Context with { NativeRequestPosition = fresh ? 11 : 10, NativeRequestIsNew = fresh };
         await Hall(player, 3, fresh ? 4001u : 3001u);
         Check.Equal(fresh ? 20000u : 50000u, player.Store.Read(7, GuildNow, rec => rec.PublicFunds));
+    }
+
+    private static async Task GradeNotice(bool bridge)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Context = player.Context with { Client110Bridge = bridge };
+        await Manage(player, player.Guild, 740, [3, 52, 18, 0, 0]);
+        var view = LocalGuildModule.InfoView(player.Guild);
+        byte[] expected = bridge ? player.Store.Read(7, GuildNow,
+            rec => Client110GuildHallModule.BuildGuildInfo110(view, 1, rec)) : LocalGuildPackets.Info(view, 1);
+        Check.Bytes(expected, player.Frames.Single(f => f.Opcode == 70).Body);
     }
 
     private static Task Registration()
