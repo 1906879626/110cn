@@ -453,6 +453,7 @@ public static class Client110GuildManageModule
                         extMember.CustomTitle = title;
                         return true;
                     }
+                    return false;
                 }
 
                 var existing = rec.Members.Values.FirstOrDefault(

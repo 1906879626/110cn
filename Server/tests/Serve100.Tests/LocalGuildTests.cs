@@ -34,6 +34,8 @@ internal static class LocalGuildTests
         yield return("110CN B167 guild donation survives a stationary revision",()=>DonationSelection(false));
         yield return("110CN B168 guild demoted master cannot change grade permissions",()=>GradeAuthority(4));
         yield return("110CN B168 guild current master may change grade permissions",()=>GradeAuthority(1));
+        yield return("110CN B169 guild title cannot be assigned to former member",()=>MemberTitle(false));
+        yield return("110CN B169 guild title can be assigned to current member",()=>MemberTitle(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -197,6 +199,17 @@ internal static class LocalGuildTests
         var guild = player.Guild with { Members = [player.Guild.Members[0] with { Grade = grade }, new(3, "Peer", 0, 0, 22, grade == 4 ? (byte)1 : (byte)4)] };
         await Manage(player, guild, 740, [3, 52, 18, 0, 0]);
         Check.Equal(grade == 1, player.Store.Read(7, GuildNow, rec => rec.GradePermissions[3] == 0x1234));
+    }
+
+    private static async Task MemberTitle(bool present)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec => Client110GuildStateStore.EnsureMember(rec, 3, "Peer", GuildNow));
+        var guild = player.Guild;
+        if (present) guild = guild with { Members = guild.Members.Add(new(3, "Peer", 0, 0, 22, 4)) };
+        await Manage(player, guild, 125, new PacketWriter().Block("Peer"u8).Block("Ace"u8).Bytes());
+        Check.Equal(present, player.Store.Read(7, GuildNow, rec => rec.Members[3].CustomTitle == "Ace"));
     }
 
     private static Task Registration()
