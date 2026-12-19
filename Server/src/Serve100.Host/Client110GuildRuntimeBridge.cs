@@ -223,8 +223,9 @@ internal static class Client110GuildRuntimeBridge
                 return result;
             }
 
-            // 2. 公会频道聊天（Kind == 3）记录至 N2081 历史队列（环形保留 20 条）
-            if (parsed.Kind == 3 && !string.IsNullOrWhiteSpace(parsed.Text) && !parsed.Text.StartsWith("/", StringComparison.Ordinal))
+            // 仅已通过公会频道校验的发言可以进入 N2081，普通聊天不能跨场景回放。
+            if (parsed.Kind == 6 && result.Outcome == "Client110GuildChatDelivered"
+                && !string.IsNullOrWhiteSpace(parsed.Text) && !parsed.Text.StartsWith("/", StringComparison.Ordinal))
             {
                 Client110GuildManageModule.RecordGuildChat(extStore, guildId, selected.Id, selected.Name, selected.Job, parsed.Text);
             }

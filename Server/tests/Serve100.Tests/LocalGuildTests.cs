@@ -15,6 +15,9 @@ internal static class LocalGuildTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return("110CN B161 guild history includes accepted guild messages",()=>GuildHistory(6, "hello", 1));
+        yield return("110CN B161 guild history excludes area messages",()=>GuildHistory(3, "hello", 0));
+        yield return("110CN B161 guild history excludes rejected guild messages",()=>GuildHistory(6, " ", 0));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -32,6 +35,49 @@ internal static class LocalGuildTests
         yield return("Guild native real TCP opening and checked names never fabricate certification or permit unapproved creation",Tcp);
         yield return("PreGuild pristine first writer cloud authentication preflights old tables before upgrading guild schema",PreGuildAuthentication);
     }
+    private static readonly DateTimeOffset GuildNow = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+    private sealed class GuildClient : IAsyncDisposable
+    {
+        public readonly GameSession Session;
+        public readonly LocalGuildSnapshot Guild;
+        public readonly LocalAccountSnapshot Account;
+        public readonly Client110GuildStateStore Store = new();
+        public readonly List<WirePacket> Frames = [];
+        public RouteContext Context;
+
+        public GuildClient()
+        {
+            Session = new GameSession(16, new QueryExecutor(LocalGuildGrowthHostTests.Fixture(Guid.NewGuid()).Guild));
+            (Account, _, Guild) = LocalGuildGrowthHostTests.Fixture(Session.Id);
+            Context = LocalGuildGrowthHostTests.Context(Session, Frames) with { Client110Bridge = true };
+        }
+
+        public async Task Select(LocalAccountSnapshot? account = null)
+            => await Session.SubmitAsync(new SeedQueryAccount(account ?? Account));
+        public ValueTask DisposeAsync() => Session.DisposeAsync();
+
+        public ValueTask<RouteResult> Chat(string text, byte kind, IFrameHandler? inner = null)
+        {
+            var builder = new RouteTableBuilder();
+            builder.AddUnique(RouteTableBuilder.GameKey(17),
+                inner ?? Client110SocialModule.CommandRoutes().Single(r => r.Key.Opcode == 17).Value, "Chat");
+            Client110GuildRuntimeBridge.Apply(builder, Store, null);
+            return builder.Build().Single(r => r.Key.Opcode == 17).Value.HandleAsync(
+                LocalGuildGrowthHostTests.Packet(17, 10, LocalGuildGrowthHostTests.ChatBody(text, kind)), Context, default);
+        }
+    }
+
+    private static async Task GuildHistory(byte kind, string text, int expected)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var result = await player.Chat(text, kind);
+        if (expected == 1) Check.Equal("Client110GuildChatDelivered", result.Outcome);
+        var history = player.Store.Read(7, GuildNow, rec => rec.ChatHistory);
+        Check.Equal(expected, history.Count);
+        if (expected == 1) Check.Equal(text, history.Single().Text);
+    }
+
     private static Task Registration()
     {
         var routes=LocalGuildModule.Routes().Select(r=>r.Key).ToHashSet();
