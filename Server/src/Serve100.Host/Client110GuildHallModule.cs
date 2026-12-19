@@ -338,6 +338,12 @@ public static class Client110GuildHallModule
                 return new("Client110GuildHallRejected", "no_guild");
             }
 
+            if (context.NativeRequestIsNew == false)
+            {
+                await context.SendAsync(AckFrame(packet.Opcode, packet.Sequence,
+                    Client110GuildHallPackets.HallActionResult(req.Action, 14)), token);
+                return new("Client110GuildHallRejected", "stale_request");
+            }
             LocalGuildSnapshot? coreGuild = await TryReadCoreGuildAsync(guilds, account, token);
             if (!Client110GuildRuntimeBridge.SameMember(initial, context.Session)
                 || guilds is not null && (coreGuild is null || coreGuild.Id != membership.Id

@@ -42,6 +42,8 @@ internal static class LocalGuildTests
         yield return("110CN B171 guild trainer can switch at cooldown boundary",()=>TrainerSwitch(180, true));
         yield return("110CN B172 guild common craft start and cancel refresh peers",()=>CraftDelivery(true));
         yield return("110CN B172 guild individual craft stays private",()=>CraftDelivery(false));
+        yield return("110CN B173 guild repeated hall input cannot debit twice",()=>HallReplay(false));
+        yield return("110CN B173 guild fresh hall purchase remains available",()=>HallReplay(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -273,6 +275,17 @@ internal static class LocalGuildTests
         var notices = peer.Frames.Where(f => f.Opcode == 1821).ToArray();
         Check.Equal(common ? 2 : 0, notices.Length);
         if (common) Check.True(!notices[0].Body.SequenceEqual(notices[1].Body));
+    }
+
+    private static async Task HallReplay(bool fresh)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec => rec.PublicFunds = 80000);
+        await Hall(player, 3, 3001);
+        player.Context = player.Context with { NativeRequestPosition = fresh ? 11 : 10, NativeRequestIsNew = fresh };
+        await Hall(player, 3, fresh ? 4001u : 3001u);
+        Check.Equal(fresh ? 20000u : 50000u, player.Store.Read(7, GuildNow, rec => rec.PublicFunds));
     }
 
     private static Task Registration()
