@@ -587,18 +587,13 @@ public static class Client110CardLotteryRules
     private static LocalItemAsset FindTicketSource(LocalAssetsSnapshot before, LocalItemTemplate ticket, long nowSeconds)
     {
         var all = LocalItemRules.All(before);
-        return all.Where(row => row.Location == LocalItemRules.CommonInventoryLocation
-                && row.Template.TemplateId == ticket.TemplateId
-                && row.Count >= 1
-                && !row.Attributes.Locked
-                && !LocalFixedExpirationPolicy.IsExpired(row, nowSeconds))
+        bool Usable(LocalItemAsset row) => row.Template.TemplateId == ticket.TemplateId
+            && row.Template.Kind == LocalItemKind.Stackable && row.Count >= 1
+            && LocalItemRules.OrdinaryUsable(row) && !LocalFixedExpirationPolicy.IsExpired(row, nowSeconds);
+        return all.Where(row => row.Location == LocalItemRules.CommonInventoryLocation && Usable(row))
             .OrderBy(row => row.Slot)
             .FirstOrDefault()
-            ?? all.Where(row => row.Location == 0
-                && row.Template.TemplateId == ticket.TemplateId
-                && row.Count >= 1
-                && !row.Attributes.Locked
-                && !LocalFixedExpirationPolicy.IsExpired(row, nowSeconds))
+            ?? all.Where(row => LocalItemQuickSlots.OpenInventory(row, before) && Usable(row))
             .OrderBy(row => row.Slot)
             .FirstOrDefault()
             ?? throw new InvalidDataException($"Card lottery requires an unlocked ticket '{ticket.TemplateId}'");

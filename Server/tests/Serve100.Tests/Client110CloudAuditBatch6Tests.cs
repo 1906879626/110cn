@@ -15,6 +15,9 @@ internal static class Client110CloudAuditBatch6Tests
 
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B148 card lottery will not start from an inaccessible ticket", () => RabbitTicket(0, false));
+        yield return ("110CN B148 card lottery refuses an opaque common ticket", () => RabbitTicket(8, true));
+        yield return ("110CN B148 card lottery spends exactly one ticket from expanded inventory", () => RabbitTicket(8, false));
         yield return ("110CN B147 festival lottery skips a closed ticket slot before drawing", () => FestivalTicket(0, false));
         yield return ("110CN B147 festival lottery skips an unknown ticket core before drawing", () => FestivalTicket(8, true));
         yield return ("110CN B147 festival lottery consumes a ticket after expansion", () => FestivalTicket(8, false));
@@ -1226,6 +1229,41 @@ internal static class Client110CloudAuditBatch6Tests
             LocalMidsummer2021Rules.ValidatePlan(account, before, plan);
             Check.Equal(1u, plan.Assets.Items.Single(i => i.InstanceId == row.InstanceId).Count);
             Check.Equal(1u, plan.Assets.Items.Single(i => i.Template.TemplateId == reward.TemplateId).Count);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task RabbitTicket(byte expansion, bool opaque)
+    {
+        var account = CreateAccount();
+        var ticket = StackableTemplate(490713643, common: opaque);
+        var row = opaque ? StackableAsset(ticket, LocalItemRules.CommonInventoryLocation, 0, 2) : StackableAsset(ticket, 0, 97, 2);
+        if (opaque) row = row with { Raw119 = row.Raw119.SetItem(50, 1) };
+        var before = new LocalAssetsSnapshot(account.OwnerGuid, account.Epoch, account.Selected!.Id, 1, [])
+        {
+            Items = [row], BagExpansion = expansion, AccountRevision = 1
+        };
+        var snapshot = new SessionSnapshot(true, 1, "Test", ImmutableDictionary<Type, IModuleState>.Empty
+            .Add(typeof(LocalAccountSnapshot), account).Add(typeof(LocalAssetsSnapshot), before));
+        var reward = new Client110CardLotteryRewardSpec(StackableTemplate(490713645), 1);
+        var catalog = new Client110CardLotteryCatalog(ticket, StackableTemplate(490713644), 1,
+            new(1, Client110CardLotteryCardType.Gold1, Client110CardLotteryCardType.Gold2, 0, 0, reward), 0, [],
+            [new(0, Client110CardLotteryCardType.Normal1, Client110CardLotteryCardType.Normal2, 100, 1,
+                reward, reward, 0, 0, reward, 1)]);
+        int rolls = 0;
+        Client110CardLotteryPlan Start() => Client110CardLotteryRules.Plan(account, before, null, new(1, 0, 0),
+            snapshot, catalog, 1900000000, _ => { rolls++; return 0u; });
+        if (expansion == 0 || opaque)
+        {
+            Check.Throws<InvalidDataException>(() => Start());
+            Check.Equal(0, rolls);
+        }
+        else
+        {
+            var plan = Start();
+            Client110CardLotteryRules.ValidatePlan(account, before, null, plan, catalog);
+            Check.Equal(1u, plan.Assets.Items.Single().Count);
+            Check.True(plan.Next.GameState == 1);
         }
         return Task.CompletedTask;
     }
