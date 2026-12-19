@@ -247,7 +247,7 @@ public static class LocalEquipmentSocketRules
         var inventory=LocalItemRules.All(before).ToList();
         var target=inventory.SingleOrDefault(x=>x.Location==0&&x.Slot==request.TargetSlot)
             ??throw new InvalidDataException("Equipment socket target slot is empty");
-        if(target.Template.Kind!=LocalItemKind.Equipment
+        if(target.Template.Kind!=LocalItemKind.Equipment||!LocalItemQuickSlots.OpenInventory(target,before)
             ||target.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(target,now)||target.Raw119.Length!=119)
             throw new InvalidDataException("Equipment socket requires a matching unlocked equipment in the main bag");
         if(target.Raw119[60]!=0)throw new InvalidDataException("Equipment already has an opened emblem socket");
@@ -256,6 +256,7 @@ public static class LocalEquipmentSocketRules
         var material=inventory.SingleOrDefault(x=>x.Location==0&&x.Slot==request.MaterialSlot)
             ??throw new InvalidDataException("Equipment socket material slot is empty");
         if(material.Template.Kind!=LocalItemKind.Stackable||material.Count==0||material.InstanceId==Guid.Empty
+            ||!LocalItemQuickSlots.OpenInventory(material,before)
             ||material.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(material,now)
             ||character.Level<material.Template.MinimumLevel||!LocalItemRules.PermitsJob(material.Template.UsableJobs,character.Job)
             ||!catalog.IsEquipmentSocketDevice(material.Template))

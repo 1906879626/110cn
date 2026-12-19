@@ -12,6 +12,9 @@ internal static class LocalEmblemUpgradeTests
     private const string Hash="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B141 socket device in a closed inventory slot cannot open equipment", ()=>SocketSlots(9,97,0));
+        yield return ("110CN B141 socket opening rejects an inaccessible target", ()=>SocketSlots(41,3,0));
+        yield return ("110CN B141 socket opening after expansion consumes only the device", ()=>SocketSlots(41,97,8));
         yield return("Emblem upgrade1788 parses native29-byte fields and exact ACK bodies",Packets);
         yield return("Emblem upgrade catalog reads the bright emblem destination groups",CatalogRules);
         yield return("Emblem upgrade commits one material and ticket and replaces only the selected equipment socket",Transaction);
@@ -122,6 +125,25 @@ internal static class LocalEmblemUpgradeTests
         Check.Equal(LocalEmblemUpgradeStatus.Rejected,result.Result);
         Check.Equal(1u,LocalItemRules.All(f.Assets).Single(row=>row.Template.TemplateId==2500032).Count);
         Check.Equal(1u,LocalItemRules.All(f.Assets).Single(row=>row.Template.TemplateId==490706394).Count);
+    }
+
+    private static Task SocketSlots(ushort targetSlot,ushort deviceSlot,byte expansion)
+    {
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var target=new LocalItemAsset(Guid.NewGuid(),TargetTemplate,1,0,targetSlot,new(700001,50),new byte[119].ToImmutableArray(),[]);
+        var device=new LocalItemAsset(Guid.NewGuid(),DeviceTemplate,1,0,deviceSlot,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var bag=empty with {Items=[target,device],BagExpansion=expansion};
+        LocalEquipmentSocketPlan Open()=>LocalEquipmentSocketRules.Plan(account,bag,new(1,targetSlot,0,deviceSlot),new SocketCatalog(),2000000000);
+        if(expansion==0)Check.Throws<InvalidDataException>(()=>Open());
+        else
+        {
+            var plan=Open();
+            LocalEquipmentSocketRules.ValidatePlan(account,bag,plan);
+            var changed=LocalItemRules.All(plan.Assets).Single();
+            Check.Equal(target.InstanceId,changed.InstanceId);
+            Check.Equal((byte)1,changed.Raw119[60]);
+        }
+        return Task.CompletedTask;
     }
 }
 
