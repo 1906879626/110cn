@@ -46,7 +46,7 @@ public static class LocalAuraEmblemMoveRules
         uint expectedTemplateId=is110Scene?coupon.Template.TemplateId:SourceTemplate;
         if(template.TemplateId!=expectedTemplateId||!LocalItemRules.ValidTemplate(template)||template.Kind!=LocalItemKind.Stackable
             ||template.FirstBagSlot!=65||template.LastBagSlot!=120||!LocalItemRules.SameBoxSourceTemplate(coupon.Template,template)
-            ||coupon.InstanceId==Guid.Empty||coupon.Count==0||coupon.Attributes.Locked||!coupon.Detail.IsEmpty||!LocalItemRules.OrdinaryNew(coupon)
+            ||coupon.InstanceId==Guid.Empty||coupon.Count==0||coupon.Attributes.Locked||!coupon.Detail.IsEmpty||!LocalItemRules.OrdinaryUsable(coupon)
             ||!LocalItemQuickSlots.OpenInventory(coupon,before)||LocalFixedExpirationPolicy.IsExpired(coupon,now)
             ||LocalFixedExpirationPolicy.EffectiveResourceExpiration(template) is {} resourceEnd&&resourceEnd<=now||c.Level<template.MinimumLevel||!LocalItemRules.PermitsJob(template.UsableJobs,c.Job)
             ||definition.Places.IsDefaultOrEmpty||definition.Places.Any(x=>x is not ("village" or "seria room" or "dont use assult"))

@@ -12,6 +12,9 @@ internal static partial class LocalAuraEmblemMoveTests
     private const string Hash="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B160 aura transfer accepts a ticket bound by the last trade", ()=>TradeTicket(1));
+        yield return ("110CN B160 aura transfer keeps the initial ticket debit", ()=>TradeTicket(0));
+        yield return ("110CN B160 aura transfer rejects an invalid trade count", ()=>TradeTicket(2));
         yield return("Aura233 native1647 six I32 values and independent ACK boundaries",Packets);
         yield return("Aura233 consumes material aura and coupon while preserving destination identity and rejecting invalid transfers",Rules);
         yield return("Aura233 freezes the complete ticket metadata and excludes other actions",Resources);
@@ -212,6 +215,31 @@ internal static partial class LocalAuraEmblemMoveTests
         Check.Equal(1u,plan.Assets.Items.Single().Count);Check.Equal(destination.InstanceId,moved.InstanceId);Check.Equal(destination.Avatar!.DetailId,moved.Avatar!.DetailId);
         Check.Equal(2500000,BinaryPrimitives.ReadInt32LittleEndian(moved.Avatar.Sockets.AsSpan(2,4)));
         Check.True(LocalSpecialAssetsRules.Same(destination,moved with {Avatar=moved.Avatar with {Sockets=destination.Avatar.Sockets}}));
+        return Task.CompletedTask;
+    }
+
+    private static Task TradeTicket(int completed)
+    {
+        var (account,assets,catalog,_)=Seed();
+        var template=new LocalItemTemplate(490713676,LocalItemKind.Stackable,65,120,ushort.MaxValue,1000,0,1,ushort.MaxValue,Hash)
+            {PvfGiftItem=true,AccountAfterFirstTrade=true,TradePolicy=new(1,true,Hash)};
+        var catalog110=new Catalog110(catalog,new(template,["village","seria room"]));
+        var state=new LocalItemTradeState(completed,1,true,Hash);
+        var ticket=new LocalItemAsset(Guid.NewGuid(),template,2,0,65,new(0,0){TradeState=state},new byte[119].ToImmutableArray(),[]);
+        var before=assets with {Items=[ticket]};
+        var request=new LocalAuraEmblemMoveCommand(1,65,template.TemplateId,2,401590070,3,401590071,Client110Bridge:true);
+        LocalAuraEmblemMovePlan Apply()=>LocalAuraEmblemMoveRules.Plan(account,before,request,catalog110,new LocalDamageFontTests.Towns(),1900000000);
+        if(completed>1)Check.Throws<InvalidDataException>(()=>Apply());
+        else
+        {
+            var plan=Apply();
+            LocalAuraEmblemMoveRules.ValidatePlan(account,before,plan);
+            var target=plan.Character.Gameplay.SpecialAssets.Items.Single();
+            Check.Equal(401590071u,target.Template.TemplateId);
+            Check.Equal(2500000,BinaryPrimitives.ReadInt32LittleEndian(target.Avatar!.Sockets.AsSpan(2,4)));
+            Check.Equal(1u,plan.Assets.Items.Single().Count);
+            Check.Equal(state,plan.Assets.Items.Single().Attributes.TradeState);
+        }
         return Task.CompletedTask;
     }
 }
