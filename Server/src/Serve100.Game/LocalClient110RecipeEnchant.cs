@@ -67,11 +67,13 @@ public sealed class LocalClient110RecipeEnchantExecutor(ILocalAssetsStore store,
         var enchant = request.Enchant;
         var equipment = request.Equipment;
         byte stage = card.Attributes.EnchantUpgradeCount;
-        if (card.Location != 0 || device.Location != 0 || card.InstanceId == device.InstanceId
+        if (!LocalItemQuickSlots.OpenInventory(card, before) || !LocalItemQuickSlots.OpenInventory(device, before)
+            || card.InstanceId == device.InstanceId
             || card.Template.Kind != LocalItemKind.Stackable || device.Template.Kind != LocalItemKind.Stackable
             // 便携附魔与宝珠附魔一样仅替换卡片字段。神话装备须匹配当前装备定义，
             // 并由打造规则校验原有词条档案与五字节尾部，不能直接丢弃尾部再判断。
-            || target.Location is not (0 or 3) || !LocalEquipmentCraftRules.Ordinary(target, allowMythology: true)
+            || target.Location != 3 && !LocalItemQuickSlots.OpenInventory(target, before)
+            || !LocalEquipmentCraftRules.Ordinary(target, allowMythology: true)
             || target.Attributes.Mythology is not null && (equipment.Rarity != 7
                 || equipment.ResourceHash != target.Template.ResourceHash || equipment.TargetEquipmentSlot != target.Template.WornSlot)
             || enchant.CardTemplateId != card.Template.TemplateId || equipment.TemplateId != target.Template.TemplateId

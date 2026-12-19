@@ -18,6 +18,10 @@ public static class Client110EquipmentCraftTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B145 portable enchant refuses a closed card slot", () => PortableBag(9, 65, 265, 0));
+        yield return ("110CN B145 portable enchant refuses a closed device slot", () => PortableBag(9, 97, 233, 0));
+        yield return ("110CN B145 portable enchant refuses a closed target slot", () => PortableBag(41, 65, 233, 0));
+        yield return ("110CN B145 portable enchant consumes one device and card after expansion", () => PortableBag(41, 97, 265, 8));
         yield return ("110CN B144 recipe refuses a design in a closed slot", () => RecipeBag(97, 121, 0));
         yield return ("110CN B144 recipe ignores materials in a closed slot", () => RecipeBag(65, 153, 0));
         yield return ("110CN B144 recipe uses expanded design and material slots", () => RecipeBag(97, 153, 8));
@@ -1163,6 +1167,28 @@ public static class Client110EquipmentCraftTests
         {
             var after = Craft();
             Check.Equal(product.TemplateId, LocalItemRules.All(after).Single().Template.TemplateId);
+            LocalClient110RecipeEnchantExecutor.ValidatePlan(account, before, new(request, after, now, null));
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task PortableBag(ushort targetSlot, ushort deviceSlot, ushort cardSlot, byte expansion)
+    {
+        var account = ReadyAccount();
+        var target = MakeEquip(100050897, 0, targetSlot, LocalItemKind.Equipment, 14, 105);
+        var device = MakeStack(10332685, deviceSlot, 1);
+        var card = MakeStack(3601, cardSlot, 1, 233, 288);
+        card = card with { Template = card.Template with { MonsterCard = true } };
+        var before = MakeAssets(account, 100, target, device, card) with { BagExpansion = expansion };
+        var request = new LocalClient110PortableEnchantCommand(1, card, target, device,
+            new(2600295, 3601, [0], ["[coat]"], [], [], HashB, HashA), new(100050897, HashA, "[coat]", 14, 105, 112, 4));
+        var now = DateTimeOffset.FromUnixTimeSeconds(1900000000);
+        LocalAssetsSnapshot Apply() => LocalClient110RecipeEnchantExecutor.PlanEnchant(account, before, request, now).Assets;
+        if (expansion == 0) Check.Throws<InvalidDataException>(() => Apply());
+        else
+        {
+            var after = Apply();
+            Check.Equal(card.Template.TemplateId, LocalItemRules.All(after).Single().Attributes.Enchantment);
             LocalClient110RecipeEnchantExecutor.ValidatePlan(account, before, new(request, after, now, null));
         }
         return Task.CompletedTask;
