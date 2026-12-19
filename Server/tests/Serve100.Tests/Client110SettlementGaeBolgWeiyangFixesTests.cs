@@ -14,6 +14,8 @@ internal static class Client110SettlementGaeBolgWeiyangFixesTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B192 dungeon skipping cannot advertise a retry without the result", () => SkipBoard(false));
+        yield return ("110CN B192 dungeon skipping a committed board keeps the retry available", () => SkipBoard(true));
         yield return ("110CN B191 dungeon first settlement rejects an out-of-range rank before planning", () => FirstRank(101));
         yield return ("110CN B191 dungeon first settlement accepts the maximum rank without a bonus table", () => FirstRank(100));
         yield return ("110CN B190 dungeon immediate completion item needs an actual grant", () => ImmediateGrant(false));
@@ -86,6 +88,24 @@ internal static class Client110SettlementGaeBolgWeiyangFixesTests
         yield return ("110CN Weiyang RequireClear tolerates post-boss non-blocking chest breaks and ExitWisdomAsync replays C72(1,1,1) idempotently",
             WeiyangPostBossChestBreakAndExitReplayFlow);
     }
+    private static async Task SkipBoard(bool committed)
+    {
+        var window = LostLandWindow(0);
+        var assets = committed ? window.Assets
+            : window.Assets with { Receipts = window.Assets.Receipts.Remove(LocalDungeonSettlementRules.ResultKey(window.Run)) };
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(window.Account, assets);
+        var executor = new LocalDungeonSettlementExecutor(store, store, new StubReturnExecutor(), timeProvider: new FixedTimeProvider(RetryTime));
+        var context = new CommandContext(window.Account.OwnerGuid, new(true, 0, null, ImmutableDictionary<Type, IModuleState>.Empty
+            .Add(typeof(LocalAccountSnapshot), window.Account).Add(typeof(LocalAssetsSnapshot), assets)
+            .Add(typeof(LocalDungeonState), window.Run).Add(typeof(LocalDungeonSettlementState), window.Settlement)));
+        var skipped = (LocalDungeonSettlementOutcome)(await executor.ExecuteAsync(
+            new LocalDungeonCardSkipCommand { Client110Bridge = true }, context, default)).Outcome!;
+        Check.Equal(committed ? LocalDungeonSettlementStatus.CardSkipObserved : LocalDungeonSettlementStatus.Rejected, skipped.Result);
+        if (committed) Check.Equal(LocalDungeonRechallengeStatus.Allowed, skipped.Rechallenge);
+        else Check.True(skipped.Rechallenge is null && !skipped.Apply);
+    }
+
     private static async Task FirstRank(byte rank)
     {
         var window = LostLandWindow(10);

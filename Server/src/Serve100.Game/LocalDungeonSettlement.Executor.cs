@@ -91,6 +91,12 @@ public sealed class LocalDungeonSettlementExecutor(ILocalEntryStore entryStore,I
                     || skipDef.Id is >=100003295u and <=100003297u))
                 {
                     skipAssets=await ReadAssetsAsync(context,account,token);
+                    if(cardSkip.Client110Bridge&&run.WeiyangEntry is null&&!LocalRubyCurse.Supported(skipDef.Id)
+                        &&skipDef.Tournament is null)
+                    {
+                        var entry=LocalDungeonSettlementRules.ReadEntry(account,skipAssets,run,OculusScope(context,account,skipAssets,run));
+                        LocalDungeonSettlementRules.ReadResult(skipAssets,run,entry);
+                    }
                 }
                 return new("LocalDungeonSettlement",new LocalDungeonSettlementOutcome(LocalDungeonSettlementStatus.CardSkipObserved,
                     account,run,old with {CardSkipReported=true},skipAssets,Apply:!old.CardSkipReported)
