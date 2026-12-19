@@ -254,7 +254,7 @@ public static partial class LocalQuestsRules
             if(!IsGrowthGuide(q)||q.UnsupportedReason is not null||q.HasUnsupportedEligibility)continue;
             if(active.Count>=MaximumActiveWithGrowthGuide)break;
             if(state.Cleared.GetValueOrDefault(q.Id)!=0||active.ContainsKey(q.Id))continue;
-            if(AcceptanceIssue(c,q,catalog) is not null)continue;
+            if(AcceptanceIssue(c,q,catalog) is not null||q.Collisions.Any(active.ContainsKey))continue;
             try{active=active.Add(q.Id,InitialActive(q));}
             catch(InvalidDataException){/* Skip any malformed objective without breaking town entry. */}
         }

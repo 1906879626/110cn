@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B213 quest sync respects exclusions introduced by another guide in the same pass", () => GrowthExclusion(true));
+        yield return ("110CN B213 quest sync still enrolls independent guide objectives together", () => GrowthExclusion(false));
         yield return ("110CN B212 quest growth guide manual and login sync stop at the shared persistence limit", () => GrowthLimit(true));
         yield return ("110CN B212 quest growth guides can occupy the final slot without consuming ordinary quota", () => GrowthLimit(false));
         yield return ("110CN B211 quest potion use does not mark a previous version objective complete", () => PotionObjectiveVersion(true));
@@ -1459,6 +1461,20 @@ public static class Client110MainlineQuestFixTests
         Check.True(next.Gameplay.Quests.Active.Count == limit && next.Gameplay.Quests.Active.ContainsKey(q.Id) != full);
         if (full) Check.Throws<InvalidDataException>(() => LocalQuestsRules.Accept(c, f.Bag, q, catalog));
         else Check.Equal(limit, LocalQuestsRules.Accept(c, f.Bag, q, catalog).Gameplay.Quests.Active.Count);
+        return Task.CompletedTask;
+    }
+
+    private static Task GrowthExclusion(bool exclusive)
+    {
+        var f = new SkipChain();
+        var first = f.Reward with { Id = 21801, Grade = "110lv growth guide" };
+        var second = first with { Id = 21802, Collisions = exclusive ? [first.Id] : [] };
+        var c = f.Before with { Level = 110 };
+        var catalog = new GrowthCatalog(first, second);
+        var next = LocalQuestsRules.SyncGrowthGuideActive(c, catalog);
+        Check.True(next.Gameplay.Quests.Active.ContainsKey(first.Id));
+        Check.Equal(!exclusive, next.Gameplay.Quests.Active.ContainsKey(second.Id));
+        Check.True(!LocalQuestsRules.NeedsGrowthGuideSync(next, catalog));
         return Task.CompletedTask;
     }
 
