@@ -613,7 +613,8 @@ public static partial class LocalQuestsRules
                         &&roomMaps.Contains(checked((uint)quest.Data[0])))return true;
                     break;
                 case LocalQuestKind.ClearCondition:
-                    if(active.Remaining.Length>0&&active.Remaining[0]!=0&&quest.Data.Length>0&&quest.Data[0]==definition.Id)return true;
+                    if(active.Remaining.Length>0&&active.Remaining[0]!=0&&quest.Data.Length>0&&quest.Data[0]==definition.Id
+                        &&(!quest.Client110Verified||MatchesClearConditionDungeon(quest,checked((int)definition.Id),definition.Difficulty)))return true;
                     break;
             }
         }

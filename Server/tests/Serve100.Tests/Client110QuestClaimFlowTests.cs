@@ -8,6 +8,8 @@ internal static class Client110QuestClaimFlowTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B219 quest clear condition cannot block a run below its difficulty", () => PendingDifficulty(true));
+        yield return ("110CN B219 quest clear condition still blocks a run at the required difficulty", () => PendingDifficulty(false));
         yield return ("110CN B133 quest cascade preserves a completed question and its receipt",
             () => CascadeCompletion(true));
         yield return ("110CN B133 quest cascade still clears an unfinished linked objective",
@@ -450,4 +452,22 @@ internal static class Client110QuestClaimFlowTests
         public LocalGiftSpecialProduct? FindPetReward(ushort questId, uint templateId)
             => questId == quest.Id && templateId == pet.Template.TemplateId ? pet : null;
     }
+
+    private static Task PendingDifficulty(bool below)
+    {
+        var quest = LocalQuestCatalog.Parse(12735, LocalGameplayRulesTests.MeetNpc) with
+            { Client110Verified = true, Kind = LocalQuestKind.ClearCondition, Subtype = 6, Data = [53, 1] };
+        var catalog = new LocalGameplayRulesTests.QuestCatalog(quest);
+        var assets = new LocalAssetsSnapshot(Guid.NewGuid(), 1, 1, 0, []);
+        var active = LocalQuestsRules.Accept(QuestCharacter(), assets, quest, catalog);
+        var room = new LocalDungeonRoom(0, 0, 701, []);
+        byte difficulty = below ? (byte)0 : (byte)1;
+        var run = LocalDungeonState.Empty with { Definition = new(53, 1, 0, 0, 0, room) { Difficulty = difficulty } };
+        Check.Equal(!below, LocalQuestsRules.HasPendingRoomObjective(active, catalog, run, room));
+        var cleared = LocalQuestsRules.AdvanceDungeon(active, assets,
+            new("done", 53, LocalQuestDungeonEventKind.DungeonCleared, Difficulty: difficulty), catalog);
+        Check.Equal(below ? 1u : 0u, LocalQuestsRules.Remaining(cleared, assets, quest, catalog));
+        return Task.CompletedTask;
+    }
+
 }
