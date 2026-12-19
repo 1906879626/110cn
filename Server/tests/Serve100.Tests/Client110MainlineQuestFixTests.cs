@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B207 quest chain opaque stock cannot replace the skipped producer", () => SkipGrantStock(true));
+        yield return ("110CN B207 quest chain unlockable stock still counts without changing its lock", () => SkipGrantStock(false));
         yield return ("110CN B206 quest past sweep leaves a mutually exclusive child tree active", () => PastTreeSiblings(true));
         yield return ("110CN B206 quest past sweep commits both compatible children atomically", () => PastTreeSiblings(false));
         yield return ("110CN B205 quest chapter bypasses unavailable option without poisoning the valid fallback", () => ChapterOptionBound(true));
@@ -1345,6 +1347,20 @@ public static class Client110MainlineQuestFixTests
         var state = LocalPastQuestsRules.Complete(hero, [parent, first, last], default).Gameplay.Quests;
         Check.Equal(mutuallyExclusive, state.Active.ContainsKey(parent.Id));
         Check.Equal(mutuallyExclusive ? 0 : 3, state.Cleared.Count);
+        return Task.CompletedTask;
+    }
+
+    private static Task SkipGrantStock(bool opaque)
+    {
+        var f = new SkipChain();
+        var stack = f.Stack(177, 2);
+        stack = stack with { Detail = opaque ? [7] : [], Attributes = stack.Attributes with { Locked = true } };
+        var bag = f.Bag with { Items = [stack] };
+        var next = f.Next with { Materials = [new(f.Template.TemplateId, 2)] };
+        var grants = f.Grants(bag, next);
+        if (opaque) Check.Equal(2u, grants.Single().Count);
+        else Check.True(grants.IsEmpty);
+        Check.True(bag.Items.Single().Attributes.Locked);
         return Task.CompletedTask;
     }
 

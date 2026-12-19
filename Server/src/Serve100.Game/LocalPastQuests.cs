@@ -356,14 +356,16 @@ public static class LocalPastQuestsRules
             &&!q.Answers.Any(a=>afterCleared.TryGetValue(a.Quest,out byte flag)&&flag!=0&&flag!=a.Answer+1);
 
         var neededByRemaining=new Dictionary<uint,ulong>();
+        var verifiedMaterials=new HashSet<uint>();
         foreach(var q in quests.All)
         {
             if(q.Grade is not ("epic" or "sub")||q.Materials.IsEmpty)continue;
             if(afterCleared.GetValueOrDefault(q.Id)!=0||!BranchMatches(q))continue;
             foreach(var material in q.Materials)
             {
-                if(candidates.ContainsKey(material.Template))
-                    neededByRemaining[material.Template]=checked(neededByRemaining.GetValueOrDefault(material.Template)+material.Count);
+                if(!candidates.ContainsKey(material.Template))continue;
+                neededByRemaining[material.Template]=checked(neededByRemaining.GetValueOrDefault(material.Template)+material.Count);
+                if(q.Client110Verified)verifiedMaterials.Add(material.Template);
             }
         }
         if(neededByRemaining.Count==0)return [];
@@ -372,9 +374,20 @@ public static class LocalPastQuestsRules
         long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         foreach(var item in LocalItemRules.All(beforeAssets))
         {
-            // Locked stock can be unlocked later. Expired stock cannot be handed in.
-            if(item.Location==0&&candidates.ContainsKey(item.Template.TemplateId)&&!LocalFixedExpirationPolicy.IsExpired(item,now))
-                held[item.Template.TemplateId]=checked(held.GetValueOrDefault(item.Template.TemplateId)+item.Count);
+            // Match the consuming quest's hand-in rules. Older catalogs count unexpired
+            // list0 stacks without requiring a verified 110CN item core.
+            if(item.Location!=0||!neededByRemaining.ContainsKey(item.Template.TemplateId))continue;
+            if(!verifiedMaterials.Contains(item.Template.TemplateId))
+            {
+                if(LocalFixedExpirationPolicy.IsExpired(item,now))continue;
+            }
+            else
+            {
+                if(!LocalItemQuickSlots.OpenInventory(item,beforeAssets)||LocalFixedExpirationPolicy.IsExpired(item,now))continue;
+                var unlocked=item.Attributes.Locked?item with {Attributes=item.Attributes with {Locked=false}}:item;
+                if(!LocalItemRules.OrdinaryUsable(unlocked))continue;
+            }
+            held[item.Template.TemplateId]=checked(held.GetValueOrDefault(item.Template.TemplateId)+item.Count);
         }
 
         var grants=ImmutableArray.CreateBuilder<LocalAssetGrant>();
