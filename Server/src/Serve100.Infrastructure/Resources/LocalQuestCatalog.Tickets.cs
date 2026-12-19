@@ -130,7 +130,8 @@ public sealed partial class LocalQuestCatalog
             children=data.Select(Id).ToImmutableArray();
             if(children.Distinct().Count()!=children.Length)throw new InvalidDataException("Ticket quest repeats a child");
         }
-        var collisions=LocalGameplayResourceText.Blocks(text,"collision quest").SelectMany(block=>LocalGameplayResourceText.Integers(block)).Select(Id).ToImmutableArray();
+        var collisions=LocalGameplayResourceText.Blocks(text,"collision quest").SelectMany(block=>LocalGameplayResourceText.Integers(block)).Select(Id)
+            .Where(other=>!isClient110||other!=id).Distinct().ToImmutableArray();
         var targets=StoryContinuationTargets(id,text,isClient110);var nonTargets=Targets(text,"non target character",isClient110);
         if(isClient110&&job<0&&grow>=0&&!targets.IsEmpty&&targets.All(t=>t.Grow>=0&&t.Grow!=grow))grow=-1;
         var prohibited=ImmutableArray.CreateBuilder<string>();

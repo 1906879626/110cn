@@ -14,6 +14,8 @@ public static class Client110AllQuestsAndMazesGateTests
         yield return ("110CN ordinary dungeon real PVF selects the requested difficulty and its maze", OrdinaryDifficultyLayouts);
         if (File.Exists(StartupPvfPath) && File.Exists(StartupProfilePath))
         {
+            yield return ("110CN B216 quest tickets omit self collisions on active mainline quests", () => TicketCollisions(false));
+            yield return ("110CN B216 quest tickets retain real awakening alternatives", () => TicketCollisions(true));
             yield return ("110CN full dungeon and Weiyang drop preparation retains every first-hunt source", FullDropPreparation);
             yield return ("110CN town status fatigue potion uses only the server-owned C507 action", TownFatigueOwnership);
             foreach (uint id in new uint[] { 10333719, 10332385 })
@@ -40,6 +42,22 @@ public static class Client110AllQuestsAndMazesGateTests
         ?? @"C:\Games\110CN\110CN\Script.pvf";
     private static string StartupProfilePath => Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH")
         ?? @"C:\Games\110CN\analysis-20261123\startup-recovery\resource-material-scan-20261123-192026\Client110Profile.json";
+
+    private static Task TicketCollisions(bool alternatives)
+    {
+        using var provider = new PvfResourceProvider(StartupPvfPath, StartupProfilePath, budgetPolicy: ResourceBudgetPolicy.Client110);
+        var catalog = new LocalQuestCatalog(provider);
+        ushort[] ids = alternatives ? [6413, 12313] : [3873, 12122, 12380];
+        catalog.Prepare(ids);
+        foreach (ushort id in ids)
+        {
+            var ticket = catalog.TicketQuests.Single(q => q.Id == id);
+            Check.True(ticket.UnsupportedReason is null && !ticket.Collisions.Contains(id));
+            Check.True(ticket.Collisions.SequenceEqual(catalog.Get(id)!.Collisions));
+            if (alternatives) Check.True(ticket.Collisions.Contains(id == 6413 ? (ushort)12313 : (ushort)6413));
+        }
+        return Task.CompletedTask;
+    }
 
     private static Task FullDropPreparation()
     {
