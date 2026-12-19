@@ -57,7 +57,7 @@ public static class LocalWeiyangOddMutationRules
             if(template.Kind!=LocalItemKind.Stackable||!LocalItemRules.ValidTemplate(template))throw Bad("Odd material is not an ordinary prepared stackable");
             var candidates=LocalItemRules.All(before).Where(r=>r.Location==0&&r.Template.TemplateId==cost.TemplateId
                 &&r.Template==template&&!r.Attributes.Locked&&LocalFixedExpirationPolicy.EffectiveExpiry(r) is null
-                &&r.Slot<=LocalItemRules.BagLastSlot(r,before)&&LocalItemRules.OrdinaryNew(r))
+                &&r.Slot<=LocalItemRules.BagLastSlot(r,before)&&LocalItemRules.OrdinaryUsable(r))
                 .OrderBy(r=>r.Slot==command.MaterialSlot?0:1).ThenBy(r=>r.Slot).ToArray();
             uint left=cost.Count;
             foreach(var row in candidates){uint take=Math.Min(left,row.Count);if(take>0)debits.Add(new(row.InstanceId,take,row));left-=take;if(left==0)break;}

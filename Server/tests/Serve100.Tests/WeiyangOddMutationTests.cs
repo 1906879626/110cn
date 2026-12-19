@@ -10,6 +10,8 @@ internal static class WeiyangOddMutationTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B181 Weiyang jade compound spends legally traded ingredients",()=>Ingredient(true));
+        yield return ("110CN B181 Weiyang jade compound still rejects opaque traded ingredients",()=>Ingredient(false));
         yield return ("Weiyang odd craft mutation freezes complete instances and exact materials wallet receipt",Compound);
         yield return ("Weiyang odd seal mutation retains uid holes raw detail and rejects stale or forged plans",SealAndReject);
         yield return ("Weiyang odd compound and seal debit eligible stacks when the first material match is locked",LockedMaterialAnchor);
@@ -17,10 +19,31 @@ internal static class WeiyangOddMutationTests
         yield return ("Weiyang odd executor publishes only committed complete prepared proof and replays without draws",Executor);
         yield return ("Weiyang confirmed special channel crafts jade while preserving its Selected phase and saved town",ChannelCraft);
     }
+    private static Task Ingredient(bool usable)
+    {
+        var f=new Fixture {Traded=true};
+        var material=f.Assets.Items[2];
+        var traded=material with {Template=f.Get(11)!,Attributes=material.Attributes with
+            {TradeState=new(1,1,false,material.Template.ResourceHash)},Raw119=material.Raw119.SetItem(41,(byte)(usable?0:1))};
+        var assets=f.Assets with {Items=f.Assets.Items.SetItem(2,traded)};
+        var cmd=f.Command();
+        var recipe=LocalWeiyangOddMutationRules.CreateRecipe(f.Account,assets,cmd,f.Planner,_=>0);
+        LocalWeiyangOddMutationPlan Plan()=>LocalWeiyangOddMutationRules.Plan(f.Account,assets,cmd,recipe,f.Planner,f,f);
+        if(!usable)Check.Throws<InvalidDataException>(()=>Plan());
+        else
+        {
+            var plan=Plan();
+            Check.Equal(16u,plan.Assets.Items.Single(x=>x.InstanceId==traded.InstanceId).Count);
+            LocalWeiyangOddMutationRules.Validate(f.Account,assets,plan,f.Planner,f,f);
+        }
+        return Task.CompletedTask;
+    }
+
     private sealed class Fixture:ILocalWeiyangOddCatalog,ILocalWeiyangAssetCatalog,ILocalItemTemplates
     {
         public LocalAccountSnapshot Account;public LocalAssetsSnapshot Assets;public readonly LocalWeiyangOddPlanner Planner;
         public uint SealCost=2;
+        public bool Traded;
         private readonly LocalWeiyangOddSource _source=new("synthetic",new('A',64));
         public Fixture()
         {
@@ -34,7 +57,7 @@ internal static class WeiyangOddMutationTests
         public LocalItemTemplate? Get(uint id)=>id switch
         {
             100=>new(id,LocalItemKind.WeiyangOdd,0,99,ushort.MaxValue,1,0,1,ushort.MaxValue,_source.Hash){WeaponQualification=LocalWeaponQualification.None,Weiyang=new(0,2,"[sealing]")},
-            11=>new(id,LocalItemKind.Stackable,121,176,ushort.MaxValue,1000,0,1,ushort.MaxValue,_source.Hash),_=>null
+            11=>new(id,LocalItemKind.Stackable,121,176,ushort.MaxValue,1000,0,1,ushort.MaxValue,_source.Hash){TradePolicy=Traded?new(1,false,_source.Hash):null},_=>null
         };
         public LocalWeiyangOddTemplate? GetTemplate(uint id)=>id==100?new(id,0,2,"[sealing]",["[real]"],_source):null;
         public LocalWeiyangOddOptionDefinition? GetOption(string key,string slot)=>key=="skill attack bonus amplify"&&slot=="[real]"?new(key,slot,[-30,30,0,0,1,300001117,0],_source):null;
