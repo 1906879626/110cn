@@ -50,6 +50,8 @@ internal static class LocalGuildTests
         yield return("110CN B175 guild queued member notices survive an ordinary revision",()=>QueuedGuildNotices(false));
         yield return("110CN B176 guild entry ignores a different core guild before attendance",()=>GuildEntry(false));
         yield return("110CN B176 guild entry projects current guild and records attendance",()=>GuildEntry(true));
+        yield return("110CN B177 guild member ranking excludes former high scorers",()=>MemberScore(false));
+        yield return("110CN B177 guild member ranking keeps current high scorers",()=>MemberScore(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -335,6 +337,26 @@ internal static class LocalGuildTests
         await Client110GuildSocialExtModule.ProjectTownEntryAsync(player.Context, guild, player.Store, 1, default, GuildNow);
         Check.Equal(same, player.Store.Read(7, GuildNow, rec => rec.TodayAttendedMembers.Contains(2)));
         Check.Equal(same, player.Frames.Any(f => f.Opcode == 1242));
+    }
+
+    private static ValueTask<RouteResult> Social(GuildClient player, ushort opcode, byte[] body, LocalGuildSnapshot? guild = null)
+        => Client110GuildSocialExtModule.Routes(player.Store, guild is null ? null : new SelectedGuildStore(guild), () => GuildNow)
+            .Single(r => r.Key.Opcode == opcode).Value.HandleAsync(
+                LocalGuildGrowthHostTests.Packet(opcode, 11, body), player.Context, default);
+
+    private static async Task MemberScore(bool present)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec =>
+        {
+            Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", GuildNow).WeeklyContribution = 100;
+            return Client110GuildStateStore.EnsureMember(rec, 3, "Peer", GuildNow).WeeklyContribution = 200;
+        });
+        var guild = player.Guild;
+        if (present) guild = guild with { Members = guild.Members.Add(new(3, "Peer", 0, 0, 22, 4)) };
+        await Social(player, 1500, new PacketWriter().U32(7).U8(1).Block("Cinema"u8).Bytes(), guild);
+        Check.Equal(present ? 2u : 1u, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Single().Body.AsSpan(1)));
     }
 
     private static Task Registration()

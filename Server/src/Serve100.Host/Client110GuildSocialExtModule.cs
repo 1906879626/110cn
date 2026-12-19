@@ -444,7 +444,9 @@ public static class Client110GuildSocialExtModule
                 now,
                 rec =>
                 {
+                    var roster = coreGuild?.Members.ToDictionary(m => m.Id);
                     var ordered = rec.Members.Values
+                        .Where(m => roster is null || roster.ContainsKey(m.CharacterId))
                         .OrderByDescending(m => m.WeeklyContribution)
                         .ThenByDescending(m => m.TotalContribution)
                         .ThenByDescending(m => m.GuildCoin)
@@ -455,7 +457,8 @@ public static class Client110GuildSocialExtModule
                     Client110GuildMemberExtState? target = null;
                     for (int i = 0; i < ordered.Count; i++)
                     {
-                        if (string.Equals(ordered[i].CharacterName, req.MemberCharName, StringComparison.Ordinal))
+                        var name = roster is null ? ordered[i].CharacterName : roster[ordered[i].CharacterId].Name;
+                        if (string.Equals(name, req.MemberCharName, StringComparison.Ordinal))
                         {
                             rank = (uint)(i + 1);
                             target = ordered[i];
