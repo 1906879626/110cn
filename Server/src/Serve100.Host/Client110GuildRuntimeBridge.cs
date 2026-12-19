@@ -233,10 +233,8 @@ internal static class Client110GuildRuntimeBridge
                 return result;
 
             // 1. 聊天 /公会捐献 成功后同步追加 110CN 公会资金/经验/硬币
-            if (parsed.Text.StartsWith("/公会捐献 ", StringComparison.Ordinal)
-                && result.Outcome.Contains("Changed", StringComparison.Ordinal)
-                && uint.TryParse(parsed.Text["/公会捐献 ".Length..].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out uint goldAmount)
-                && goldAmount > 0)
+            if (result.Outcome == "LocalGuildGrowthChanged"
+                && LocalGuildGrowthModule.CommandText(parsed.Text, "/公会捐献 ", out uint goldAmount, out bool valid) && valid)
             {
                 try
                 {

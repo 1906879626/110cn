@@ -27,6 +27,9 @@ internal static class LocalGuildTests
         yield return("110CN B164 guild packet command tolerates an ordinary revision",()=>ChatSelection(false));
         yield return("110CN B165 guild rejected roster return keeps online presence",()=>GuildLogout(false));
         yield return("110CN B165 guild completed roster return notifies the peer",()=>GuildLogout(true));
+        yield return("110CN B166 guild full width donation credits the same extension",()=>Donation("１０００", true));
+        yield return("110CN B166 guild ordinary donation still credits the extension",()=>Donation("1000", true));
+        yield return("110CN B166 guild replayed donation cannot award twice",()=>Donation("1000", false));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -155,6 +158,15 @@ internal static class LocalGuildTests
         var actor = peer.Account.Selected!;
         var next = actor with { Id = 3, Name = "Peer", Gameplay = actor.Gameplay with { Guild = new(guild, "Alpha", grade, 1) } };
         return peer.Select(peer.Account with { Account = "cloud:3", Selected = next, Characters = [next] });
+    }
+
+    private static async Task Donation(string amount, bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        await player.Chat("/公会捐献 " + amount, 6, new InnerRoute(() => Task.CompletedTask,
+            changed ? "LocalGuildGrowthChanged" : "LocalGuildGrowthReplayed"));
+        Check.Equal(changed ? 10u : 0u, player.Store.Read(7, GuildNow, rec => rec.PublicFunds));
     }
 
     private static Task Registration()
