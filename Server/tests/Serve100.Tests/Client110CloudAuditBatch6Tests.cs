@@ -15,6 +15,9 @@ internal static class Client110CloudAuditBatch6Tests
 
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B150 sort lock cannot tag a stack in a closed slot", () => SortLockSlot(97, 0));
+        yield return ("110CN B150 sort lock can be applied and cleared after expansion", () => SortLockSlot(97, 8));
+        yield return ("110CN B150 sort lock still accepts quick slots", () => SortLockSlot(3, 0));
         yield return ("110CN B149 bag sort cannot move an item into a closed slot", () => SortExpansion(65, 0));
         yield return ("110CN B149 bag sort cannot recover a closed slot through a permutation", () => SortExpansion(97, 0));
         yield return ("110CN B149 bag sort permits the same permutation after expansion", () => SortExpansion(65, 8));
@@ -1284,6 +1287,24 @@ internal static class Client110CloudAuditBatch6Tests
         var after = LocalInventorySortRules.PlanClient110Permutation(account, before, new(0, 2, [.. order]));
         Check.Equal((ushort)67, after.Items.Single(i => i.InstanceId == neighbor.InstanceId).Slot);
         Check.Equal(expansion == 0 ? slot : order[slot], after.Items.Single(i => i.InstanceId == row.InstanceId).Slot);
+        return Task.CompletedTask;
+    }
+
+    private static Task SortLockSlot(ushort slot, byte expansion)
+    {
+        var account = CreateAccount();
+        var row = StackableAsset(StackableTemplate(70003), 0, slot);
+        var before = new LocalAssetsSnapshot(account.OwnerGuid, account.Epoch, account.Selected!.Id, 1, [])
+            { Items = [row], BagExpansion = expansion, AccountRevision = account.AssetRevision };
+        LocalAssetsSnapshot Lock() => LocalInventorySortRules.PlanClient110BagSortLock(before, new(0, slot, true));
+        if (slot == 97 && expansion == 0) Check.Throws<InvalidDataException>(() => Lock());
+        else
+        {
+            var locked = Lock();
+            Check.Equal((byte)1, locked.Items.Single().Raw119[LocalInventorySortRules.Client110BagSortLockOffset]);
+            var cleared = LocalInventorySortRules.PlanClient110BagSortLock(locked, new(0, slot, false));
+            Check.True(LocalItemRules.Same(row, cleared.Items.Single()));
+        }
         return Task.CompletedTask;
     }
 }

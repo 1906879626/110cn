@@ -86,7 +86,8 @@ public static class LocalInventorySortRules
 
         var rows = LocalItemRules.All(before);
         var item = rows.SingleOrDefault(row => row.Location == command.List && row.Slot == command.Slot);
-        if (item is null || item.Raw119.Length != 119)
+        if (item is null || item.Raw119.Length != 119
+            || command.List == 0 && !LocalItemQuickSlots.OpenInventory(item, before) && !LocalSharedMaterialRules.IsShared(item))
             throw new InvalidDataException("No current item in the requested bag slot");
 
         byte value = command.Locked ? (byte)1 : (byte)0;
