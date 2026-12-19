@@ -19,6 +19,8 @@ internal static partial class EmblemCompoundTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B146 emblem compound suppresses obsolete fixed expiry on inputs and reward", ()=>CompoundDeadline(true));
+        yield return ("110CN B146 emblem compound rejects an active deadline at the exact expiry second", ()=>CompoundDeadline(false));
         yield return("Emblem compound independent request reply vectors and aggregate source guards",Rules);
         yield return("Emblem compound local minimum grade policy uses explicit count roots and complete weighted bundles",MixedRules);
         yield return("Emblem compound timed results preserve the earliest input or resource deadline and bonus materials",TimedRewards);
@@ -204,5 +206,35 @@ internal static partial class EmblemCompoundTests
             Check.True(LocalItemRules.Same(original with {Count=after?3u:8u},saved.Items.Single(i=>i.Template.TemplateId==c.Input.TemplateId)));
             Check.Equal(after?1:0,saved.Items.Count(i=>i.Template.TemplateId==c.Output.TemplateId));
         }
+    }
+
+    private static Task CompoundDeadline(bool disabled)
+    {
+        const int now=1900000000;
+        var catalog=new Catalog();
+        catalog.Input=catalog.Input with {ResourceExpiration=now};
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var raw=new byte[119];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(56),now);
+        var input=new LocalItemAsset(Guid.NewGuid(),catalog.Input,5,0,289,new(0,0){ExpiresAt=now},raw.ToImmutableArray(),[]);
+        var before=empty with {Items=[input]};
+        var previous=LocalFixedExpirationPolicy.DisableFixedExpirations;
+        try
+        {
+            LocalFixedExpirationPolicy.DisableFixedExpirations=disabled;
+            LocalEmblemCompoundPlan Combine()=>LocalEmblemCompoundRules.Plan(account,before,Request(),catalog,now,123);
+            if(!disabled)Check.Throws<InvalidDataException>(()=>Combine());
+            else
+            {
+                var result=Combine();
+                LocalEmblemCompoundRules.ValidatePlan(account,before,result);
+                var reward=LocalItemRules.All(result.Assets).Single();
+                Check.Equal(catalog.Output.TemplateId,reward.Template.TemplateId);
+                Check.True(reward.Attributes.ExpiresAt is null&&!reward.Attributes.CompoundEmblemDeadline);
+                Check.Equal(0,System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(reward.Raw119.AsSpan(56,4)));
+            }
+        }
+        finally {LocalFixedExpirationPolicy.DisableFixedExpirations=previous;}
+        return Task.CompletedTask;
     }
 }

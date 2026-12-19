@@ -48,7 +48,7 @@ public static class LocalEmblemCompoundRules
             // Local policy: mixed inputs use the lowest grade's existing CN recipe.
             // The recipe still owns its count limit and complete recursive reward weights.
             grade=grade is null?definition.Grade:Math.Min(grade.Value,definition.Grade);
-            if(source.Attributes.ExpiresAt is {} end && (earliestInput is null || end<earliestInput))earliestInput=end;
+            if(LocalFixedExpirationPolicy.EffectiveDeadline(source) is {} end && (earliestInput is null || end<earliestInput))earliestInput=end;
             debits.Add(new(source.InstanceId,(uint)group.Count(),source));
         }
         var recipe=catalog.Recipe(grade!.Value,request.Rows.Length)??throw new InvalidDataException("This emblem grade/count has no supported PVF recipe");

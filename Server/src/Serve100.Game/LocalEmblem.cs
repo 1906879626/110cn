@@ -75,7 +75,7 @@ public static partial class LocalEmblemRules
         var target=character.Gameplay.SpecialAssets.Items.SingleOrDefault(x=>x.Location==request.Space&&x.Slot==request.TargetSlot)
             ??throw new InvalidDataException("Emblem target is not in the selected avatar list");
         if(target.Template.Kind!=LocalSpecialItemKind.Avatar||target.Avatar is not {} detail
-            ||target.Attributes.Locked||target.Attributes.ExpiresAt is {} expiry&&expiry<=now)
+            ||target.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(target,now))
             throw new InvalidDataException("Emblem requires a matching unlocked avatar in its list");
         if(detail.Sockets.Length%6!=0||detail.Sockets.Length>30)throw new InvalidDataException("Avatar socket layout is invalid");
         int sockets=detail.Sockets.Length/6;
@@ -131,7 +131,7 @@ public static partial class LocalEmblemRules
     internal static void RequireEmblemSource(LocalItemAsset source,long now)
     {
         if(!LocalEmblemRules.IsEmblem(source.Template)||source.Count==0
-            ||source.InstanceId==Guid.Empty||source.Attributes.Locked||source.Attributes.ExpiresAt is {} end&&end<=now)
+            ||source.InstanceId==Guid.Empty||source.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(source,now))
             throw new InvalidDataException("Emblem source is not an unlocked emblem");
     }
     internal static ImmutableArray<LocalEmblemRemaining> Remaining(IEnumerable<LocalItemAsset> inventory,IEnumerable<LocalEmblemSlot> rows)
