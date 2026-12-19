@@ -104,9 +104,13 @@ internal static class Client110EndgameEntryCostHelper
     {
         if (ticketItemId == 0)
             return null;
-        var assets = context.Session.Snapshot.Get<LocalAssetsSnapshot>();
+        var snapshot = context.Session.Snapshot;
+        var assets = snapshot.Get<LocalAssetsSnapshot>();
         if (assets is null)
             return null;
+        if (!snapshot.Active || snapshot.Get<LocalAccountSnapshot>() is not { } account
+            || !LocalEntryRules.Owns(account, context.Session.Id) || !assets.BelongsTo(account))
+            return 0;
         long nowUnix = now.ToUnixTimeSeconds();
         ulong total = 0;
         foreach (var row in LocalItemRules.All(assets))
@@ -128,9 +132,13 @@ internal static class Client110EndgameEntryCostHelper
         matchedTicketId = 0;
         if (ticketIds.IsDefaultOrEmpty)
             return true;
-        var assets = context.Session.Snapshot.Get<LocalAssetsSnapshot>();
+        var snapshot = context.Session.Snapshot;
+        var assets = snapshot.Get<LocalAssetsSnapshot>();
         if (assets is null)
             return true;
+        if (!snapshot.Active || snapshot.Get<LocalAccountSnapshot>() is not { } account
+            || !LocalEntryRules.Owns(account, context.Session.Id) || !assets.BelongsTo(account))
+            return false;
         long nowUnix = now.ToUnixTimeSeconds();
         var bagRows = LocalItemRules.All(assets);
         foreach (uint candidateId in ticketIds)

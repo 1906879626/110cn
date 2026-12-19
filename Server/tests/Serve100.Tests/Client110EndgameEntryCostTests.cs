@@ -19,6 +19,8 @@ public static partial class Client110EndgameEntryCostTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B195 dungeon a prior character's ticket cannot waive fatigue", () => TicketOwner(false));
+        yield return ("110CN B195 dungeon a current ticket qualifies its owner at zero fatigue", () => TicketOwner(true));
         yield return ("110CN B94 dungeon White Ocean closed slot cannot waive fatigue",
             () => TicketSourceAdmission(TicketSourceCase.Closed));
         yield return ("110CN B94 dungeon White Ocean preserves an opaque ticket and spends a valid one",
@@ -70,6 +72,21 @@ public static partial class Client110EndgameEntryCostTests
         yield return ("110CN Wisdom and Watcher prioritize soonest-expiring passes and event/limited time guide stones over permanent stones",
             WisdomAndWatcherEventStoneAndExpiryPassPriority);
     }
+    private static async Task TicketOwner(bool current)
+    {
+        await using var session = new GameSession(8, new SeededExecutor(new FoundationExecutor()));
+        var ticket = MakeStackable(10347350, 100);
+        var item = new LocalItemAsset(Guid.NewGuid(), ticket, 2, 0, 3, new(0, 0), new byte[119].ToImmutableArray(), []);
+        var (account, bag) = CreateAccountAndAssets(session.Id, 3031, "Tower", 0, [item]);
+        await session.SubmitAsync(new SeedSnapshotCommand(account, current ? bag : bag with { CharacterId = 3030 }, null));
+        var context = new RouteContext(session, (_, _) => ValueTask.CompletedTask, (_, _) => ValueTask.CompletedTask);
+        var now = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.FromHours(8));
+        Check.Equal<ulong?>(current ? 2UL : 0UL, Client110EndgameEntryCostHelper.CountTicketInSnapshot(context, ticket.TemplateId, now));
+        Check.Equal(current, Client110EndgameEntryCostHelper.HasAnyTicketInSnapshot(context, [ticket.TemplateId], now, out uint id));
+        Check.Equal(current ? ticket.TemplateId : 0u, id);
+        Check.Equal(current, Client110EndgameEntryCostHelper.HasFatigueInSnapshot(context, 30, [ticket.TemplateId], [ticket.TemplateId], now));
+    }
+
 
     private enum TicketSourceCase { Closed, Fallback, Mandatory, Traded, NoTicket }
 
