@@ -18,6 +18,8 @@ internal static class Client110SpecialChannelOperationsTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B154 feeding stops at the equipped pet deadline", () => FeedDeadline(true));
+        yield return ("110CN B154 feeding charges one portion a millisecond before expiry", () => FeedDeadline(false));
         yield return ("110CN Legion lobby & solo dungeon full repair matrix (C23/internal one-click/AutoRepair/Epic110+Fusion/HpMp/SevenBuff)",
             LegionLobbyAndDungeonFullRepairMatrix);
         yield return ("110CN Legion waiting area personal/account cargo move, sort, gold transfer and auction full flow",
@@ -866,6 +868,40 @@ internal static class Client110SpecialChannelOperationsTests
             }
         }
 
+        return Task.CompletedTask;
+    }
+
+    private static (LocalAccountSnapshot Account, LocalAssetsSnapshot Bag, TestPetCareCatalog Catalog) TimedPet()
+    {
+        var (account, empty) = AvatarServiceTestSeed.Empty();
+        var feed = new LocalItemTemplate(2600900, LocalItemKind.Stackable, LocalItemRules.FirstPetConsumableSlot,
+            LocalItemRules.LastPetConsumableSlot, ushort.MaxValue, 1000, 0, 1, ushort.MaxValue, Hash) { PetConsumable = true };
+        var food = new LocalItemAsset(Guid.NewGuid(), feed, 2, 7, LocalItemRules.FirstPetConsumableSlot,
+            new(0, 0), new byte[119].ToImmutableArray(), []);
+        var template = SpecialAssetsTests.Template(LocalSpecialItemKind.Pet, id: 70001) with { ResourceExpiration = 1900000000 };
+        var raw = new byte[153];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(56), 1900000000);
+        var pet = new LocalSpecialAsset(Guid.NewGuid(), template, 3, 26,
+            new(0, 0, ExpiresAt: 1900000000), raw.ToImmutableArray(),
+            Pet: new LocalPetDetail(Guid.NewGuid(), 1, "MiniDragon", 10, 0, 50, 0, 0, 0, 0, 0));
+        var character = account.Selected! with { Gameplay = account.Selected!.Gameplay with { SpecialAssets = new([pet]) } };
+        return (account with { Selected = character, Characters = [character] }, empty with { Items = [food] }, new(feed));
+    }
+
+    private static Task FeedDeadline(bool expired)
+    {
+        var (account, before, catalog) = TimedPet();
+        var feed = new LocalPotionUseCommand(3, LocalItemRules.FirstPetConsumableSlot, 7, 1, 2600900);
+        long now = expired ? 1900000000000L : 1899999999999L;
+        LocalPetCarePlan Use() => LocalPetCareRules.Plan(account, before, catalog, now, LocalPetClockMode.Recovering, false, feed);
+        if (expired) Check.Throws<InvalidDataException>(() => Use());
+        else
+        {
+            var plan = Use();
+            LocalPetCareRules.ValidatePlan(account, before, plan);
+            Check.Equal((byte)70, plan.Character.Gameplay.SpecialAssets.Items.Single().Pet!.Satiety);
+            Check.Equal(1u, plan.Assets.Items.Single().Count);
+        }
         return Task.CompletedTask;
     }
 }

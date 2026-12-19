@@ -137,7 +137,8 @@ public static class LocalPetCareRules
                 ??throw new InvalidDataException("Feeding requires an equipped pet");
             var rule=catalog.GetPet(target.Template.TemplateId)??throw new InvalidDataException("Equipped pet care is not verified");
             var pet=target.Pet??throw new InvalidDataException("Equipped pet detail is absent");
-            if(target.Attributes.Locked||(!catalog.IsClient110&&target.Attributes.Binding!=0)||pet.Level<definition.MinimumPetLevel||pet.Level>rule.MaximumLevel
+            if(target.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(target,now/1000)
+                ||(!catalog.IsClient110&&target.Attributes.Binding!=0)||pet.Level<definition.MinimumPetLevel||pet.Level>rule.MaximumLevel
                 ||pet.Satiety>=rule.MaximumSatiety||pet.SatietyClock is not {} clock||(!catalog.IsClient110&&clock.Mode==LocalPetClockMode.Paused)
                 ||definition.SatietyRecovery==0||definition.CooldownMilliseconds>int.MaxValue)
                 throw new InvalidDataException("Equipped pet cannot be fed in this state");
