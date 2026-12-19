@@ -363,7 +363,7 @@ public static class Client110GuildHallModule
             foreach (var (opcode, body) in outcome.Notices)
                 await context.SendAsync(NoticeFrame(opcode, body, packet.Sequence), token);
 
-            if (outcome.Accepted && outcome.Action==3 &&
+            if (outcome.Accepted && outcome.Action is (3 or 4 or 5) &&
                 Client110GuildRules.BenefitSpecs.TryGetValue(req.Arg0,out var benefit) && benefit.IsCommon)
                 await NotifyCommonBenefitsAsync(context,extStore,membership.Id,coreGuild,now,packet.Sequence);
 

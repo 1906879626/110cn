@@ -40,6 +40,8 @@ internal static class LocalGuildTests
         yield return("110CN B170 guild hall spends for a verified member",()=>HallRoster(true));
         yield return("110CN B171 guild trainer cannot switch before cooldown",()=>TrainerSwitch(179, false));
         yield return("110CN B171 guild trainer can switch at cooldown boundary",()=>TrainerSwitch(180, true));
+        yield return("110CN B172 guild common craft start and cancel refresh peers",()=>CraftDelivery(true));
+        yield return("110CN B172 guild individual craft stays private",()=>CraftDelivery(false));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -251,6 +253,26 @@ internal static class LocalGuildTests
         var member = player.Store.Read(7, GuildNow.AddSeconds(seconds), rec => rec.Members[2]);
         Check.Equal(allowed ? (byte)2 : (byte)3, member.TrainerBuffStates[0]);
         Check.Equal(GuildNow.ToUnixTimeSeconds() + (allowed ? seconds : 0), member.LastTrainerSwitchAt);
+    }
+
+    private static async Task CraftDelivery(bool common)
+    {
+        await using var player = new GuildClient();
+        await using var peer = new GuildClient();
+        await player.Select();
+        await SelectPeer(peer);
+        player.Context = player.Context with { OnlinePeers = () => [peer.Context] };
+        player.Store.Mutate(7, GuildNow, rec =>
+        {
+            rec.PublicFunds = 50000;
+            return Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", GuildNow).GuildCoin = 500;
+        });
+        uint recipe = common ? 1004u : 2001u;
+        Check.Equal("Client110GuildHallChanged", (await Hall(player, 4, recipe)).Outcome);
+        Check.Equal("Client110GuildHallChanged", (await Hall(player, 5, recipe)).Outcome);
+        var notices = peer.Frames.Where(f => f.Opcode == 1821).ToArray();
+        Check.Equal(common ? 2 : 0, notices.Length);
+        if (common) Check.True(!notices[0].Body.SequenceEqual(notices[1].Body));
     }
 
     private static Task Registration()
