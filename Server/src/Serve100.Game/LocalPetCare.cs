@@ -105,7 +105,7 @@ public static class LocalPetCareRules
                 throw new InvalidDataException("Saved pet clock differs from its resource");
             double value=owned?Value(old!,now):pet.Satiety;
             var target=pause||row.Location!=3||row.Slot!=26||artifacts
-                ||row.Attributes.ExpiresAt is {} expiry&&expiry<=now/1000?LocalPetClockMode.Paused:mode;
+                ||LocalFixedExpirationPolicy.IsExpired(row,now/1000)?LocalPetClockMode.Paused:mode;
             var clock=owned&&old!.Mode==target&&old.ResourceHash==rule.CommonHash?old:
                 new LocalPetSatietyClock(account.OwnerGuid,account.Epoch,now,value,target,rule.SpendSeconds,rule.RecoverSeconds,rule.MaximumSatiety,rule.CommonHash);
             ValidateClock(clock);

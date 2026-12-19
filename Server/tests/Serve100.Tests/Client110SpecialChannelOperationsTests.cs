@@ -18,6 +18,8 @@ internal static class Client110SpecialChannelOperationsTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B155 pet hunger clock keeps running when its fixed deadline is disabled", () => HungerDeadline(true));
+        yield return ("110CN B155 pet hunger clock pauses at an active fixed deadline", () => HungerDeadline(false));
         yield return ("110CN B154 feeding stops at the equipped pet deadline", () => FeedDeadline(true));
         yield return ("110CN B154 feeding charges one portion a millisecond before expiry", () => FeedDeadline(false));
         yield return ("110CN Legion lobby & solo dungeon full repair matrix (C23/internal one-click/AutoRepair/Epic110+Fusion/HpMp/SevenBuff)",
@@ -902,6 +904,24 @@ internal static class Client110SpecialChannelOperationsTests
             Check.Equal((byte)70, plan.Character.Gameplay.SpecialAssets.Items.Single().Pet!.Satiety);
             Check.Equal(1u, plan.Assets.Items.Single().Count);
         }
+        return Task.CompletedTask;
+    }
+
+    private static Task HungerDeadline(bool disabled)
+    {
+        var (account, _, catalog) = TimedPet();
+        var previous = LocalFixedExpirationPolicy.DisableFixedExpirations;
+        try
+        {
+            LocalFixedExpirationPolicy.DisableFixedExpirations = disabled;
+            var started = LocalPetCareRules.Advance(account, catalog, 1900000000000L, LocalPetClockMode.Spending, false);
+            var after = LocalPetCareRules.Advance(account with { Selected = started }, catalog,
+                1900000060000L, LocalPetClockMode.Spending, false);
+            var pet = after.Gameplay.SpecialAssets.Items.Single().Pet!;
+            Check.Equal(disabled ? LocalPetClockMode.Spending : LocalPetClockMode.Paused, pet.SatietyClock!.Mode);
+            Check.Equal(disabled ? (byte)49 : (byte)50, pet.Satiety);
+        }
+        finally { LocalFixedExpirationPolicy.DisableFixedExpirations = previous; }
         return Task.CompletedTask;
     }
 }
