@@ -301,6 +301,10 @@ public static partial class LocalQuestsRules
             _=>false
         };
     }
+    // Operation rows carry an operation identifier between the legion and its count (Q22544: 103,17,1).
+    private static uint LegionCount(LocalQuestDefinition q)
+        =>q.Data.Length<2?1u:(uint)Math.Clamp(q.ObjectiveType=="legion operation clear"?q.Data[^1]:q.Data[1],1,511);
+
     internal static LocalActiveQuest InitialActive(LocalQuestDefinition q,DateTimeOffset? acceptedAt=null)
     {
         ImmutableArray<uint> remaining=q.Kind==LocalQuestKind.RaidPhaseClear?(q.Id==8746?[2u,2u]:[1u])
@@ -310,8 +314,7 @@ public static partial class LocalQuestsRules
             :q.Kind==LocalQuestKind.ClearDungeonIndex
                 ?(q.Client110Verified&&q.Subtype==2?[1u]:q.Data.Length>=2&&q.Data[1]>1?[checked((uint)Math.Min(q.Data[1],511))]:[1u])
             :q.Kind==LocalQuestKind.LegionContentClear
-                ?(q.ObjectiveType=="legion operation clear"&&!q.Data.IsEmpty&&q.Data[^1]>1?[checked((uint)Math.Min(q.Data[^1],511))]
-                    :q.Data.Length>=2&&q.Data[1]>1?[checked((uint)Math.Min(q.Data[1],511))]:[1u])
+                ?[LegionCount(q)]
             :[checked((uint)(q.Kind==LocalQuestKind.ClearCondition&&q.Subtype is 6 or 11&&q.Data.Length==3&&q.Data[2] is >1 and <=511?q.Data[2]:1))];
         var receipts=q.Kind==LocalQuestKind.DuelTraining?ImmutableHashSet.Create("duel-accept:"+Guid.NewGuid().ToString("N"))
             :q.Kind==LocalQuestKind.ExpertTutorial?ImmutableHashSet.Create("expert-accept:"+Guid.NewGuid().ToString("N")):ImmutableHashSet<string>.Empty;
@@ -331,6 +334,7 @@ public static partial class LocalQuestsRules
     public static uint Remaining(LocalCharacter c,LocalAssetsSnapshot assets,LocalQuestDefinition q,ILocalQuestCatalog catalog,bool inDungeon=false)
     {
         if(!c.Gameplay.Quests.Active.TryGetValue(q.Id,out var active))throw new InvalidDataException("Quest is not active");ValidateActive(q,active);
+        if(q.Kind==LocalQuestKind.LegionContentClear)return Math.Min(active.Remaining[0],LegionCount(q));
         if(q.Kind is LocalQuestKind.HuntEnemy or LocalQuestKind.HuntMonster or LocalQuestKind.DuelTraining or LocalQuestKind.RaidPhaseClear)
         {uint packed=0;for(int i=0;i<active.Remaining.Length;i++)packed|=active.Remaining[i]<<(9*i);return packed;}
         if(q.Kind==LocalQuestKind.UseItemAndMeetNpc)return active.Remaining[0]|(active.NpcMet||LocalCommunicatorRules.Client110UseOnly(q)?0u:1u<<9);
@@ -1471,7 +1475,7 @@ public static partial class LocalQuestsRules
             else if(q.Kind==LocalQuestKind.ClearDungeonIndex&&evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared&&MatchesClearDungeonIndex(q,evidence.Dungeon)&&next[0]>0)
             {next[0]--;changed=true;}
             else if(q.Kind==LocalQuestKind.LegionContentClear&&evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared&&!q.Data.IsEmpty&&MatchesClient110LegionDungeon(q.Data[0],evidence.Dungeon)&&next[0]>0)
-            {next[0]--;changed=true;}
+            {next[0]=Math.Min(next[0],LegionCount(q))-1;changed=true;}
             else if(q.Client110Verified&&q.Kind==LocalQuestKind.RaidPhaseClear&&q.Id!=8746&&evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared&&next[0]>0)
             {next[0]--;changed=true;}
             if(changed)c=Set(c,q.Id,active with {Remaining=next.ToImmutableArray(),Receipts=active.Receipts.Add(evidence.Key)});

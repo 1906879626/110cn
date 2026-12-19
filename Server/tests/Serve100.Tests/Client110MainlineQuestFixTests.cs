@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B209 quest legion operation Q22544 uses one clear instead of operation 17", () => LegionOperationCount(true));
+        yield return ("110CN B209 quest legion operations retain multi-clear counts and deduplicate evidence", () => LegionOperationCount(false));
         yield return ("110CN B208 quest chain omits grants for followups already over maximum level", () => SkipGrantLevel(true));
         yield return ("110CN B208 quest chain retains grants for a future minimum level", () => SkipGrantLevel(false));
         yield return ("110CN B207 quest chain opaque stock cannot replace the skipped producer", () => SkipGrantStock(true));
@@ -1373,6 +1375,28 @@ public static class Client110MainlineQuestFixTests
         var grants = f.Grants(f.Bag, next);
         if (outgrown) Check.True(grants.IsEmpty);
         else Check.Equal(5u, grants.Single().Count);
+        return Task.CompletedTask;
+    }
+
+    private static Task LegionOperationCount(bool one)
+    {
+        var f = new SkipChain();
+        var q = f.Reward with { Id = 22544, Kind = LocalQuestKind.LegionContentClear,
+            ObjectiveType = "legion operation clear", Data = [103,17,one ? 1 : 2] };
+        var catalog = new SyntheticPastQuestCatalog([q]);
+        var c = LocalQuestsRules.Accept(f.Before, f.Bag, q, catalog);
+        uint count = one ? 1u : 2u;
+        Check.Equal(count, LocalQuestsRules.Remaining(c, f.Bag, q, catalog));
+        var state = c.Gameplay.Quests;
+        if (one)
+        {
+            var old = state.Active[q.Id] with { Remaining = [17] };
+            c = c with { Gameplay = c.Gameplay with { Quests = state with { Active = state.Active.SetItem(q.Id,old) } } };
+            Check.Equal(1u, LocalQuestsRules.Remaining(c, f.Bag, q, catalog));
+        }
+        LocalCharacter Clear(LocalCharacter actor) => LocalQuestsRules.AdvanceDungeon(actor, f.Bag,
+            new("legion-final", 100003431, LocalQuestDungeonEventKind.DungeonCleared, Difficulty: 0), catalog);
+        Check.Equal(count - 1, LocalQuestsRules.Remaining(Clear(Clear(c)), f.Bag, q, catalog));
         return Task.CompletedTask;
     }
 
