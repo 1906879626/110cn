@@ -9,6 +9,8 @@ internal static partial class WeiyangCompassBoxTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B183 Weiyang compass box accepts an explicit archer job on a legacy stack",()=>ArcherBox(true));
+        yield return ("110CN B183 Weiyang compass box rejects an omitted archer job",()=>ArcherBox(false));
         yield return ("Weiyang channel compass box retains its exact frozen scene without moving the saved town",ChannelTownUse);
         yield return ("Weiyang first compass box freezes weighted selection complete generation and pending receipt",Plan);
         yield return ("Weiyang first compass box rejects forged source request recipe capacity and unrelated mutations",Reject);
@@ -18,14 +20,27 @@ internal static partial class WeiyangCompassBoxTests
         yield return ("Weiyang universal compass box supports 110CN Archer (Job 16)",ArcherJob16CanOpenUniversalCompassBox);
         yield return ("Weiyang compass box allows traded account-bound source and rejects forged trade state",TradedCompassBoxCanOpenAndRejectsForgedTradeState);
     }
+    private static Task ArcherBox(bool allowed)
+    {
+        var f=new Fixture();
+        var actor=f.Account.Selected! with {Job=16};
+        f.Account=f.Account with {Characters=[actor],Selected=actor};
+        f.Catalog.Limited=true;
+        f.Assets=f.Assets with {Items=[f.Assets.Items.Single() with {Template=f.Catalog.Box}]};
+        f.Catalog.Archer=allowed;
+        if(!allowed)Check.Throws<InvalidDataException>(()=>f.Plan());
+        else Check.Equal(101u,f.Plan().Recipe.Compass.TemplateId);
+        return Task.CompletedTask;
+    }
+
     private sealed class Catalog:ILocalWeiyangCompassBoxCatalog,ILocalWeiyangDungeonCatalog,ILocalWeiyangAssetCatalog
     {
-        public uint BoxId=490015913;public int DrawCount=1,PoolCount=1;public byte FirstFloor=1,LastFloor=1;public bool AfterFirstTrade,BoxAccountAfterFirstTrade;
+        public uint BoxId=490015913;public bool Limited,Archer;public int DrawCount=1,PoolCount=1;public byte FirstFloor=1,LastFloor=1;public bool AfterFirstTrade,BoxAccountAfterFirstTrade;
         public string Hash=>new('A',64);
         private static LocalWeiyangDungeonSource Source=>new("synthetic.etc",new('A',64));
-        public LocalItemTemplate Box=>new(BoxId,LocalItemKind.Stackable,65,120,ushort.MaxValue,1000,0,1,ushort.MaxValue,Hash)
+        public LocalItemTemplate Box=>new(BoxId,LocalItemKind.Stackable,65,120,ushort.MaxValue,1000,0,1,Limited?(ushort)1:ushort.MaxValue,Hash)
         {
-            PvfGiftItem=true,WeaponQualification=LocalWeaponQualification.None,
+            ArcherPermitted=Archer,PvfGiftItem=true,WeaponQualification=LocalWeaponQualification.None,
             AccountAfterFirstTrade=BoxAccountAfterFirstTrade,
             TradePolicy=BoxAccountAfterFirstTrade?new(1,true,Hash):null
         };

@@ -105,7 +105,7 @@ public static class LocalWeiyangCompassBoxRules
             ||LocalFixedExpirationPolicy.EffectiveExpiry(source) is {} expiry&&expiry<=at.ToUnixTimeSeconds()||!LocalItemRules.OrdinaryUsable(source)
             ||!LocalItemRules.SameBoxSourceTemplate(source.Template,definition.Gift.Template)||!LocalItemQuickSlots.OpenInventory(source,before)
             ||character.Level<source.Template.MinimumLevel
-            ||(source.Template.UsableJobs!=ushort.MaxValue&&(character.Job>=16||(source.Template.UsableJobs&(1<<character.Job))==0)))
+            ||!LocalItemRules.PermitsJob(definition.Gift.Template,character.Job))
             throw Bad("Compass box source identity position qualification or frozen acquisition metadata changed");
         return source;
     }
