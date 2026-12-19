@@ -38,6 +38,8 @@ internal static class LocalGuildTests
         yield return("110CN B169 guild title can be assigned to current member",()=>MemberTitle(true));
         yield return("110CN B170 guild hall cannot spend on a mismatched roster",()=>HallRoster(false));
         yield return("110CN B170 guild hall spends for a verified member",()=>HallRoster(true));
+        yield return("110CN B171 guild trainer cannot switch before cooldown",()=>TrainerSwitch(179, false));
+        yield return("110CN B171 guild trainer can switch at cooldown boundary",()=>TrainerSwitch(180, true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -235,6 +237,20 @@ internal static class LocalGuildTests
         await Hall(player, 3, 3001, guild: guild);
         Check.Equal(same ? 20000u : 50000u, player.Store.Read(7, GuildNow, rec => rec.PublicFunds));
         Check.Equal(same ? 1 : 0, player.Store.Read(7, GuildNow, rec => rec.CommonBenefits.Count));
+    }
+
+    private static async Task TrainerSwitch(int seconds, bool allowed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec =>
+            Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", GuildNow).TrainerBuffStates[0] = 2);
+        await Hall(player, 6, 5001);
+        await Hall(player, 6, 5001, GuildNow.AddSeconds(50));
+        await Hall(player, 6, 0, GuildNow.AddSeconds(seconds));
+        var member = player.Store.Read(7, GuildNow.AddSeconds(seconds), rec => rec.Members[2]);
+        Check.Equal(allowed ? (byte)2 : (byte)3, member.TrainerBuffStates[0]);
+        Check.Equal(GuildNow.ToUnixTimeSeconds() + (allowed ? seconds : 0), member.LastTrainerSwitchAt);
     }
 
     private static Task Registration()

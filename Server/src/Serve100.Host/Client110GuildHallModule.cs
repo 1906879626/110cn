@@ -797,6 +797,13 @@ public static class Client110GuildHallModule
                 return RejectAction(6, 14, "最多只能同时激活 12 项训练官 Buff。", "trainer_buff_limit_exceeded");
         }
 
+        bool changed = false;
+        for (int i = 0; i < 16; i++)
+            changed |= (member.TrainerBuffStates[i] == 3) != activeSet.Contains((uint)(5001 + i));
+        if (changed && member.LastTrainerSwitchAt > 0
+            && unix - member.LastTrainerSwitchAt < Client110GuildRules.TrainerSwitchCooldownSeconds)
+            return RejectAction(6, 14, "训练官 Buff 切换仍在冷却中。", "trainer_switch_cooldown");
+
         for (int i = 0; i < 16; i++)
         {
             if (member.TrainerBuffStates[i] is 2 or 3)
@@ -806,7 +813,7 @@ public static class Client110GuildHallModule
             }
         }
 
-        member.LastTrainerSwitchAt = unix;
+        if (changed) member.LastTrainerSwitchAt = unix;
 
         var notices = new List<(ushort Opcode, byte[] Body)>(1)
         {
