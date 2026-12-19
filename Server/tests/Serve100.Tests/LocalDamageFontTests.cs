@@ -12,6 +12,9 @@ internal static partial class LocalDamageFontTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B159 damage font can be unlocked with a traded ticket", ()=>TradedFont(1));
+        yield return ("110CN B159 damage font still unlocks from an initial ticket", ()=>TradedFont(0));
+        yield return ("110CN B159 damage font rejects an invalid transfer counter", ()=>TradedFont(2));
         yield return("110CN shared effect consumes the Dusky Island firecracker in town",DuskyIslandFirecracker);
         yield return("Damage-font C1565 admitted special and native lobbies preserve durable phase and saved town",ChannelTownSelection);
         yield return("Damage-font action203 verifies actual lobby village or Seria scene without borrowing saved town",ChannelTownUse);
@@ -508,6 +511,33 @@ internal static partial class LocalDamageFontTests
         var ownedPlan=LocalDamageFontRules.Select(ownedAcct,assets,new(4,400000054,LocalSkinSelectionKind.BuffDamageFont),now);
         LocalDamageFontRules.ValidatePlan(ownedAcct,assets,ownedPlan);
         Check.Equal(400000054u,LocalDamageFontRules.State(ownedPlan.Character.Gameplay).SelectedBuffFont);
+        return Task.CompletedTask;
+    }
+
+    private static Task TradedFont(int completed)
+    {
+        var (account,assets,_)=Seed();
+        var source=assets.Items.Single();
+        var hash=source.Template.ResourceHash;
+        var state=new LocalItemTradeState(completed,1,true,hash);
+        source=source with
+        {
+            Template=source.Template with {AccountAfterFirstTrade=true,TradePolicy=new(1,true,hash)},
+            Attributes=source.Attributes with {TradeState=state}
+        };
+        var before=assets with {Items=[source]};
+        var catalog=new Catalog(Definition() with {Template=source.Template});
+        var command=new LocalDamageFontUseCommand(1,source.Slot);
+        LocalDamageFontPlan Apply()=>LocalDamageFontRules.Use(account,before,command,catalog,new Towns(),1900000000);
+        if(completed>1)Check.Throws<InvalidDataException>(()=>Apply());
+        else
+        {
+            var plan=Apply();
+            LocalDamageFontRules.ValidatePlan(account,before,plan);
+            Check.True(LocalDamageFontRules.State(plan.Character.Gameplay).Owned.Contains(400000035u));
+            Check.Equal(1u,plan.Assets.Items.Single().Count);
+            Check.Equal(state,plan.Assets.Items.Single().Attributes.TradeState);
+        }
         return Task.CompletedTask;
     }
 }

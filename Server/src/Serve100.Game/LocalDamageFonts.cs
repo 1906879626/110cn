@@ -110,7 +110,7 @@ public static class LocalDamageFontRules
             ||definition.Skin==SirocoCutIn&&state.OwnsSirocoCutIn||definition.Skin==SirocoPartyFrame&&state.OwnsSirocoPartyFrame||definition.Skin==OzmaPartyFrame&&state.OwnsOzmaPartyFrame
             ||!LocalItemRules.ValidTemplate(template)||template.Kind!=LocalItemKind.Stackable||template.FirstBagSlot!=65||template.LastBagSlot!=120
             ||!LocalItemRules.SameBoxSourceTemplate(source.Template,template)||source.InstanceId==Guid.Empty||source.Count==0
-            ||!LocalItemQuickSlots.OpenInventory(source,before)||source.Attributes.Locked||!source.Detail.IsEmpty||!LocalItemRules.OrdinaryNew(source)
+            ||!LocalItemQuickSlots.OpenInventory(source,before)||source.Attributes.Locked||!source.Detail.IsEmpty||!LocalItemRules.OrdinaryUsable(source)
             ||itemExpiry is {} expiry&&expiry<=now||resourceExpiry is {} end&&end<=now
             ||c.Level<template.MinimumLevel||!LocalItemRules.PermitsJob(template.UsableJobs,c.Job)
             ||!towns.AllowsPosition(placeCharacter,LocalTownRules.Point(placeCharacter))||definition.Places.IsDefaultOrEmpty
