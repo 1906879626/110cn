@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B212 quest growth guide manual and login sync stop at the shared persistence limit", () => GrowthLimit(true));
+        yield return ("110CN B212 quest growth guides can occupy the final slot without consuming ordinary quota", () => GrowthLimit(false));
         yield return ("110CN B211 quest potion use does not mark a previous version objective complete", () => PotionObjectiveVersion(true));
         yield return ("110CN B211 quest potion use advances the matching definition only once", () => PotionObjectiveVersion(false));
         yield return ("110CN B210 quest awakening title cannot be confirmed by the client before the requested stage", () => AwakeningTitle(true));
@@ -1430,6 +1432,33 @@ public static class Client110MainlineQuestFixTests
         Check.Equal(stale, ReferenceEquals(c, used));
         Check.Equal(stale ? 1u : 0u, used.Gameplay.Quests.Active[q.Id].Remaining.Single());
         Check.True(ReferenceEquals(used, LocalQuestsRules.RecordClient110StackableUse(used, catalog, 1018)));
+        return Task.CompletedTask;
+    }
+
+    private sealed class GrowthCatalog(params LocalQuestDefinition[] definitions) : ILocalQuestCatalog
+    {
+        public LocalQuestDefinition? Get(ushort id) => definitions.FirstOrDefault(q => q.Id == id);
+        public ImmutableArray<LocalQuestDefinition> All => [.. definitions];
+        public uint ExperienceReward(LocalQuestDefinition quest, byte level) => 0;
+        public bool TolerateCrossVersionActive => true;
+    }
+
+    private static Task GrowthLimit(bool full)
+    {
+        var f = new SkipChain();
+        var q = f.Reward with { Id = 21328, Kind = LocalQuestKind.ClientAction, Grade = "110lv growth guide",
+            ObjectiveType = "new clear quest", Data = [9149] };
+        var catalog = new GrowthCatalog(q);
+        int limit = LocalQuestsRules.MaximumActiveWithGrowthGuide;
+        var active = Enumerable.Range(20000, full ? limit : limit-1).ToImmutableDictionary(
+            i => (ushort)i, _ => new LocalActiveQuest(q.Hash, [1], ImmutableHashSet<string>.Empty));
+        var c = f.Before with { Level = 110, Gameplay = f.Before.Gameplay with
+            { Quests = f.Before.Gameplay.Quests with { Active = active } } };
+        Check.Equal(!full, LocalQuestsRules.NeedsGrowthGuideSync(c, catalog));
+        var next = LocalQuestsRules.SyncGrowthGuideActive(c, catalog);
+        Check.True(next.Gameplay.Quests.Active.Count == limit && next.Gameplay.Quests.Active.ContainsKey(q.Id) != full);
+        if (full) Check.Throws<InvalidDataException>(() => LocalQuestsRules.Accept(c, f.Bag, q, catalog));
+        else Check.Equal(limit, LocalQuestsRules.Accept(c, f.Bag, q, catalog).Gameplay.Quests.Active.Count);
         return Task.CompletedTask;
     }
 

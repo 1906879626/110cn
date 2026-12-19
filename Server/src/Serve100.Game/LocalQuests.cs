@@ -202,7 +202,8 @@ public static partial class LocalQuestsRules
         }
         if(c.Gameplay.Quests.Cleared.GetValueOrDefault(q.Id)!=0)return c;
         if(AcceptanceIssue(c,q,catalog) is {} issue)throw new InvalidDataException(issue);
-        if(!IsGrowthGuide(q)&&c.Gameplay.Quests.Active.Keys.Count(id=>!IsGrowthGuide(catalog.Get(id)))>=20)
+        if(c.Gameplay.Quests.Active.Count>=MaximumActiveWithGrowthGuide
+            ||!IsGrowthGuide(q)&&CountOrdinaryActive(c,catalog)>=MaximumOrdinaryActive)
             throw new InvalidDataException("Active quest capacity is full");
         var active=InitialActive(q,acceptedAt);
         var accepted=c with {Gameplay=c.Gameplay with {Quests=c.Gameplay.Quests with {Active=c.Gameplay.Quests.Active.Add(q.Id,active)}}};
@@ -233,6 +234,7 @@ public static partial class LocalQuestsRules
     {
         if(!catalog.TolerateCrossVersionActive||!c.Gameplay.Initialized||c.Level<110)return false;
         var state=c.Gameplay.Quests;
+        if(state.Active.Count>=MaximumActiveWithGrowthGuide)return false;
         foreach(var q in catalog.ManualCandidates)
         {
             if(!IsGrowthGuide(q)||q.UnsupportedReason is not null||q.HasUnsupportedEligibility)continue;
@@ -250,6 +252,7 @@ public static partial class LocalQuestsRules
         foreach(var q in catalog.ManualCandidates)
         {
             if(!IsGrowthGuide(q)||q.UnsupportedReason is not null||q.HasUnsupportedEligibility)continue;
+            if(active.Count>=MaximumActiveWithGrowthGuide)break;
             if(state.Cleared.GetValueOrDefault(q.Id)!=0||active.ContainsKey(q.Id))continue;
             if(AcceptanceIssue(c,q,catalog) is not null)continue;
             try{active=active.Add(q.Id,InitialActive(q));}
