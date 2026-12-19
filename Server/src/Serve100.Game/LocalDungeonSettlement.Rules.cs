@@ -510,7 +510,7 @@ public static class LocalDungeonSettlementRules
                 ??throw new InvalidDataException("Settlement result input is absent");
             var result=JsonSerializer.Deserialize<LocalDungeonSettlementReceiptResult>(receipt.Result)
                 ??throw new InvalidDataException("Settlement result is absent");
-            if(!receipt.Grants.IsEmpty)
+            if(!receipt.Grants.IsEmpty||result.FreeCardReward is null&&result.CompletionReward is not null)
             {
                 if(result.GuildReward is {} guildReward)
                     LocalGuildDungeonProgressRules.ValidateSettlementGrants(guildReward,result.FreeCardReward is null?result.CompletionReward:null,receipt.Grants,run);

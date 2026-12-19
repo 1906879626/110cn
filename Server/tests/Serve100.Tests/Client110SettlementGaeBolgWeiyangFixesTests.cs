@@ -14,6 +14,8 @@ internal static class Client110SettlementGaeBolgWeiyangFixesTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B190 dungeon immediate completion item needs an actual grant", () => ImmediateGrant(false));
+        yield return ("110CN B190 dungeon immediate completion item with delivery can exit", () => ImmediateGrant(true));
         yield return ("110CN B187 dungeon an invalid leveling map record cannot unlock king", () => SavedDifficulty(100002975, 4, 0));
         yield return ("110CN B187 dungeon a legacy sentinel cannot unlock heroic nightmare", () => SavedDifficulty(100002951, 255, null));
         yield return ("110CN B187 dungeon a valid heroic record still allows nightmare", () => SavedDifficulty(100002951, 4, 4));
@@ -82,6 +84,24 @@ internal static class Client110SettlementGaeBolgWeiyangFixesTests
         yield return ("110CN Weiyang RequireClear tolerates post-boss non-blocking chest breaks and ExitWisdomAsync replays C72(1,1,1) idempotently",
             WeiyangPostBossChestBreakAndExitReplayFlow);
     }
+    private static async Task ImmediateGrant(bool delivered)
+    {
+        var window = CreateRetryWindow(100003295, null, 10);
+        var resultKey = LocalDungeonSettlementRules.ResultKey(window.Run);
+        var receipt = window.Assets.Receipts[resultKey];
+        var template = new LocalItemTemplate(900007, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 100, 0, 1, ushort.MaxValue, HashA);
+        var result = JsonSerializer.Deserialize<LocalDungeonSettlementReceiptResult>(receipt.Result)! with
+        {
+            CompletionReward = new(LocalDungeonCompletionRewardRules.Policy, HashA, 100003295, 0, 1, 2,
+                [new(template, 2, new(0, 0), new byte[119].ToImmutableArray(), [])])
+        };
+        receipt = receipt with { Result = JsonSerializer.Serialize(result),
+            Grants = delivered ? [new(Guid.NewGuid(), template.TemplateId, 0, 121, 2)] : [] };
+        window = window with { Assets = window.Assets with { Receipts = window.Assets.Receipts.SetItem(resultKey, receipt) } };
+        var outcome = await window.Exit([], option: 3);
+        Check.Equal(delivered ? LocalDungeonSettlementStatus.Exited : LocalDungeonSettlementStatus.Rejected, outcome.Result);
+    }
+
     private static Task SavedDifficulty(uint id, byte saved, byte? expected)
     {
         var ch = MakeCharacter(110, 5002, "Difficulty", 20);
