@@ -64,7 +64,7 @@ public static class LocalDungeonSpecialRewardRules
             throw new InvalidDataException("Special card lacks its bounded frozen resource/day qualification");
         foreach(var item in plan.Items)
         {
-            if(item is null||item.Template is null||!LocalItemRules.ValidTemplate(item.Template)||item.Count is 0 or >1000000
+            if(item is null||item.Attributes is null||item.Template is null||!LocalItemRules.ValidTemplate(item.Template)||item.Count is 0 or >1000000
                 ||item.Template.FateCollection||item.Template.AccountCommonInventory
                 ||item.Raw119.IsDefault||item.Detail.IsDefault
                 ||!LocalItemRules.SupportedNew(new(Guid.Empty,item.Template,item.Count,0,item.Template.FirstBagSlot,

@@ -655,6 +655,8 @@ public static class LocalDungeonSettlementRules
             ||reward is {Policy:ZeroGoldFreePolicy,Gold:>0}||string.IsNullOrWhiteSpace(reward.Policy)||reward.Policy.Length>512
             ||reward.ResourceHash is not {Length:64}||reward.ResourceHash.Any(c=>!Uri.IsHexDigit(c)))
             throw new InvalidDataException("Frozen free-card reward is invalid");
+        if(!reward.Items.IsDefault&&reward.Items.Any(item=>item is null||item.Template is null||item.Attributes is null))
+            throw new InvalidDataException("Free-card item qualification is absent");
         LocalDungeonCardLuckRules.Validate(reward.Luck,reward.Items);
         LocalDungeonCardArtifactRules.Validate(reward);
         if(reward.Items.IsDefaultOrEmpty)
@@ -758,7 +760,7 @@ public static class LocalDungeonSettlementRules
                 || reward.Cost!=0 || reward.Gold!=0 || !reward.Items.IsEmpty || reward.Artifact is not null || reward.BlackDiamondFree)
             || reward.UnavailableReason is null && ((!reward.BlackDiamondFree && reward.Cost==0) || (reward.BlackDiamondFree && reward.Cost!=0) || reward.Gold==0 && reward.Items.IsEmpty&&reward.Artifact is null))
             throw new InvalidDataException("Frozen paid-card reward or no-charge unsupported plan is invalid");
-        if(reward.Items.Any(item=>item is null||item.Template is null))
+        if(reward.Items.Any(item=>item is null||item.Template is null||item.Attributes is null))
             throw new InvalidDataException("Paid-card item qualification is absent");
         LocalDungeonCardLuckRules.Validate(reward.Luck,reward.Items);
         LocalDungeonCardArtifactRules.Validate(reward);

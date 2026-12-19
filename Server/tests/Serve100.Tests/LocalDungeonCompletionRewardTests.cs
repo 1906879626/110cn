@@ -13,6 +13,9 @@ internal static class LocalDungeonCompletionRewardTests
 
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B198 dungeon missing completion row yields a business rejection",()=>IncompleteItem(true));
+        yield return ("110CN B198 dungeon missing completion attributes yield a business rejection",()=>IncompleteItem(false));
+        yield return ("110CN B198 dungeon complete row still provides its material",CompleteRow);
         yield return ("110CN B189 dungeon merged completion reward cannot exceed a stack limit",()=>MergedStacks(false));
         yield return ("110CN B189 dungeon split completion material honors stack capacity",()=>MergedStacks(true));
         yield return("Dungeon completion accepts PVF quantities without a fixed total or stack split",NativeQuantity);
@@ -20,6 +23,20 @@ internal static class LocalDungeonCompletionRewardTests
         yield return("Dungeon completion validates every supported PVF item instead of assuming time-guide stone",MixedItems);
         yield return("Dungeon completion accepts a native one-item equipment row",EquipmentItem);
     }
+    private static Task IncompleteItem(bool missing)
+    {
+        var plan=Plan(3);
+        var broken=plan with {Items=[missing?null!:plan.Items.Single() with {Attributes=null!}]};
+        Check.Throws<InvalidDataException>(()=>LocalDungeonCompletionRewardRules.Validate(broken));
+        return Task.CompletedTask;
+    }
+    private static Task CompleteRow()
+    {
+        var plan=Plan(3);
+        Check.Equal(3u,LocalDungeonCompletionRewardRules.Grants(plan).Single().Count);
+        return Task.CompletedTask;
+    }
+
     private static Task MergedStacks(bool split)
     {
         var plan=Plan(29);

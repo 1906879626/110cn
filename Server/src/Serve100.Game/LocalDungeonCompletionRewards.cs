@@ -46,12 +46,12 @@ public static class LocalDungeonCompletionRewardRules
         if(plan is null||plan.Policy!=Policy||plan.ResourceHash is not {Length:64}
             ||plan.ResourceHash.Any(c=>!Uri.IsHexDigit(c))||plan.DungeonId==0
             ||plan.Tier>4||plan.Total==0
-            ||plan.Items.IsDefault||plan.Items.IsEmpty||plan.Items.Length>1024
+            ||plan.Items.IsDefault||plan.Items.IsEmpty||plan.Items.Length>1024||plan.Items.Any(item=>item is null)
             ||plan.Items.Aggregate(0UL,(sum,item)=>checked(sum+item.Count))!=(ulong)plan.Total)
             throw new InvalidDataException("Completion reward lacks its PVF source qualification");
         foreach(var item in plan.Items)
         {
-            if(item is null||item.Template is null||!LocalItemRules.ValidTemplate(item.Template)
+            if(item.Attributes is null||item.Template is null||!LocalItemRules.ValidTemplate(item.Template)
                 ||item.Count==0||item.Count>item.Template.StackLimit
                 ||item.Raw119.IsDefault||item.Raw119.Length!=119||item.Detail.IsDefault
                 ||!LocalItemRules.SupportedNew(new(Guid.Empty,item.Template,item.Count,0,item.Template.FirstBagSlot,
