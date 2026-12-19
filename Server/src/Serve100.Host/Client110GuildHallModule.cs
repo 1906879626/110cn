@@ -115,7 +115,8 @@ public static class Client110GuildHallModule
             return;
 
         uint guildId = coreGuild?.Id ?? membership.Id;
-        if (guildId == 0 || guildId != membership.Id)
+        if (guildId == 0 || guildId != membership.Id
+            || coreGuild is not null && !coreGuild.Members.Any(m => m.Id == actor.Id))
             return;
 
         byte grade = ResolveMemberGrade(coreGuild, actor.Id, membership.Grade);

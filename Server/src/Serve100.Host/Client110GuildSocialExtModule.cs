@@ -81,8 +81,9 @@ public static class Client110GuildSocialExtModule
         if (!TryCaptureCharacter(context, out _, out var character))
             return;
 
-        uint guildId = coreGuild?.Id ?? character.Gameplay.Guild?.Id ?? 0u;
-        if (guildId == 0)
+        uint guildId = character.Gameplay.Guild?.Id ?? 0u;
+        if (guildId == 0 || coreGuild is not null
+            && (coreGuild.Id != guildId || !coreGuild.Members.Any(m => m.Id == character.Id)))
             return;
 
         DateTimeOffset resolvedNow = now ?? DateTimeOffset.UtcNow;

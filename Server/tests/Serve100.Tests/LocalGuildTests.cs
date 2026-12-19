@@ -48,6 +48,8 @@ internal static class LocalGuildTests
         yield return("110CN B174 guild management refresh preserves legacy layout",()=>GradeNotice(false));
         yield return("110CN B175 guild queued member notices expire after guild switch",()=>QueuedGuildNotices(true));
         yield return("110CN B175 guild queued member notices survive an ordinary revision",()=>QueuedGuildNotices(false));
+        yield return("110CN B176 guild entry ignores a different core guild before attendance",()=>GuildEntry(false));
+        yield return("110CN B176 guild entry projects current guild and records attendance",()=>GuildEntry(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -322,6 +324,17 @@ internal static class LocalGuildTests
         Check.True(pending.All(current => current()));
         await SelectPeer(peer, switched ? 9u : 7u);
         Check.True(pending.All(current => current() == !switched));
+    }
+
+    private static async Task GuildEntry(bool same)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var guild = same ? player.Guild : player.Guild with { Id = 8, Name = "Other" };
+        await Client110GuildManageModule.ProjectTownEntryAsync(player.Context, guild, player.Store, 1, default, GuildNow);
+        await Client110GuildSocialExtModule.ProjectTownEntryAsync(player.Context, guild, player.Store, 1, default, GuildNow);
+        Check.Equal(same, player.Store.Read(7, GuildNow, rec => rec.TodayAttendedMembers.Contains(2)));
+        Check.Equal(same, player.Frames.Any(f => f.Opcode == 1242));
     }
 
     private static Task Registration()

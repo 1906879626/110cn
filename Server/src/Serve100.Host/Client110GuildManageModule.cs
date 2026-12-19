@@ -81,7 +81,8 @@ public static class Client110GuildManageModule
             || account is not { Selected: { } actor }
             || !LocalEntryRules.Owns(account, context.Session.Id)
             || actor.Gameplay.Guild is not { } membership
-            || membership.Id == 0)
+            || membership.Id == 0
+            || coreGuild is not null && (coreGuild.Id != membership.Id || !coreGuild.Members.Any(m => m.Id == actor.Id)))
         {
             return;
         }
