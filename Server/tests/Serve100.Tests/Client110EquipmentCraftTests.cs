@@ -18,6 +18,10 @@ public static class Client110EquipmentCraftTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B144 recipe refuses a design in a closed slot", () => RecipeBag(97, 121, 0));
+        yield return ("110CN B144 recipe ignores materials in a closed slot", () => RecipeBag(65, 153, 0));
+        yield return ("110CN B144 recipe uses expanded design and material slots", () => RecipeBag(97, 153, 8));
+        yield return ("110CN B144 recipe can spend shared cubes from their fixed slot", RecipeSharedCubes);
         yield return ("110CN C25 and C1928 prove native requests and protect all recipe and enchant assets", RecipeAndPortableEnchant);
         yield return ("110CN B63 craft C1928 worn mythic coat keeps all four options and reinforcement", () => PortableMythic(true));
         yield return ("110CN B63 craft C1928 ordinary coat remains eligible and broken mythic targets stay blocked", () => PortableMythic(false));
@@ -1122,5 +1126,45 @@ public static class Client110EquipmentCraftTests
         public void RequireAccess(LocalCharacter c, LocalEquipmentCraftCommand cmd) { }
         public LocalEquipmentCraftQuote QuoteInheritance(LocalEquipmentCraftEquipmentDefinition source, LocalEquipmentCraftEquipmentDefinition target)
             => new(25_000, 3037u, 50, 0, 1, 0, ImmutableDictionary<uint, uint>.Empty) { ResourceHash = HashB };
+    }
+
+    private static Task RecipeSharedCubes()
+    {
+        var account = ReadyAccount();
+        var design = MakeStack(10313442, 65, 1);
+        var cubes = MakeStack(3037, 367, 8, 121, 176);
+        var product = MakeEquip(100322784, 0, 9, LocalItemKind.Equipment, 21, 100).Template;
+        var before = MakeAssets(account, 100, design, cubes) with { BagExpansion = 0 };
+        var request = new LocalClient110RecipeCommand(1, design.Slot, 1, design,
+            new(design.Template.TemplateId, 1, [(3037u, 5u)], product, 1));
+        var now = DateTimeOffset.FromUnixTimeSeconds(1900000000);
+        var after = LocalClient110RecipeEnchantExecutor.PlanRecipe(account, before, request, now).Assets;
+        LocalClient110RecipeEnchantExecutor.ValidatePlan(account, before, new(request, after, now, null));
+        var items = LocalItemRules.All(after);
+        Check.Equal(2, items.Length);
+        Check.True(LocalItemRules.Same(cubes with { Count = 3 }, items.Single(i => i.InstanceId == cubes.InstanceId)));
+        Check.Equal(1u, items.Single(i => i.Template.TemplateId == product.TemplateId).Count);
+        return Task.CompletedTask;
+    }
+
+    private static Task RecipeBag(ushort designSlot, ushort materialSlot, byte expansion)
+    {
+        var account = ReadyAccount();
+        var design = MakeStack(10313442, designSlot, 1);
+        var material = MakeStack(10312876, materialSlot, 5, 121, 176);
+        var product = MakeEquip(100322784, 0, 9, LocalItemKind.Equipment, 21, 100).Template;
+        var before = MakeAssets(account, 100, design, material) with { BagExpansion = expansion };
+        var request = new LocalClient110RecipeCommand(1, designSlot, 1, design,
+            new(10313442, 1, [(10312876u, 5u)], product, 1));
+        var now = DateTimeOffset.FromUnixTimeSeconds(1900000000);
+        LocalAssetsSnapshot Craft() => LocalClient110RecipeEnchantExecutor.PlanRecipe(account, before, request, now).Assets;
+        if (expansion == 0) Check.Throws<InvalidDataException>(() => Craft());
+        else
+        {
+            var after = Craft();
+            Check.Equal(product.TemplateId, LocalItemRules.All(after).Single().Template.TemplateId);
+            LocalClient110RecipeEnchantExecutor.ValidatePlan(account, before, new(request, after, now, null));
+        }
+        return Task.CompletedTask;
     }
 }

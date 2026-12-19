@@ -29,7 +29,7 @@ public sealed class LocalClient110RecipeEnchantExecutor(ILocalAssetsStore store,
         var definition = request.Definition;
         var rows = LocalItemRules.All(before);
         var source = RequireCurrent(rows, request.Source, now);
-        if (source.Location != 0 || source.Slot != request.Slot || source.Template.Kind != LocalItemKind.Stackable
+        if (!LocalItemQuickSlots.OpenInventory(source, before) || source.Slot != request.Slot || source.Template.Kind != LocalItemKind.Stackable
             || source.Template.TemplateId != definition.TemplateId || account.Selected!.Level < definition.MinimumLevel
             || request.Count == 0 || source.Count < request.Count)
             throw new InvalidDataException("Recipe design or count is not eligible");
@@ -38,7 +38,8 @@ public sealed class LocalClient110RecipeEnchantExecutor(ILocalAssetsStore store,
         foreach (var material in definition.Materials)
         {
             uint left = checked(material.Count * request.Count);
-            foreach (var row in rows.Where(row => row.Location == 0 && row.InstanceId != source.InstanceId
+            foreach (var row in rows.Where(row => (LocalItemQuickSlots.OpenInventory(row, before) || LocalSharedMaterialRules.IsShared(row))
+                         && row.InstanceId != source.InstanceId
                          && row.Template.TemplateId == material.TemplateId && row.Template.Kind == LocalItemKind.Stackable
                          && IsUsable(row, now)).OrderBy(row => row.Slot))
             {
