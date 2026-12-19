@@ -344,7 +344,8 @@ public static class LocalPastQuestsRules
         }
         if(candidates.Count==0)return [];
 
-        bool BranchMatches(LocalQuestDefinition q)=>(q.Job<0||q.Job==afterCharacter.Job)
+        bool BranchMatches(LocalQuestDefinition q)=>afterCharacter.Level<=q.MaximumLevel
+            &&(q.Job<0||q.Job==afterCharacter.Job)
             &&(q.Grow<0||q.Grow==grow)
             &&(q.GrowNumber<0||q.GrowNumber==awakening)
             &&(q.Targets.IsEmpty||q.Targets.Any(t=>t.Matches(afterCharacter)))

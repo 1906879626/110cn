@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B208 quest chain omits grants for followups already over maximum level", () => SkipGrantLevel(true));
+        yield return ("110CN B208 quest chain retains grants for a future minimum level", () => SkipGrantLevel(false));
         yield return ("110CN B207 quest chain opaque stock cannot replace the skipped producer", () => SkipGrantStock(true));
         yield return ("110CN B207 quest chain unlockable stock still counts without changing its lock", () => SkipGrantStock(false));
         yield return ("110CN B206 quest past sweep leaves a mutually exclusive child tree active", () => PastTreeSiblings(true));
@@ -1361,6 +1363,16 @@ public static class Client110MainlineQuestFixTests
         if (opaque) Check.Equal(2u, grants.Single().Count);
         else Check.True(grants.IsEmpty);
         Check.True(bag.Items.Single().Attributes.Locked);
+        return Task.CompletedTask;
+    }
+
+    private static Task SkipGrantLevel(bool outgrown)
+    {
+        var f = new SkipChain();
+        var next = outgrown ? f.Next with { MinimumLevel = 15, MaximumLevel = 21 } : f.Next with { MinimumLevel = 23 };
+        var grants = f.Grants(f.Bag, next);
+        if (outgrown) Check.True(grants.IsEmpty);
+        else Check.Equal(5u, grants.Single().Count);
         return Task.CompletedTask;
     }
 
