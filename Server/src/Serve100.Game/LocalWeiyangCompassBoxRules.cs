@@ -61,7 +61,7 @@ public static class LocalWeiyangCompassBoxRules
             grants.Add(new(template,1,new(0,0){WeiyangCompass=draw.Compass.State},ImmutableArray.Create(new byte[119]),[]));
         }
         var debits=ImmutableArray.Create(new LocalAssetDebit(source.InstanceId,command.OpenCount,source));
-        var next=LocalAssetMutations.PlanChange(account,before,debits,grants.ToImmutable(),new(),preferQuickSlots:false);
+        var next=LocalAssetMutations.PlanChange(account,before,debits,grants.ToImmutable(),new(),preferQuickSlots:false,debitTime:at);
         var slots=next.Items.Where(r=>r.InstanceId==Guid.Empty&&r.Location==LocalWeiyangAssetRules.CompassInventory).Select(r=>r.Slot).Order().ToImmutableArray();
         if(slots.Length!=pools.Length)throw Bad("Compass box planned result count changed");
         ushort slot=slots[0];

@@ -9,6 +9,8 @@ internal static partial class WeiyangCompassBoxTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B184 Weiyang compass box validates an unexpired timed source at frozen use time",()=>TimedBox(false));
+        yield return ("110CN B184 Weiyang compass box rejects the exact relative expiry boundary",()=>TimedBox(true));
         yield return ("110CN B183 Weiyang compass box accepts an explicit archer job on a legacy stack",()=>ArcherBox(true));
         yield return ("110CN B183 Weiyang compass box rejects an omitted archer job",()=>ArcherBox(false));
         yield return ("Weiyang channel compass box retains its exact frozen scene without moving the saved town",ChannelTownUse);
@@ -20,6 +22,33 @@ internal static partial class WeiyangCompassBoxTests
         yield return ("Weiyang universal compass box supports 110CN Archer (Job 16)",ArcherJob16CanOpenUniversalCompassBox);
         yield return ("Weiyang compass box allows traded account-bound source and rejects forged trade state",TradedCompassBoxCanOpenAndRejectsForgedTradeState);
     }
+    private static Task TimedBox(bool expired)
+    {
+        var f=new Fixture();
+        f.Catalog.Lifetime=3600;
+        const int expiry=1600000000;
+        var raw=new byte[119];
+        BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(56),expiry);
+        var row=f.Assets.Items.Single() with {Template=f.Catalog.Box,Raw119=raw.ToImmutableArray(),Attributes=new(0,0,ExpiresAt:expiry)};
+        f.Assets=f.Assets with {Items=[row]};
+        var at=DateTimeOffset.FromUnixTimeSeconds(expired?expiry:expiry-1);
+        var saved=LocalFixedExpirationPolicy.DisableAllItemExpirations;
+        try
+        {
+            LocalFixedExpirationPolicy.DisableAllItemExpirations=false;
+            LocalWeiyangCompassBoxRecipe Generate()=>LocalWeiyangCompassBoxRules.Generate(f.Account,f.Assets,f.Command(),f.Catalog,f.Catalog,at,_=>0);
+            if(expired)Check.Throws<InvalidDataException>(()=>Generate());
+            else
+            {
+                var plan=LocalWeiyangCompassBoxRules.Plan(f.Account,f.Assets,f.Command(),Generate(),f.Catalog,f.Catalog,f.Catalog,at);
+                Check.Equal(1u,plan.Assets.Items.Single(r=>r.Location==0).Count);
+                LocalWeiyangCompassBoxRules.Validate(f.Account,f.Assets,plan,f.Catalog,f.Catalog,f.Catalog);
+            }
+        }
+        finally{LocalFixedExpirationPolicy.DisableAllItemExpirations=saved;}
+        return Task.CompletedTask;
+    }
+
     private static Task ArcherBox(bool allowed)
     {
         var f=new Fixture();
@@ -35,12 +64,12 @@ internal static partial class WeiyangCompassBoxTests
 
     private sealed class Catalog:ILocalWeiyangCompassBoxCatalog,ILocalWeiyangDungeonCatalog,ILocalWeiyangAssetCatalog
     {
-        public uint BoxId=490015913;public bool Limited,Archer;public int DrawCount=1,PoolCount=1;public byte FirstFloor=1,LastFloor=1;public bool AfterFirstTrade,BoxAccountAfterFirstTrade;
+        public uint BoxId=490015913;public bool Limited,Archer;public uint Lifetime;public int DrawCount=1,PoolCount=1;public byte FirstFloor=1,LastFloor=1;public bool AfterFirstTrade,BoxAccountAfterFirstTrade;
         public string Hash=>new('A',64);
         private static LocalWeiyangDungeonSource Source=>new("synthetic.etc",new('A',64));
         public LocalItemTemplate Box=>new(BoxId,LocalItemKind.Stackable,65,120,ushort.MaxValue,1000,0,1,Limited?(ushort)1:ushort.MaxValue,Hash)
         {
-            ArcherPermitted=Archer,PvfGiftItem=true,WeaponQualification=LocalWeaponQualification.None,
+            ArcherPermitted=Archer,RelativeLifetimeSeconds=Lifetime,PvfGiftItem=true,WeaponQualification=LocalWeaponQualification.None,
             AccountAfterFirstTrade=BoxAccountAfterFirstTrade,
             TradePolicy=BoxAccountAfterFirstTrade?new(1,true,Hash):null
         };
