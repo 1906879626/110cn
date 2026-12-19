@@ -24,6 +24,9 @@ internal static class AvatarDyeTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B153 dye cannot charge the same first layer twice", ()=>Redye(7));
+        yield return ("110CN B153 dye can replace an existing color", ()=>Redye(4));
+        yield return ("110CN B153 color remover can still clear a dyed avatar", ()=>Redye(0));
         yield return("Avatar dye strict native color grade and target qualification preserve complete identity",Rules);
         yield return("Avatar dye indexed roots scale beyond32768 with atomic publication invalid IDs and cumulative deduplication",PreparationBudget);
     }
@@ -238,5 +241,25 @@ internal static class AvatarDyeTests
             Check.True(dye!.Color is >=0 and <=47);Check.True(dye.Grade<=3);Check.Equal(id,dye.Source.TemplateId);
         }
         Check.Equal((byte)0,commerce.AvatarDyes.GetDye(2683203)!.Grade);return Task.CompletedTask;
+    }
+
+    private static Task Redye(short color)
+    {
+        var catalog=new Catalog();
+        var (account,assets)=AvatarServiceTestSeed.Materialized(catalog.Dye.Source,65);
+        var first=Plan(account,assets,catalog);
+        var dyed=account with {Selected=first.Character,Characters=[first.Character]};
+        catalog.Dye=catalog.Dye with {Color=color};
+        if(color==7)Check.Throws<InvalidDataException>(()=>Plan(dyed,first.Assets,catalog));
+        else
+        {
+            var second=Plan(dyed,first.Assets,catalog);
+            LocalAvatarDyeRules.ValidatePlan(dyed,first.Assets,second);
+            Check.Equal(1u,second.Assets.Items.Single().Count);
+            var avatar=second.Character.Gameplay.SpecialAssets.Items.Single();
+            Check.Equal(Avatar(account).InstanceId,avatar.InstanceId);
+            Check.Bytes([(byte)color,0,0,0],avatar.Avatar!.Colors.ToArray());
+        }
+        return Task.CompletedTask;
     }
 }

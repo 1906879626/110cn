@@ -53,8 +53,8 @@ public static class LocalAvatarDyeRules
             ||detail.Colors.Length==4&&BinaryPrimitives.ReadInt16LittleEndian(detail.Colors.AsSpan(2,2))!=0
             ||definition.Grade==1&&rule.Grade is not (1 or 2)||definition.Grade==2&&rule.Grade!=3)
             throw new InvalidDataException("Avatar dye target color layers, native grade or permission is unsupported");
-        if(definition.Color==0&&(detail.Colors.IsEmpty||BinaryPrimitives.ReadInt16LittleEndian(detail.Colors.AsSpan(0,2))==0))
-            throw new InvalidDataException("A color remover requires an existing first-layer color");
+        short current=detail.Colors.IsEmpty?(short)0:BinaryPrimitives.ReadInt16LittleEndian(detail.Colors.AsSpan(0,2));
+        if(definition.Color==current)throw new InvalidDataException("Dye would leave the avatar color unchanged");
         // C490 selects no layer. The verified single-layer family keeps the
         // independent second layer zero; nonzero second layers stay unavailable.
         var color=new byte[4];BinaryPrimitives.WriteInt16LittleEndian(color,definition.Color);
