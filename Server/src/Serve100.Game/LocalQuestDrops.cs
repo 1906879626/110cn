@@ -57,7 +57,11 @@ public static class LocalQuestDrops
         if(!run.Current(account)||!assets.Current(account)||run.RunId==Guid.Empty||run.Definition is null||run.Definition.Difficulty>maxDiff||kind is not (1 or 2 or 3))
             throw new InvalidDataException("Quest drop has no current dungeon owner or source");
         if(!run.Definition.AllowsOrdinaryMonsterDrops)return new([],null);
-        var held=LocalItemRules.All(assets).Where(item=>item.Location==0).GroupBy(item=>item.Template.TemplateId)
+        long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var held=LocalItemRules.All(assets).Where(item=>item.Location==0
+                &&(!quests.TolerateCrossVersionActive||item.Template.FirstBagSlot!=177
+                    ||LocalQuestAcceptanceItems.CountsTowardSupply(item,assets,now)))
+            .GroupBy(item=>item.Template.TemplateId)
             .ToDictionary(g=>g.Key,g=>g.Aggregate(0UL,(sum,item)=>checked(sum+item.Count)));
         var grants=ImmutableArray.CreateBuilder<LocalAssetGrant>();var rolls=ImmutableArray.CreateBuilder<LocalQuestDropRoll>();int trials=0;
         foreach(ushort id in account.Selected!.Gameplay.Quests.Active.Keys.Order())

@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B215 quest collection drops still fill an open slot when the cap is trapped in closed storage", () => QuestDropStock(true));
+        yield return ("110CN B215 quest collection drops do not duplicate unlockable stock", () => QuestDropStock(false));
         yield return ("110CN B214 quest acceptance never projects quick slots into the C31 item block", AcceptanceQuickStock);
         yield return ("110CN B214 quest acceptance replaces material trapped in a closed slot and projects only usable slots", () => AcceptanceStock(true));
         yield return ("110CN B214 quest acceptance retains locked material in an open slot", () => AcceptanceStock(false));
@@ -1510,6 +1512,26 @@ public static class Client110MainlineQuestFixTests
         var projected = LocalQuestAcceptanceItems.Project(q, committed);
         Check.Equal((ushort)177, projected.Single().Slot);
         Check.True(planned.Items.Any(i => i.InstanceId == stock.InstanceId && i.Count == 2));
+        return Task.CompletedTask;
+    }
+
+    private static Task QuestDropStock(bool closed)
+    {
+        var f = new SkipChain();
+        var q = f.Next with { Kind = LocalQuestKind.Seeking, Required = [], Materials = [new(f.Template.TemplateId, 2)],
+            DropRules = [new(900, 1, 14, -1, f.Template.TemplateId, 2, 100, 2)] };
+        var catalog = new GrowthCatalog(q);
+        var c = LocalQuestsRules.Accept(f.Before, f.Bag, q, catalog);
+        var account = f.Account with { Selected = c, Characters = [c] };
+        var room = new LocalDungeonRoom(0,0,100,[new(900,1,3)]);
+        var run = new LocalDungeonState(account.OwnerGuid,account.Epoch,c.Id,LocalDungeonPhase.Ready,20,[14U],
+            new LocalDungeonDefinition(14,1,1,0,0,room)) { RunId = Guid.NewGuid(), Room = room };
+        var held = f.Stack(closed ? (ushort)232 : (ushort)177, 2);
+        var assets = f.Bag with { BagExpansion = 0, Items = [held with { Attributes = held.Attributes with { Locked = !closed } }] };
+        var plan = LocalQuestDrops.Plan(account, assets, run, "quest-stock", 900, 1, catalog, _ => f.Template);
+        Check.Equal(closed ? 0UL : 2UL, plan.Receipt!.Rolls.Single().HeldBefore);
+        if (closed) Check.Equal(2u, plan.Grants.Single().Count);
+        else Check.True(plan.Grants.IsEmpty);
         return Task.CompletedTask;
     }
 
