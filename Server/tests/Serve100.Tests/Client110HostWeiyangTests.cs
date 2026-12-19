@@ -27,6 +27,8 @@ public static class Client110HostWeiyangTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B182 Weiyang compass spends one traded fragment", () => TradedFragment(false));
+        yield return ("110CN B182 Weiyang compass preserves a locked traded fragment", () => TradedFragment(true));
         yield return ("110CN Weiyang packets encode 188B N13(47/48) with slot 200 & +0x78/+0x80 preserved, 188B N14 update/clear, 189B N1927 preview & 1B clear",
             PacketsEncode188ByteInventoriesDeltasAnd189BytePreview);
         yield return ("110CN AssetsSkills login & Channel 69 SpecialLobby project 188B N13(47/48) with worn slot 200 and C19 move refreshes",
@@ -52,6 +54,40 @@ public static class Client110HostWeiyangTests
         yield return ("110CN party Weiyang emits peer N2 Mode0+PeerMode1 before N27, recovers shared lagging DeadActors receipt, and allows 0-fatigue admission",
             PartyWeiyangPeerMode1BeforeN27SharedDeathReceiptRecoveryAndZeroFatigue);
     }
+    private static Task TradedFragment(bool locked)
+    {
+        var catalog = new SyntheticLifecycleCatalog();
+        var owner = Guid.NewGuid();
+        var ch = new LocalCharacter(1, 0, "Compass", 0, 110, 0, 0, new(ImmutableDictionary<string, long>.Empty), 125, 0, 500, 330, 0, 0, HashA)
+        {
+            Gameplay = LocalGameplayProfile.Empty with { Initialized = true, Progression = LocalProgressionState.Empty with { Hp = 100 } }
+        };
+        var account = new LocalAccountSnapshot("local", owner, 1, LocalEntryPhase.TownReady, [ch], ch);
+        var compass = new LocalItemAsset(Guid.NewGuid(), catalog.Get(101)!, 1, 48, 0,
+            new(0, 0) { WeiyangCompass = LocalWeiyangCompassPlanner.Generate(catalog, 101, _ => 0).State },
+            new byte[119].ToImmutableArray(), []);
+        var template = new LocalItemTemplate(490031394, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 1000, 0, 1, ushort.MaxValue, HashA)
+            { TradePolicy = new(1, false, HashA) };
+        var fragment = new LocalItemAsset(Guid.NewGuid(), template, 5, 0, 121,
+            new(0, 0) { Locked = locked, TradeState = new(1, 1, false, HashA) }, new byte[119].ToImmutableArray(), []);
+        var assets = new LocalAssetsSnapshot(owner, 1, 1, 0, []) { Items = [compass, fragment] };
+        var body = new byte[29];
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(17), 101);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(21), 121);
+        var command = new LocalWeiyangCompassCraftCommand(2, 1823, [new(0, 101)], 121, body.ToImmutableArray());
+        LocalWeiyangCompassCraftPlan Plan() => LocalWeiyangCompassCraftRules.Plan(account, assets, command, null, catalog, catalog, catalog, _ => 0);
+        if (locked) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var plan = Plan();
+            var remaining = plan.Assets.Items.Single(r => r.InstanceId == fragment.InstanceId);
+            Check.Equal(4u, remaining.Count);
+            Check.Equal(fragment.Attributes.TradeState, remaining.Attributes.TradeState);
+            LocalWeiyangCompassCraftRules.Validate(account, assets, plan, catalog, catalog, catalog);
+        }
+        return Task.CompletedTask;
+    }
+
 
     public static async Task RunAsync()
     {

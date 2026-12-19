@@ -87,7 +87,7 @@ public static class LocalWeiyangCompassCraftRules
             if(fragment is null||fragment.InstanceId==Guid.Empty||fragment.Template.Kind!=LocalItemKind.Stackable
                 ||fragment.Count==0||fragment.Attributes.Locked
                 ||LocalFixedExpirationPolicy.EffectiveExpiry(fragment) is not null
-                ||fragment.Slot>LocalItemRules.BagLastSlot(fragment,before)||!LocalItemRules.OrdinaryNew(fragment)
+                ||fragment.Slot>LocalItemRules.BagLastSlot(fragment,before)||!LocalItemRules.OrdinaryUsable(fragment)
                 ||!resources.FusionMaterialRarities.TryGetValue(fragment.Template.TemplateId,out string? fragmentRarity))
                 throw Bad("Selected fusion fragment is missing, locked or unsupported");
             sources.Add(fragment);
