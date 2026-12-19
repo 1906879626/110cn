@@ -19,6 +19,9 @@ public static partial class Client110EndgameEntryCostTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B197 dungeon deferred entry bag retires after a wallet change", () => EntryProjection(true, false));
+        yield return ("110CN B197 dungeon deferred entry fatigue retires after a refill", () => EntryProjection(false, true));
+        yield return ("110CN B197 dungeon unrelated revision keeps the entry projection", () => EntryProjection(false, false));
         yield return ("110CN B196 dungeon entry cannot charge a subsequent character selection", () => AdmissionSelection(true));
         yield return ("110CN B196 dungeon entry can charge the original selection", () => AdmissionSelection(false));
         yield return ("110CN B195 dungeon a prior character's ticket cannot waive fatigue", () => TicketOwner(false));
@@ -74,6 +77,27 @@ public static partial class Client110EndgameEntryCostTests
         yield return ("110CN Wisdom and Watcher prioritize soonest-expiring passes and event/limited time guide stones over permanent stones",
             WisdomAndWatcherEventStoneAndExpiryPassPriority);
     }
+    private static async Task EntryProjection(bool walletChanged, bool refilled)
+    {
+        await using var session = new GameSession(8, new SeededExecutor(new FoundationExecutor()));
+        var (account, bag) = CreateAccountAndAssets(session.Id, 3033, "Notice", 126, []);
+        await session.SubmitAsync(new SeedSnapshotCommand(account, bag, null));
+        Func<bool>? queued = null;
+        var context = new RouteContext(session, (_, _) => ValueTask.CompletedTask, (_, _) => ValueTask.CompletedTask)
+            { TrySendBatch = (_, guard) => { queued = guard; return true; } };
+        var member = new Client110EndgameEntryCostHelper.MemberTarget(context, account.Account, 3033, "Notice", 0);
+        var result = new LocalCommerceOutcome(LocalCommerceStatus.EndgameAdmitted, account, bag)
+            { ChargedFatigue = 30, ConsumedTicketId = 10350759 };
+        await Client110EndgameEntryCostHelper.SyncAfterAdmissionAsync(member, result, default);
+        Check.True(queued?.Invoke() == true);
+        var actor = account.Selected!;
+        var progression = actor.Gameplay.Progression with { Fatigue = (ushort)(refilled ? 156 : 126) };
+        actor = actor with { Revision = 2, Gameplay = actor.Gameplay with { Progression = progression } };
+        await session.SubmitAsync(new SeedSnapshotCommand(account with { Selected = actor, Characters = [actor] },
+            bag with { Revision = 2, Gold = walletChanged ? bag.Gold - 1 : bag.Gold }, null));
+        Check.Equal(!walletChanged && !refilled, queued!());
+    }
+
     private static async Task AdmissionSelection(bool reselected)
     {
         var now = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.FromHours(8));

@@ -287,8 +287,25 @@ internal static class Client110EndgameEntryCostHelper
         bool Current()
         {
             var snapshot = session.Snapshot;
-            return snapshot.Active && snapshot.Get<LocalAccountSnapshot>() is { } owner
-                && LocalEntryRules.Owns(owner, session.Id) && scope.Matches(owner, snapshot.Get<LocalChannelState>());
+            if (!snapshot.Active || snapshot.Get<LocalAccountSnapshot>() is not { } owner
+                || !LocalEntryRules.Owns(owner, session.Id) || !scope.Matches(owner, snapshot.Get<LocalChannelState>()))
+                return false;
+            // Replies can wait behind a later purchase or fatigue refresh by the same character.
+            if (outcome.ChargedFatigue > 0 && owner.Selected is { } current && outcome.Account.Selected is { } paid
+                && (current.Gameplay.Progression.Fatigue != paid.Gameplay.Progression.Fatigue
+                    || current.Gameplay.Progression.FatigueLimit != paid.Gameplay.Progression.FatigueLimit))
+                return false;
+            if (outcome.ConsumedTicketId == 0 || outcome.Assets is not { } sent)
+                return true;
+            var latest = snapshot.Get<LocalAssetsSnapshot>();
+            if (latest is null || !latest.BelongsTo(owner) || !sent.BelongsTo(owner))
+                return false;
+            if (ReferenceEquals(sent, latest)) return true;
+            if (latest.Gold != sent.Gold || latest.Coin != sent.Coin || latest.BagExpansion != sent.BagExpansion)
+                return false;
+            var bag = LocalItemRules.All(latest).Where(row => row.Location == 0).ToArray();
+            var original = LocalItemRules.All(sent).Where(row => row.Location == 0).ToArray();
+            return bag.Length == original.Length && bag.Zip(original, LocalItemRules.Same).All(same => same);
         }
         if (!Current()) return;
         var notices = new List<byte[]>(2);
