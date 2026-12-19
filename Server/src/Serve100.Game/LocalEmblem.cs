@@ -159,8 +159,8 @@ public static class LocalEquipmentEmblemRules
         var inventory=LocalItemRules.All(before).ToList();
         var target=FindTarget(inventory,request)
             ??throw new InvalidDataException("Equipment emblem target slot is empty or its template changed");
-        if(target.Template.Kind!=LocalItemKind.Equipment
-            ||target.Attributes.Locked||target.Attributes.ExpiresAt is {} expiry&&expiry<=now||target.Raw119.Length!=119)
+        if(target.Template.Kind!=LocalItemKind.Equipment||target.Location==0&&!LocalItemQuickSlots.OpenInventory(target,before)
+            ||target.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(target,now)||target.Raw119.Length!=119)
             throw new InvalidDataException("Equipment emblem requires matching unlocked equipment");
         int sockets=target.Raw119[60];
         if(sockets is <1 or >2)throw new InvalidDataException("Equipment has no opened emblem socket");

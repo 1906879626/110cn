@@ -12,6 +12,8 @@ internal static class LocalEmblemUpgradeTests
     private const string Hash="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B142 emblem cannot overwrite a socket on inaccessible equipment", ()=>EmbedInBag(0));
+        yield return ("110CN B142 emblem can replace an opened socket in the expanded bag", ()=>EmbedInBag(8));
         yield return ("110CN B141 socket device in a closed inventory slot cannot open equipment", ()=>SocketSlots(9,97,0));
         yield return ("110CN B141 socket opening rejects an inaccessible target", ()=>SocketSlots(41,3,0));
         yield return ("110CN B141 socket opening after expansion consumes only the device", ()=>SocketSlots(41,97,8));
@@ -142,6 +144,29 @@ internal static class LocalEmblemUpgradeTests
             var changed=LocalItemRules.All(plan.Assets).Single();
             Check.Equal(target.InstanceId,changed.InstanceId);
             Check.Equal((byte)1,changed.Raw119[60]);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task EmbedInBag(byte expansion)
+    {
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var raw=new byte[119];raw[60]=1;
+        BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(61),2500031);
+        var target=new LocalItemAsset(Guid.NewGuid(),TargetTemplate,1,0,41,new(700001,50),raw.ToImmutableArray(),[]);
+        var material=new LocalItemAsset(Guid.NewGuid(),MaterialTemplate,2,0,289,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var bag=empty with {Items=[target,material],BagExpansion=expansion};
+        var command=new LocalEquipmentEmblemCommand(2,target.Slot,target.Template.TemplateId,
+            [new(material.Slot,material.Template.TemplateId,0)]){TargetLocation=0};
+        LocalEquipmentEmblemPlan Embed()=>LocalEquipmentEmblemRules.Plan(account,bag,command,new SocketCatalog(),2000000000);
+        if(expansion==0)Check.Throws<InvalidDataException>(()=>Embed());
+        else
+        {
+            var plan=Embed();
+            LocalEquipmentEmblemRules.ValidatePlan(account,bag,plan);
+            Check.Equal(new LocalEmblemRemaining(289,1),plan.Remaining.Single());
+            var changed=LocalItemRules.All(plan.Assets).Single(x=>x.InstanceId==target.InstanceId);
+            Check.Equal(2500032,BinaryPrimitives.ReadInt32LittleEndian(changed.Raw119.AsSpan(61,4)));
         }
         return Task.CompletedTask;
     }
