@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B202 quest skip refuses foreign class endpoints even on the first node", () => ChapterIdentity(true));
+        yield return ("110CN B202 quest skip uses matching class and awakening endpoints", () => ChapterIdentity(false));
         yield return ("110CN B201 quest skip cannot clear a future chapter at level 17", () => ChapterLevel(true));
         yield return ("110CN B201 quest skip can clear the chapter at its exact level", () => ChapterLevel(false));
         yield return ("110CN Mainline Quest3145 omitted reward type & job 16 reward parse only on Client110", Quest3145OmittedRewardTypeAndJob16);
@@ -1271,6 +1273,17 @@ public static class Client110MainlineQuestFixTests
         LocalCharacter Skip() => LocalPastQuestsRules.SkipEpicChapter(player, [question, end], 0, end.Id, default);
         if (tooLow) Check.Throws<InvalidDataException>(() => Skip());
         else Check.True(Skip().Gameplay.Quests.Cleared.ContainsKey(end.Id));
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterIdentity(bool wrong)
+    {
+        var (hero, question, end) = ChapterWithQuestion();
+        var first = question with { Job = wrong ? 6 : hero.Job };
+        end = end with { Awakening = hero.Gameplay.Progression.GrowType >> 4 };
+        LocalCharacter Skip() => LocalPastQuestsRules.SkipEpicChapter(hero, [first, end], first.Id, end.Id, default);
+        if (wrong) Check.Throws<InvalidDataException>(() => Skip());
+        else Check.Equal((byte)2, Skip().Gameplay.Quests.Cleared[first.Id]);
         return Task.CompletedTask;
     }
 

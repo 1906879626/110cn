@@ -83,6 +83,11 @@ public static class LocalPastQuestsRules
         return MarkChapter(character,current,catalog,0,stopAtInclusiveId,token);
     }
 
+    private static bool MatchesBranch(LocalCharacter character,LocalPastQuestDefinition q)=>(q.Job<0||q.Job==character.Job)
+            &&(q.Grow<0||q.Grow==(character.Gameplay.Progression.GrowType&15))
+            &&(q.Awakening<0||q.Awakening==(character.Gameplay.Progression.GrowType>>4))
+            &&(q.Targets.IsEmpty||q.Targets.Any(t=>t.Matches(character)))&&!q.NonTargets.Any(t=>t.Matches(character));
+
     public static LocalCharacter SkipEpicChapter(LocalCharacter character,ImmutableArray<LocalPastQuestDefinition> definitions,
         ushort startQuestId,ushort endQuestId,CancellationToken token)
     {
@@ -96,16 +101,15 @@ public static class LocalPastQuestsRules
 
         if(endDef.Level>character.Level||startQuestId!=0&&catalog[startQuestId].Level>character.Level)
             throw new InvalidDataException("Chapter skip exceeds the current character level");
+        if(!MatchesBranch(character,endDef)||startQuestId!=0&&!MatchesBranch(character,catalog[startQuestId]))
+            throw new InvalidDataException("Chapter endpoint does not match the current character branch");
         return MarkChapter(character,character,catalog,startQuestId,endQuestId,token);
     }
 
     private static LocalCharacter MarkChapter(LocalCharacter character,LocalCharacter current,
         IReadOnlyDictionary<ushort,LocalPastQuestDefinition> catalog,ushort startQuestId,ushort endQuestId,CancellationToken token)
     {
-        bool BranchMatches(LocalPastQuestDefinition q)=>(q.Job<0||q.Job==character.Job)
-            &&(q.Grow<0||q.Grow==(character.Gameplay.Progression.GrowType&15))
-            &&(q.Awakening<0||q.Awakening==(character.Gameplay.Progression.GrowType>>4))
-            &&(q.Targets.IsEmpty||q.Targets.Any(t=>t.Matches(character)))&&!q.NonTargets.Any(t=>t.Matches(character));
+        bool BranchMatches(LocalPastQuestDefinition q)=>MatchesBranch(character,q);
 
         var flags=current.Gameplay.Quests.Cleared.ToBuilder();
         if(character.Level>=100)
@@ -232,10 +236,7 @@ public static class LocalPastQuestsRules
         if(definitions.IsDefault||definitions.Length>=30000)throw new InvalidDataException("Past quest catalog is unavailable or exceeds native bounds");
         var catalog=definitions.ToDictionary(q=>q.Id);
         var flags=character.Gameplay.Quests.Cleared.ToBuilder();var removed=new HashSet<ushort>();
-        bool Matches(LocalPastQuestDefinition q)=>q.Level<character.Level
-            &&(q.Job<0||q.Job==character.Job)&&(q.Grow<0||q.Grow==(character.Gameplay.Progression.GrowType&15))
-            &&(q.Awakening<0||q.Awakening==(character.Gameplay.Progression.GrowType>>4))
-            &&(q.Targets.IsEmpty||q.Targets.Any(t=>t.Matches(character)))&&!q.NonTargets.Any(t=>t.Matches(character));
+        bool Matches(LocalPastQuestDefinition q)=>q.Level<character.Level&&MatchesBranch(character,q);
         bool AddTree(LocalPastQuestDefinition q,Dictionary<ushort,byte> tree,HashSet<ushort> visiting)
         {
             byte Flag(ushort id)=>flags.GetValueOrDefault(id,tree.GetValueOrDefault(id));
