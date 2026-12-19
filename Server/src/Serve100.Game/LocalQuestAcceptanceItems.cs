@@ -9,6 +9,15 @@ public sealed record LocalQuestAcceptItem(ushort Slot,uint Template,uint Count);
 // fill only the declared missing quantity, retaining existing stacks and identities.
 public static class LocalQuestAcceptanceItems
 {
+    // Locked stock is still owned and can be unlocked later. Do not duplicate it on reacquisition.
+    internal static bool CountsTowardSupply(LocalItemAsset item,LocalAssetsSnapshot assets,long now)
+    {
+        if(item.Template.Kind!=LocalItemKind.Stackable||!LocalItemQuickSlots.OpenInventory(item,assets)
+            ||LocalFixedExpirationPolicy.IsExpired(item,now))return false;
+        var unlocked=item.Attributes.Locked?item with {Attributes=item.Attributes with {Locked=false}}:item;
+        return LocalItemRules.OrdinaryUsable(unlocked);
+    }
+
     public static LocalAssetsSnapshot Plan(LocalAccountSnapshot account,LocalAssetsSnapshot before,
         LocalCharacter accepted,LocalQuestDefinition quest,Func<uint,LocalItemTemplate?> items)
     {
@@ -19,6 +28,7 @@ public static class LocalQuestAcceptanceItems
         if(quest.UnsupportedReason is not null||quest.Kind!=LocalQuestKind.Seeking||quest.AcceptItems.Length>31
             ||quest.AcceptItems.Select(i=>i.Template).Distinct().Count()!=quest.AcceptItems.Length)
             throw new InvalidDataException("Acceptance items require bounded unique collection materials");
+        long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var grants=ImmutableArray.CreateBuilder<LocalAssetGrant>();
         foreach(var item in quest.AcceptItems)
         {
@@ -29,7 +39,8 @@ public static class LocalQuestAcceptanceItems
                 ||template.FirstBagSlot!=177||template.LastBagSlot!=232||template.AccountCommonInventory
                 ||template.ResourceExpiration is not null||!LocalItemRules.ValidTemplate(template))
                 throw new InvalidDataException("Acceptance item requires an ordinary unexpired quest-bag template");
-            ulong held=LocalItemRules.All(before).Where(i=>i.Location==0&&i.Template.TemplateId==item.Template)
+            ulong held=LocalItemRules.All(before).Where(i=>i.Location==0&&i.Template.TemplateId==item.Template
+                &&(!quest.Client110Verified||CountsTowardSupply(i,before,now)))
                 .Aggregate(0UL,(sum,i)=>checked(sum+i.Count));
             if(held<item.Count)grants.Add(new(template,checked((uint)(item.Count-held)),new(0,0)));
         }
@@ -42,7 +53,9 @@ public static class LocalQuestAcceptanceItems
     {
         if(quest.AcceptItems.IsDefaultOrEmpty)return [];
         var ids=quest.AcceptItems.Select(i=>i.Template).ToHashSet();
-        var rows=LocalItemRules.All(assets).Where(i=>i.Location==0&&ids.Contains(i.Template.TemplateId)).OrderBy(i=>i.Slot).ToArray();
+        long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var rows=LocalItemRules.All(assets).Where(i=>i.Location==0&&ids.Contains(i.Template.TemplateId)
+            &&(!quest.Client110Verified||!LocalItemQuickSlots.Slot(i.Slot)&&CountsTowardSupply(i,assets,now))).OrderBy(i=>i.Slot).ToArray();
         if(rows.Length>56||rows.Any(i=>i.InstanceId==Guid.Empty||i.Slot is <177 or >232||i.Count==0
             ||i.Template.Kind!=LocalItemKind.Stackable||i.Template.ResourceExpiration is not null||i.Attributes.ExpiresAt is not null))
             throw new InvalidDataException("Acceptance projection requires committed ordinary quest items");

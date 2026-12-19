@@ -9,6 +9,9 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B214 quest acceptance never projects quick slots into the C31 item block", AcceptanceQuickStock);
+        yield return ("110CN B214 quest acceptance replaces material trapped in a closed slot and projects only usable slots", () => AcceptanceStock(true));
+        yield return ("110CN B214 quest acceptance retains locked material in an open slot", () => AcceptanceStock(false));
         yield return ("110CN B213 quest sync respects exclusions introduced by another guide in the same pass", () => GrowthExclusion(true));
         yield return ("110CN B213 quest sync still enrolls independent guide objectives together", () => GrowthExclusion(false));
         yield return ("110CN B212 quest growth guide manual and login sync stop at the shared persistence limit", () => GrowthLimit(true));
@@ -1475,6 +1478,38 @@ public static class Client110MainlineQuestFixTests
         Check.True(next.Gameplay.Quests.Active.ContainsKey(first.Id));
         Check.Equal(!exclusive, next.Gameplay.Quests.Active.ContainsKey(second.Id));
         Check.True(!LocalQuestsRules.NeedsGrowthGuideSync(next, catalog));
+        return Task.CompletedTask;
+    }
+
+    private static Task AcceptanceQuickStock()
+    {
+        var f = new SkipChain();
+        var q = f.Next with { Kind = LocalQuestKind.Seeking, Required = [], AcceptItems = [new(f.Template.TemplateId, 2)] };
+        var c = LocalQuestsRules.Accept(f.Before, f.Bag, q, new SyntheticPastQuestCatalog([q]));
+        var bag = f.Bag with { Items = [f.Stack(3, 2)] };
+        var planned = LocalQuestAcceptanceItems.Plan(f.Account, bag, c, q, _ => f.Template);
+        Check.True(ReferenceEquals(bag, planned));
+        Check.True(LocalQuestAcceptanceItems.Project(q, planned).IsEmpty);
+        return Task.CompletedTask;
+    }
+
+    private static Task AcceptanceStock(bool closed)
+    {
+        var f = new SkipChain();
+        var q = f.Next with { Kind = LocalQuestKind.Seeking, Required = [], AcceptItems = [new(f.Template.TemplateId, 2)] };
+        var c = LocalQuestsRules.Accept(f.Before, f.Bag, q, new SyntheticPastQuestCatalog([q]));
+        var stock = f.Stack(closed ? (ushort)232 : (ushort)177, 2);
+        var bag = f.Bag with { BagExpansion = 0, Items = [stock with { Attributes = stock.Attributes with { Locked = !closed } }] };
+        var planned = LocalQuestAcceptanceItems.Plan(f.Account, bag, c, q, _ => f.Template);
+        Check.Equal(closed ? 2 : 1, planned.Items.Length);
+        // New stacks acquire their instance IDs when the transaction commits, before C31.
+        var committed = planned with
+        {
+            Items = [.. planned.Items.Select(i => i.InstanceId == Guid.Empty ? i with { InstanceId = Guid.NewGuid() } : i)]
+        };
+        var projected = LocalQuestAcceptanceItems.Project(q, committed);
+        Check.Equal((ushort)177, projected.Single().Slot);
+        Check.True(planned.Items.Any(i => i.InstanceId == stock.InstanceId && i.Count == 2));
         return Task.CompletedTask;
     }
 

@@ -646,7 +646,9 @@ public static class Client110QuestsCommerceModule
                         await SendAvailableQuestsAsync(context, packet.Sequence, character, quests, outcome.Assets, token);
                     }
                 }
-                if (acceptItems.Length > 0 && outcome.Assets is { } grantedAssets)
+                // C31 can only list quest-bag slots. A grant merged into a quick slot still needs the bag update.
+                if ((acceptItems.Length > 0 || definition is { Client110Verified: true, AcceptItems.IsEmpty: false })
+                    && outcome.Assets is { } grantedAssets)
                     await SendOrdinaryBagAsync(context, packet.Sequence, grantedAssets, token);
 
                 if (outcome.Result == LocalGameplayStatus.Accepted && outcome.Remaining == 0)

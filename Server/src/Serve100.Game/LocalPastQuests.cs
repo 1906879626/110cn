@@ -382,12 +382,7 @@ public static class LocalPastQuestsRules
             {
                 if(LocalFixedExpirationPolicy.IsExpired(item,now))continue;
             }
-            else
-            {
-                if(!LocalItemQuickSlots.OpenInventory(item,beforeAssets)||LocalFixedExpirationPolicy.IsExpired(item,now))continue;
-                var unlocked=item.Attributes.Locked?item with {Attributes=item.Attributes with {Locked=false}}:item;
-                if(!LocalItemRules.OrdinaryUsable(unlocked))continue;
-            }
+            else if(!LocalQuestAcceptanceItems.CountsTowardSupply(item,beforeAssets,now))continue;
             held[item.Template.TemplateId]=checked(held.GetValueOrDefault(item.Template.TemplateId)+item.Count);
         }
 
