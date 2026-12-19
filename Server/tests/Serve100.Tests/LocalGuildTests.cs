@@ -30,6 +30,8 @@ internal static class LocalGuildTests
         yield return("110CN B166 guild full width donation credits the same extension",()=>Donation("１０００", true));
         yield return("110CN B166 guild ordinary donation still credits the extension",()=>Donation("1000", true));
         yield return("110CN B166 guild replayed donation cannot award twice",()=>Donation("1000", false));
+        yield return("110CN B167 guild completed donation cannot credit another guild",()=>DonationSelection(true));
+        yield return("110CN B167 guild donation survives a stationary revision",()=>DonationSelection(false));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -167,6 +169,18 @@ internal static class LocalGuildTests
         await player.Chat("/公会捐献 " + amount, 6, new InnerRoute(() => Task.CompletedTask,
             changed ? "LocalGuildGrowthChanged" : "LocalGuildGrowthReplayed"));
         Check.Equal(changed ? 10u : 0u, player.Store.Read(7, GuildNow, rec => rec.PublicFunds));
+    }
+
+    private static async Task DonationSelection(bool moved)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var actor = player.Account.Selected!;
+        var next = moved ? actor with { Gameplay = actor.Gameplay with { Guild = new(9, "Other", 4, 1) } } : actor;
+        await player.Chat("/公会捐献 1000", 3, new InnerRoute(
+            () => player.Select(player.Account with { Selected = next, Characters = [next] }), "LocalGuildGrowthChanged"));
+        Check.Equal(0u, player.Store.Read(9, GuildNow, rec => rec.PublicFunds));
+        Check.Equal(moved ? 0u : 10u, player.Store.Read(7, GuildNow, rec => rec.PublicFunds));
     }
 
     private static Task Registration()

@@ -224,10 +224,10 @@ internal static class Client110GuildRuntimeBridge
             }
 
             var result = await inner.HandleAsync(packet, context, token);
-            if (parsed is null)
+            if (parsed is null || !OriginalMember())
                 return result;
 
-            var selected = context.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected;
+            var selected = initial.Get<LocalAccountSnapshot>()?.Selected;
             uint guildId = selected?.Gameplay.Guild?.Id ?? 0u;
             if (guildId == 0 || selected is null)
                 return result;

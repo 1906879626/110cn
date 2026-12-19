@@ -241,7 +241,9 @@ public static class Client110GuildHallModule
             return;
 
         var membership = actor.Gameplay.Guild;
-        byte grade = membership is not null && membership.Id == guildId ? membership.Grade : (byte)4;
+        if (membership is null || membership.Id != guildId)
+            return;
+        byte grade = membership.Grade;
         uint units = goldAmount / 1000u;
         DateTimeOffset ts = now ?? DateTimeOffset.UtcNow;
         long unix = ts.ToUnixTimeSeconds();
@@ -292,11 +294,7 @@ public static class Client110GuildHallModule
                     deltaFunds: (int)actualFunds,
                     deltaExperience: (int)Math.Min(expGain, int.MaxValue));
 
-                var effectiveMembership = membership is not null && membership.Id == guildId
-                    ? membership
-                    : new LocalGuildMembership(guildId, string.IsNullOrEmpty(rec.CachedName) ? "公会" : rec.CachedName, grade, rec.Mark32 != 0 ? rec.Mark32 : 1u);
-
-                LocalGuildView baseView = ResolveBaseGuildView(null, actor, effectiveMembership, rec);
+                LocalGuildView baseView = ResolveBaseGuildView(null, actor, membership, rec);
                 byte[] n70 = BuildGuildInfo110(baseView, grade, rec, reformState: 0);
                 return (n70, actualFunds, actualCoin);
             });
