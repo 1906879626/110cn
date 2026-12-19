@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B204 quest chapter retries after same group prerequisites turn out mutually exclusive", () => ChapterSiblingChoice(true));
+        yield return ("110CN B204 quest chapter keeps all compatible siblings on its preferred route", () => ChapterSiblingChoice(false));
         yield return ("110CN B203 quest skip cannot complete the opposite of a current choice", () => ChapterChoice(true));
         yield return ("110CN B203 quest skip permits an unselected conflicting branch", () => ChapterChoice(false));
         yield return ("110CN B202 quest skip refuses foreign class endpoints even on the first node", () => ChapterIdentity(true));
@@ -1299,6 +1301,19 @@ public static class Client110MainlineQuestFixTests
         LocalCharacter Skip() => LocalPastQuestsRules.SkipEpicChapter(hero, [question, branch], 0, branch.Id, default);
         if (busy) Check.Throws<InvalidDataException>(() => Skip());
         else Check.True(Skip().Gameplay.Quests.Cleared.ContainsKey(branch.Id));
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterSiblingChoice(bool conflict)
+    {
+        var (hero, _, end) = ChapterWithQuestion();
+        var root = end with { Id = 3800, Required = [], Answers = [] };
+        var first = root with { Id = 3801, Collisions = conflict ? [3800] : [] };
+        var fallback = root with { Id = 3802 };
+        var last = root with { Id = 3803, Required = [[3801, 3800], [3802]] };
+        var state = LocalPastQuestsRules.SkipEpicChapter(hero, [root, first, fallback, last], 0, last.Id, default).Gameplay.Quests;
+        Check.True(state.Cleared.ContainsKey(fallback.Id) == conflict && state.Cleared.ContainsKey(last.Id));
+        Check.True(state.Cleared.ContainsKey(first.Id) != conflict && state.Cleared.ContainsKey(root.Id) != conflict);
         return Task.CompletedTask;
     }
 

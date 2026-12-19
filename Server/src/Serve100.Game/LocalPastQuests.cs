@@ -157,7 +157,9 @@ public static class LocalPastQuestsRules
                 if(!ReserveAnswers(q))return false;
             }
             foreach(ushort id in group)if(!MarkAncestors(id))return false;
-            return true;
+            // A sibling or a deeper prerequisite can introduce a collision after the first pass.
+            return !alternative||group.All(id=>original.Cleared.GetValueOrDefault(id)!=0
+                ||!catalog.TryGetValue(id,out var route)||route.Collisions.All(other=>flags.GetValueOrDefault(other)==0));
         }
 
         bool MarkRequired(LocalPastQuestDefinition def)
