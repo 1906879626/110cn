@@ -9,6 +9,8 @@ internal static class QuestTicketRuleTests
     private const string Hash="0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B218 quest title-only tickets leave earring qualification open despite item reward metadata", () => EarringTicketScope(true));
+        yield return ("110CN B218 quest explicit earring ticket still clears both steps", () => EarringTicketScope(false));
         yield return ("110CN B217 quest title-only coupons leave the duel TP quest and its points unspent", () => DuelTicketPoints(true));
         yield return ("110CN B217 quest explicit duel completion still grants its two TP", () => DuelTicketPoints(false));
         yield return("110CN B135 quest ticket preview rejects a closed expansion slot",
@@ -387,6 +389,23 @@ internal static class QuestTicketRuleTests
             var plan=Complete(c,Ticket(LocalQuestTicketKind.AnyQuest,2674),duel);
             Check.Equal((ushort)(c.Gameplay.Progression.Tp+2),plan.Character.Gameplay.Progression.Tp);
         }
+        return Task.CompletedTask;
+    }
+
+    private static Task EarringTicketScope(bool titlesOnly)
+    {
+        var intro=Quest(2635,90) with {Name="穿戴耳环 (1/2)",EquipmentSlotQuest=true};
+        var unlock=Quest(2636,90) with {EquipmentSlotQuest=true,Required=[[2635]],RewardType="slot expansion"};
+        if(titlesOnly)
+        {
+            foreach(var kind in new[]{LocalQuestTicketKind.Achievement,LocalQuestTicketKind.Side})
+            {
+                var plan=Complete(Character(),Ticket(kind),intro,unlock,Quest(830));
+                Check.True(plan.Completed.SequenceEqual(new ushort[]{830}));
+            }
+        }
+        else Check.True(Complete(Character(),Ticket(LocalQuestTicketKind.AnyQuest,2635,2636),intro,unlock)
+            .Completed.SequenceEqual(new ushort[]{2635,2636}));
         return Task.CompletedTask;
     }
 
