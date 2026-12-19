@@ -94,6 +94,8 @@ public static class LocalItemLockRules
         var all = LocalItemRules.All(before);
         var target = all.SingleOrDefault(item => item.Location == command.List && item.Slot == command.Slot)
             ?? throw new InvalidDataException("Item lock target is absent");
+        if (command.List == 0 && !LocalItemQuickSlots.OpenInventory(target, before) && !LocalSharedMaterialRules.IsShared(target))
+            throw new InvalidDataException("Item lock target slot is not open");
 
         var (nextLocked, nextUnlockAt) = ApplyOperation(target.Attributes.Locked, target.Attributes.UnlockAt, command.Operation, command.NowUnix);
         var updated = target with { Attributes = target.Attributes with { Locked = nextLocked, UnlockAt = nextUnlockAt } };

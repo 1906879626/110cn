@@ -15,6 +15,9 @@ internal static class Client110CloudAuditBatch6Tests
 
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B151 security lock cannot be set on an inaccessible stack", () => SecuritySlot(false, 0));
+        yield return ("110CN B151 security unlock cannot start from a closed slot", () => SecuritySlot(true, 0));
+        yield return ("110CN B151 security unlock timer starts at an expanded slot", () => SecuritySlot(true, 8));
         yield return ("110CN B150 sort lock cannot tag a stack in a closed slot", () => SortLockSlot(97, 0));
         yield return ("110CN B150 sort lock can be applied and cleared after expansion", () => SortLockSlot(97, 8));
         yield return ("110CN B150 sort lock still accepts quick slots", () => SortLockSlot(3, 0));
@@ -1304,6 +1307,25 @@ internal static class Client110CloudAuditBatch6Tests
             Check.Equal((byte)1, locked.Items.Single().Raw119[LocalInventorySortRules.Client110BagSortLockOffset]);
             var cleared = LocalInventorySortRules.PlanClient110BagSortLock(locked, new(0, slot, false));
             Check.True(LocalItemRules.Same(row, cleared.Items.Single()));
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task SecuritySlot(bool locked, byte expansion)
+    {
+        var account = CreateAccount();
+        var row = StackableAsset(StackableTemplate(70004), 0, 97, locked: locked);
+        var before = new LocalAssetsSnapshot(account.OwnerGuid, account.Epoch, account.Selected!.Id, 1, [])
+            { Items = [row], BagExpansion = expansion, AccountRevision = account.AssetRevision };
+        var command = new LocalClient110ItemLockCommand(0, 97,
+            locked ? LocalItemLockOperation.Unlock : LocalItemLockOperation.Lock, 1900000000);
+        if (expansion == 0) Check.Throws<InvalidDataException>(() => LocalItemLockRules.PlanOrdinary(account, before, command));
+        else
+        {
+            var plan = LocalItemLockRules.PlanOrdinary(account, before, command);
+            Check.True(plan.Next.Items.Single().Attributes.Locked);
+            Check.Equal(1900000000L + LocalItemLockRules.UnlockDelaySeconds, plan.UnlockAt!.Value);
+            Check.Equal(plan.UnlockAt, plan.Next.Items.Single().Attributes.UnlockAt);
         }
         return Task.CompletedTask;
     }
