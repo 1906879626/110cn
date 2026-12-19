@@ -14,6 +14,8 @@ internal static class Client110SettlementGaeBolgWeiyangFixesTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B193 dungeon result predating its entrance cannot authorize exit", () => ExitRevision(true));
+        yield return ("110CN B193 dungeon a newer bag revision leaves a committed result valid", () => ExitRevision(false));
         yield return ("110CN B192 dungeon skipping cannot advertise a retry without the result", () => SkipBoard(false));
         yield return ("110CN B192 dungeon skipping a committed board keeps the retry available", () => SkipBoard(true));
         yield return ("110CN B191 dungeon first settlement rejects an out-of-range rank before planning", () => FirstRank(101));
@@ -88,6 +90,21 @@ internal static class Client110SettlementGaeBolgWeiyangFixesTests
         yield return ("110CN Weiyang RequireClear tolerates post-boss non-blocking chest breaks and ExitWisdomAsync replays C72(1,1,1) idempotently",
             WeiyangPostBossChestBreakAndExitReplayFlow);
     }
+    private static async Task ExitRevision(bool reversed)
+    {
+        var window = CreateRetryWindow(100003295, null, 10);
+        var key = LocalDungeonSettlementRules.EntryKey(window.Run);
+        var entry = window.Assets.Receipts[key] with { Revision = reversed ? 3 : 1 };
+        var actor = window.Account.Selected! with { Revision = 4 };
+        window = window with
+        {
+            Account = window.Account with { Selected = actor, Characters = [actor] },
+            Assets = window.Assets with { Revision = 4, Receipts = window.Assets.Receipts.SetItem(key, entry) }
+        };
+        var outcome = await window.Exit([], option: 3);
+        Check.Equal(reversed ? LocalDungeonSettlementStatus.Rejected : LocalDungeonSettlementStatus.Exited, outcome.Result);
+    }
+
     private static async Task SkipBoard(bool committed)
     {
         var window = LostLandWindow(0);

@@ -502,7 +502,8 @@ public static class LocalDungeonSettlementRules
     {
         string key=ResultKey(run);
         if(!assets.Receipts.TryGetValue(key,out var receipt) || receipt.Key!=key || receipt.Revision<=0
-            || receipt.Revision>assets.Revision)
+            || receipt.Revision>assets.Revision
+            || assets.Receipts.TryGetValue(EntryKey(run),out var start)&&start.Revision>receipt.Revision)
             throw new InvalidDataException("Settlement result has no matching permanent receipt");
         try
         {
@@ -609,6 +610,7 @@ public static class LocalDungeonSettlementRules
         if(result.FreeCardReward is not {} reward)throw new InvalidDataException("Free-card claim has no frozen reward");
         var expectedInput=FreeCardInput(run,reward,result.SpecialReward,result.CompletionReward);
         if(previous.Key!=FreeCardKey(run) || previous.Revision<=0 || previous.Revision>assets.Revision
+            || assets.Receipts.TryGetValue(ResultKey(run),out var settlement)&&previous.Revision<settlement.Revision
             || !MatchesCardJson(expectedInput,previous.Input))
             throw new InvalidDataException("Free-card claim conflicts with its original committed reward");
         ValidateFreeDelivery(run,expectedInput,previous);
@@ -823,6 +825,7 @@ public static class LocalDungeonSettlementRules
         LocalDungeonCardLuckRules.ValidateClaim(result?.PaidCardReward?.Luck,claim.Luck);
         var expected=PaidCardReceipt(run,result,claim.Luck);
         if(previous.Key!=expected.Key || previous.Revision<=0 || previous.Revision>assets.Revision
+            || assets.Receipts.TryGetValue(ResultKey(run),out var settlement)&&previous.Revision<settlement.Revision
             || previous.Input!=expected.Input && (result?.PaidCardReward is not {} frozen || !MatchesCardJson(PaidCardInput(run,frozen),previous.Input))
             || previous.Result!=expected.Result || previous.Grants.IsDefault)
             throw new InvalidDataException("Paid-card claim conflicts with its original frozen entitlement");
