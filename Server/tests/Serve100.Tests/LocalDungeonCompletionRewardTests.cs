@@ -13,6 +13,9 @@ internal static class LocalDungeonCompletionRewardTests
 
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B200 dungeon common inventory cannot subsume the bag portion",()=>DifferentDestinations(false));
+        yield return ("110CN B200 dungeon the same material may be split by destination",()=>DifferentDestinations(true));
+        yield return ("110CN B200 dungeon a single common inventory grant remains valid",()=>DifferentDestinations(true,true));
         yield return ("110CN B198 dungeon missing completion row yields a business rejection",()=>IncompleteItem(true));
         yield return ("110CN B198 dungeon missing completion attributes yield a business rejection",()=>IncompleteItem(false));
         yield return ("110CN B198 dungeon complete row still provides its material",CompleteRow);
@@ -23,6 +26,27 @@ internal static class LocalDungeonCompletionRewardTests
         yield return("Dungeon completion validates every supported PVF item instead of assuming time-guide stone",MixedItems);
         yield return("Dungeon completion accepts a native one-item equipment row",EquipmentItem);
     }
+    private static Task DifferentDestinations(bool split,bool commonOnly=false)
+    {
+        var plan=Plan(3);
+        var item=plan.Items.Single();
+        var common=item with {Template=Template with {AccountCommonInventory=true}};
+        if(commonOnly)plan=plan with {Items=[common]};
+        else plan=plan with {Total=6,Items=[item,common]};
+        var account=new LocalAssetGrantResult(Guid.NewGuid(),Item,45,0,split?3u:6u);
+        ImmutableArray<LocalAssetGrantResult> grants=split&&!commonOnly?[new(Guid.NewGuid(),Item,0,121,3),account]:[account];
+        var free=new LocalDungeonCardRewardPlan("gold",new string('A',64),1,[]);
+        void Verify(Action check)
+        {
+            if(split)check();
+            else Check.Throws<InvalidDataException>(check);
+        }
+        Verify(()=>LocalDungeonCompletionRewardRules.ValidateCombinedGrants(null,plan,grants));
+        Verify(()=>LocalDungeonSettlementRules.ValidateFreeGrants(free,null,plan,grants));
+        Verify(()=>LocalDungeonCompletionRewardRules.ValidateGrants(plan,grants));
+        return Task.CompletedTask;
+    }
+
     private static Task IncompleteItem(bool missing)
     {
         var plan=Plan(3);

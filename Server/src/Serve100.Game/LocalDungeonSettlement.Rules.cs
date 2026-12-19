@@ -689,30 +689,8 @@ public static class LocalDungeonSettlementRules
     internal static void ValidateFreeGrants(LocalDungeonCardRewardPlan free,LocalDungeonSpecialRewardPlan? special,
         LocalDungeonCompletionRewardPlan? completion,ImmutableArray<LocalAssetGrantResult> grants)
     {
-        ValidateFreePlan(free);if(grants.IsDefault)throw new InvalidDataException("Free-card actual grants are absent");
-        var expected=new Dictionary<uint,long>();var templates=new Dictionary<uint,LocalItemTemplate>();
-        if(!free.Items.IsDefaultOrEmpty)
-            foreach(var item in free.Items)
-            {expected[item.Template.TemplateId]=expected.GetValueOrDefault(item.Template.TemplateId)+item.Count;templates[item.Template.TemplateId]=item.Template;}
-        if(special is not null)
-        {
-            LocalDungeonSpecialRewardRules.Validate(special);
-            foreach(var item in special.Items){expected[item.Template.TemplateId]=expected.GetValueOrDefault(item.Template.TemplateId)+item.Count;templates[item.Template.TemplateId]=item.Template;}
-        }
-        if(completion is not null)
-        {
-            LocalDungeonCompletionRewardRules.Validate(completion);
-            foreach(var item in completion.Items){expected[item.Template.TemplateId]=expected.GetValueOrDefault(item.Template.TemplateId)+item.Count;templates[item.Template.TemplateId]=item.Template;}
-        }
-        if(expected.Count==0){if(!grants.IsEmpty)throw new InvalidDataException("Free-card acquired an unexpected item");return;}
-        if(grants.Any(grant=>grant.InstanceId==Guid.Empty||grant.Granted==0||!expected.ContainsKey(grant.TemplateId)
-                ||grant.Granted>LocalItemRules.StackCapacity(templates[grant.TemplateId])
-                ||!LocalDungeonCompletionRewardRules.GrantSlot(templates[grant.TemplateId],grant.Location,grant.Slot))
-            ||grants.Select(grant=>grant.InstanceId).Distinct().Count()!=grants.Length
-            ||grants.Select(grant=>(grant.Location,grant.Slot)).Distinct().Count()!=grants.Length
-            ||grants.Select(grant=>grant.TemplateId).Distinct().Count()!=expected.Count
-            ||grants.GroupBy(grant=>grant.TemplateId).Any(group=>group.Sum(row=>(long)row.Granted)!=expected[group.Key]))
-            throw new InvalidDataException("Free-card actual grants differ from its frozen item plan");
+        ValidateFreePlan(free);
+        LocalDungeonCompletionRewardRules.ValidateDelivery(free,special,completion,grants);
     }
     public static uint PremiumDungeon(LocalDungeonPaidCardRewardPlan reward)=>reward.Policy switch
     {

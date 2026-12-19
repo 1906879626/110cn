@@ -68,65 +68,48 @@ public static class LocalDungeonCompletionRewardRules
     }
 
     public static void ValidateGrants(LocalDungeonCompletionRewardPlan? plan,ImmutableArray<LocalAssetGrantResult> grants)
-    {
-        if(grants.IsDefault)throw new InvalidDataException("Completion actual grants are absent");
-        if(plan is null)
-        {
-            if(!grants.IsEmpty)throw new InvalidDataException("Settlement acquired an unexpected completion item");
-            return;
-        }
-        Validate(plan);
-        var expected=plan.Items.GroupBy(item=>item.Template.TemplateId)
-            .ToDictionary(group=>group.Key,group=>group.Sum(item=>(long)item.Count));
-        var templates=plan.Items.GroupBy(item=>item.Template.TemplateId)
-            .ToDictionary(group=>group.Key,group=>group.First().Template);
-        if(grants.Any(grant=>grant.InstanceId==Guid.Empty||grant.Granted==0
-                ||!expected.ContainsKey(grant.TemplateId)||grant.Granted>LocalItemRules.StackCapacity(templates[grant.TemplateId])
-                ||!GrantSlot(templates[grant.TemplateId],grant.Location,grant.Slot))
-            ||grants.Select(grant=>grant.InstanceId).Distinct().Count()!=grants.Length
-            ||grants.Select(grant=>(grant.Location,grant.Slot)).Distinct().Count()!=grants.Length
-            ||grants.GroupBy(grant=>grant.TemplateId).Count()!=expected.Count
-            ||grants.GroupBy(grant=>grant.TemplateId).Any(group=>group.Sum(grant=>(long)grant.Granted)!=expected[group.Key]))
-            throw new InvalidDataException("Completion actual grants differ from the frozen PVF item plan");
-    }
+        =>ValidateCombinedGrants(null,plan,grants);
 
     public static void ValidateCombinedGrants(LocalDungeonSpecialRewardPlan? special,
         LocalDungeonCompletionRewardPlan? completion,ImmutableArray<LocalAssetGrantResult> grants)
+        =>ValidateDelivery(null,special,completion,grants);
+
+    internal static void ValidateDelivery(LocalDungeonCardRewardPlan? free,LocalDungeonSpecialRewardPlan? special,
+        LocalDungeonCompletionRewardPlan? completion,ImmutableArray<LocalAssetGrantResult> grants)
     {
         if(grants.IsDefault)throw new InvalidDataException("Settlement actual grants are absent");
-        var expected=new Dictionary<uint,long>();
-        var templates=new Dictionary<uint,LocalItemTemplate>();
+        var expected=new Dictionary<(uint Template,byte Location),long>();
+        var templates=new Dictionary<(uint Template,byte Location),LocalItemTemplate>();
+        void Add(LocalItemTemplate template,uint count)
+        {
+            var key=(template.TemplateId,LocalItemRules.GrantLocation(template));
+            expected[key]=expected.GetValueOrDefault(key)+count;
+            templates[key]=template;
+        }
+        if(free is not null&&!free.Items.IsDefaultOrEmpty)
+            foreach(var row in free.Items)Add(row.Template,row.Count);
         if(special is not null)
         {
             LocalDungeonSpecialRewardRules.Validate(special);
-            foreach(var row in special.Items)
-            {
-                expected[row.Template.TemplateId]=expected.GetValueOrDefault(row.Template.TemplateId)+row.Count;
-                templates[row.Template.TemplateId]=row.Template;
-            }
+            foreach(var row in special.Items)Add(row.Template,row.Count);
         }
         if(completion is not null)
         {
             Validate(completion);
-            foreach(var row in completion.Items)
-            {
-                uint templateId=row.Template.TemplateId;
-                expected[templateId]=expected.GetValueOrDefault(templateId)+row.Count;
-                templates[templateId]=row.Template;
-            }
+            foreach(var row in completion.Items)Add(row.Template,row.Count);
         }
         if(expected.Count==0)
         {
             if(!grants.IsEmpty)throw new InvalidDataException("Legacy gold-only card acquired unexpected items");
             return;
         }
-        if(grants.Any(grant=>grant.InstanceId==Guid.Empty||grant.Granted==0||!expected.ContainsKey(grant.TemplateId)
-                ||grant.Granted>LocalItemRules.StackCapacity(templates[grant.TemplateId])
-                ||!GrantSlot(templates[grant.TemplateId],grant.Location,grant.Slot))
+        if(grants.Any(grant=>grant.InstanceId==Guid.Empty||grant.Granted==0||!expected.ContainsKey((grant.TemplateId,grant.Location))
+                ||grant.Granted>LocalItemRules.StackCapacity(templates[(grant.TemplateId,grant.Location)])
+                ||!GrantSlot(templates[(grant.TemplateId,grant.Location)],grant.Location,grant.Slot))
             ||grants.Select(grant=>grant.InstanceId).Distinct().Count()!=grants.Length
             ||grants.Select(grant=>(grant.Location,grant.Slot)).Distinct().Count()!=grants.Length
-            ||grants.GroupBy(grant=>grant.TemplateId).Count()!=expected.Count
-            ||grants.GroupBy(grant=>grant.TemplateId).Any(group=>group.Sum(grant=>(long)grant.Granted)!=expected[group.Key]))
+            ||grants.GroupBy(grant=>(grant.TemplateId,grant.Location)).Count()!=expected.Count
+            ||grants.GroupBy(grant=>(grant.TemplateId,grant.Location)).Any(group=>group.Sum(grant=>(long)grant.Granted)!=expected[group.Key]))
             throw new InvalidDataException("Settlement actual grants differ from its frozen item plans");
     }
 }
