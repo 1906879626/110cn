@@ -36,6 +36,8 @@ internal static class LocalGuildTests
         yield return("110CN B168 guild current master may change grade permissions",()=>GradeAuthority(1));
         yield return("110CN B169 guild title cannot be assigned to former member",()=>MemberTitle(false));
         yield return("110CN B169 guild title can be assigned to current member",()=>MemberTitle(true));
+        yield return("110CN B170 guild hall cannot spend on a mismatched roster",()=>HallRoster(false));
+        yield return("110CN B170 guild hall spends for a verified member",()=>HallRoster(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -210,6 +212,29 @@ internal static class LocalGuildTests
         if (present) guild = guild with { Members = guild.Members.Add(new(3, "Peer", 0, 0, 22, 4)) };
         await Manage(player, guild, 125, new PacketWriter().Block("Peer"u8).Block("Ace"u8).Bytes());
         Check.Equal(present, player.Store.Read(7, GuildNow, rec => rec.Members[3].CustomTitle == "Ace"));
+    }
+
+    private static ValueTask<RouteResult> Hall(GuildClient player, uint action, uint arg,
+        DateTimeOffset? now = null, LocalGuildSnapshot? guild = null, uint npc = 0)
+    {
+        var handler = Client110GuildHallModule.WrapHallAction(new InnerRoute(() => Task.CompletedTask, "Unused"),
+            player.Store, guild is null ? null : new SelectedGuildStore(guild), () => now ?? GuildNow);
+        byte[] body = new byte[69];
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(13), action);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(17), npc);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(21), arg);
+        return handler.HandleAsync(LocalGuildGrowthHostTests.Packet(1762, (ushort)(player.Context.NativeRequestPosition ?? 10), body), player.Context, default);
+    }
+
+    private static async Task HallRoster(bool same)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec => rec.PublicFunds = 50000);
+        var guild = same ? player.Guild : player.Guild with { Id = 8, Name = "Other" };
+        await Hall(player, 3, 3001, guild: guild);
+        Check.Equal(same ? 20000u : 50000u, player.Store.Read(7, GuildNow, rec => rec.PublicFunds));
+        Check.Equal(same ? 1 : 0, player.Store.Read(7, GuildNow, rec => rec.CommonBenefits.Count));
     }
 
     private static Task Registration()

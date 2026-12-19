@@ -329,6 +329,7 @@ public static class Client110GuildHallModule
                 return new("Client110GuildHallRejected", ex.Message);
             }
 
+            var initial = context.Session.Snapshot;
             if (!TryCaptureActorWithGuild(context, out var account, out var actor, out var membership))
             {
                 await context.SendAsync(AckFrame(packet.Opcode, packet.Sequence, Client110GuildHallPackets.HallActionResult(req.Action, 14)), token);
@@ -338,6 +339,14 @@ public static class Client110GuildHallModule
             }
 
             LocalGuildSnapshot? coreGuild = await TryReadCoreGuildAsync(guilds, account, token);
+            if (!Client110GuildRuntimeBridge.SameMember(initial, context.Session)
+                || guilds is not null && (coreGuild is null || coreGuild.Id != membership.Id
+                    || !coreGuild.Members.Any(m => m.Id == actor.Id)))
+            {
+                await context.SendAsync(AckFrame(packet.Opcode, packet.Sequence,
+                    Client110GuildHallPackets.HallActionResult(req.Action, 14)), token);
+                return new("Client110GuildHallRejected", "membership_changed");
+            }
             byte grade = ResolveMemberGrade(coreGuild, actor.Id, membership.Grade);
             DateTimeOffset now = clock();
 
