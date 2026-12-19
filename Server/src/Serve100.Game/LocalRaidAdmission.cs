@@ -78,6 +78,8 @@ public static class LocalRaidAdmissionRules
         if(chosen?.Stack is not {} ticket)throw Bad("No supported nonexpiring unlocked ordinary fee candidate is sufficient");
         if(ticket.Attributes.Locked||ticket.Attributes.ExpiresAt is not null)
             throw Bad("First quantity-sufficient fee is locked or timed; this local policy cannot consume it");
+        if(!LocalItemQuickSlots.OpenInventory(ticket,input.Assets)||!LocalItemRules.OrdinaryUsable(ticket))
+            throw Bad("First quantity-sufficient fee must be an accessible ordinary instance");
         string activation=Activation(input);
         var receipt=new LocalRaidAdmissionReceipt(Policy,CostSelectionPolicy,input.Account.Account,input.InitialBefore.Scope,raid.SelectionGeneration,actor.Id,raid.Members,
             raid,input.Channel,rules,input.Program.Source,input.InitialPlan.DependenciesIdentity,input.InitialPlan.EvidenceId,

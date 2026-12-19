@@ -53,6 +53,27 @@ internal static class RaidAdmissionTests
             var key=LocalRaidAdmissionRules.Key(input.Raid.RaidId);
             return(account,plan.Assets with {Revision=selected.Revision,Receipts=plan.Assets.Receipts.SetItem(key,plan.Assets.Receipts[key] with {Revision=selected.Revision})});
         }
+        tests.Add(("110CN B194 raid solo activation rejects a ticket outside the open bag",()=>
+        {
+            var input=Fixture();
+            var ticket=input.Assets.Items.Single() with {Slot=104};
+            Reject(()=>LocalRaidAdmissionRules.Plan(input with {Assets=input.Assets with {BagExpansion=0,Items=[ticket]}}));
+        }));
+        tests.Add(("110CN B194 raid solo activation keeps an opaque ticket intact",()=>
+        {
+            var input=Fixture();
+            var ticket=input.Assets.Items.Single();
+            ticket=ticket with {Raw119=ticket.Raw119.SetItem(41,1)};
+            Reject(()=>LocalRaidAdmissionRules.Plan(input with {Assets=input.Assets with {Items=[ticket]}}));
+        }));
+        tests.Add(("110CN B194 raid solo activation spends an ordinary quick-slot ticket",()=>
+        {
+            var input=Fixture();
+            var ticket=input.Assets.Items.Single() with {Slot=3};
+            var paid=LocalRaidAdmissionRules.Plan(input with {Assets=input.Assets with {Items=[ticket]}});
+            Eq(ticket.InstanceId,paid.Receipt.TicketBefore.InstanceId);
+            Eq(2u,paid.Assets.Items.Single().Count);
+        }));
         Add("one ordinary debit and complete pending receipt accompany the exact prepared activation",()=>{var i=Fixture();var p=LocalRaidAdmissionRules.Plan(i);Eq(2U,p.Assets.Items.Single().Count);Eq(3U,i.Assets.Items.Single().Count);Eq(LocalRaidPhase.Running,p.Raid.Phase);Eq(false,p.Replay);Eq(12L,p.Receipt.RevisionBefore);Eq(13L,p.Receipt.RevisionAfter);Eq(i.InitialPlan,p.InitialPlan);Eq(0L,p.Assets.Receipts.Single().Value.Revision);Eq(64,p.Receipt.ActivationSha256.Length);Eq(1,p.Receipt.Stocks.Length);});
         Add("OR candidates select the first sufficient actual instance and preserve others",()=>{var i=Fixture(1,3,[new(501,2),new(502,3)]);var p=LocalRaidAdmissionRules.Plan(i);Eq(1,p.Receipt.CostOrdinal);Eq(502U,p.Receipt.TicketBefore.Template.TemplateId);Eq(0U,p.Receipt.CountAfter);Eq(501U,p.Assets.Items.Single().Template.TemplateId);Eq(1U,p.Assets.Items.Single().Count);});
         Add("canonical duplicates and cargo cannot be counted as a ticket",()=>{var i=Fixture();var row=i.Assets.Items[0];Reject(()=>LocalRaidAdmissionRules.Plan(i with {Assets=i.Assets with {Items=[row,row with {InstanceId=Guid.NewGuid(),Slot=66}]}}));Reject(()=>LocalRaidAdmissionRules.Plan(i with {Assets=i.Assets with {Items=[row with {Location=1,Slot=0}]}}));Reject(()=>LocalRaidAdmissionRules.Plan(Fixture(0)));});
