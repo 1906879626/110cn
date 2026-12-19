@@ -15,6 +15,9 @@ internal static class Client110CloudAuditBatch6Tests
 
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B147 festival lottery skips a closed ticket slot before drawing", () => FestivalTicket(0, false));
+        yield return ("110CN B147 festival lottery skips an unknown ticket core before drawing", () => FestivalTicket(8, true));
+        yield return ("110CN B147 festival lottery consumes a ticket after expansion", () => FestivalTicket(8, false));
         yield return ("P0-1 ContainerCoupon 110CN survives missing stk and parses icon marks + dynamic lookup", ContainerCoupon110Resilience);
         yield return ("P0-2 WhiteSea maze dungeon falls back to top-level warp map condition blocks", WhiteSeaMazeWarpFallback);
         yield return ("P0-3 C34 clear-map quest allows empty-room clear on non-blocking story layer", QuestClearMapNonBlockingLayer);
@@ -1186,6 +1189,44 @@ internal static class Client110CloudAuditBatch6Tests
         }
         Check.True(dungeons.AvailableForCharacter(336, hero).Contains(400001561u), "Native Gate 336 must also expose Meister 400001561");
 
+        return Task.CompletedTask;
+    }
+
+    private static Task FestivalTicket(byte expansion, bool opaque)
+    {
+        var account = CreateAccount();
+        var ticket = StackableTemplate(490715001);
+        var reward = StackableTemplate(490715002);
+        // Legacy tickets can still be in the regular bag after the catalog moved them to the common inventory.
+        var row = StackableAsset(ticket, 0, 97, 2);
+        if (opaque) row = row with { Raw119 = row.Raw119.SetItem(50, 1) };
+        var before = new LocalAssetsSnapshot(account.OwnerGuid, account.Epoch, account.Selected!.Id, 1, [])
+        {
+            Items = [row], BagExpansion = expansion, AccountRevision = 1
+        };
+        var catalog = new StubMidsummerCatalog(new(SampleHash, ticket with { AccountCommonInventory = true }, 1, 100, 0, 0, 1, 5, [new(1, 0, reward, 1)], reward, 1)
+        {
+            IsClient110Event2024 = true,
+            CategoryWeights = ImmutableDictionary<byte, uint>.Empty.Add(0, 100),
+            ChancePointGains = ImmutableDictionary<byte, byte>.Empty.Add(0, 1),
+            CompleteRewards = [new(reward, 1)],
+            ResetLimit = 1
+        });
+        int rolls = 0;
+        LocalMidsummer2021Plan Draw() => LocalMidsummer2021Rules.Plan(account, before, new(1, 0), catalog,
+            1900000000000, _ => { rolls++; return 0u; });
+        if (expansion == 0 || opaque)
+        {
+            Check.Throws<InvalidDataException>(() => Draw());
+            Check.Equal(0, rolls);
+        }
+        else
+        {
+            var plan = Draw();
+            LocalMidsummer2021Rules.ValidatePlan(account, before, plan);
+            Check.Equal(1u, plan.Assets.Items.Single(i => i.InstanceId == row.InstanceId).Count);
+            Check.Equal(1u, plan.Assets.Items.Single(i => i.Template.TemplateId == reward.TemplateId).Count);
+        }
         return Task.CompletedTask;
     }
 }

@@ -315,13 +315,13 @@ public static class LocalMidsummer2021Rules
                 throw new InvalidDataException("Client110 2024 festival lottery round is already complete");
             long nowSec=now.ToUnixTimeSeconds();
             var allRows=LocalItemRules.All(before);
+            bool UsableTicket(LocalItemAsset row)=>row.Template.TemplateId==definition.Ticket.TemplateId
+                &&row.Template.Kind==LocalItemKind.Stackable&&row.Count>=definition.TicketCount
+                &&LocalItemRules.OrdinaryUsable(row)&&!LocalFixedExpirationPolicy.IsExpired(row,nowSec);
             var source=allRows.Where(row=>row.Location==LocalItemRules.CommonInventoryLocation
-                    &&row.Template.TemplateId==definition.Ticket.TemplateId&&row.Count>=definition.TicketCount&&!row.Attributes.Locked
-                    &&!LocalFixedExpirationPolicy.IsExpired(row,nowSec))
+                    &&UsableTicket(row))
                 .OrderBy(row=>row.Slot).FirstOrDefault()
-                ??(stage2023?null:allRows.Where(row=>row.Location==0
-                    &&row.Template.TemplateId==definition.Ticket.TemplateId&&row.Count>=definition.TicketCount&&!row.Attributes.Locked
-                    &&!LocalFixedExpirationPolicy.IsExpired(row,nowSec))
+                ??(stage2023?null:allRows.Where(row=>LocalItemQuickSlots.OpenInventory(row,before)&&UsableTicket(row))
                 .OrderBy(row=>row.Slot).FirstOrDefault())
                 ??throw new InvalidDataException(stage2023?"2023 summer stage requires an unlocked unexpired common-inventory ticket":"Client110 2024 festival lottery requires an unlocked ticket");
             debits=[new(source.InstanceId,definition.TicketCount,source)];
