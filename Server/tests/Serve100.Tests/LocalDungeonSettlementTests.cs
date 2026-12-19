@@ -18,6 +18,8 @@ internal static partial class LocalDungeonSettlementTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B188 dungeon free card cannot place two UIDs on one slot",()=>RewardSlots(9,false));
+        yield return ("110CN B188 dungeon duplicate equipment may occupy separate slots",()=>RewardSlots(10,true));
         yield return("110CN mixed story late boss rules require cleared base room and new terminal death",MixedStoryLateBossRules);
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("S9A1_MYSQL_TEST_CONFIG")))
             yield return("110CN mixed story late boss reaches one settlement and preserves normal rooms",MixedStoryLateBoss);
@@ -34,6 +36,16 @@ internal static partial class LocalDungeonSettlementTests
         yield return("Dungeon cinema layer map satisfies the arena clear-map objective",DungeonArenaCinematicLayerAdvancesClearMap);
         yield return("Sky tower registered combat layer reserves its longest range before later rooms",SkyTowerActorRanges);
     }
+    private static Task RewardSlots(ushort secondSlot,bool valid)
+    {
+        var plan=new LocalDungeonCardRewardPlan("PVFFreeCard/v2",new string('A',64),1,[PaidItem(),PaidItem()]);
+        var first=new LocalAssetGrantResult(Guid.NewGuid(),811,0,9,1);
+        var second=first with {InstanceId=Guid.NewGuid(),Slot=secondSlot};
+        void CheckGrants()=>LocalDungeonSettlementRules.ValidateFreeGrants(plan,null,null,[first,second]);
+        if(valid)CheckGrants();else Check.Throws<InvalidDataException>(CheckGrants);
+        return Task.CompletedTask;
+    }
+
     internal const string StormWrathReturnCase="110CN Storm Wrath no-card manual automatic and skip completion refresh return controls without rewards or unrelated notices";
     internal const string StormWrathMenuCase="110CN Storm Wrath C70 refreshes menu after layout and replay without rewards or exit side effects";
     public static IEnumerable<(string,Func<Task>)> MySqlCases()

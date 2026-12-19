@@ -84,6 +84,7 @@ public static class LocalDungeonCompletionRewardRules
                 ||!expected.ContainsKey(grant.TemplateId)||grant.Granted>templates[grant.TemplateId].StackLimit
                 ||!GrantSlot(templates[grant.TemplateId],grant.Location,grant.Slot))
             ||grants.Select(grant=>grant.InstanceId).Distinct().Count()!=grants.Length
+            ||grants.Select(grant=>(grant.Location,grant.Slot)).Distinct().Count()!=grants.Length
             ||grants.GroupBy(grant=>grant.TemplateId).Count()!=expected.Count
             ||grants.GroupBy(grant=>grant.TemplateId).Any(group=>group.Sum(grant=>(long)grant.Granted)!=expected[group.Key]))
             throw new InvalidDataException("Completion actual grants differ from the frozen PVF item plan");
@@ -122,6 +123,7 @@ public static class LocalDungeonCompletionRewardRules
         if(grants.Any(grant=>grant.InstanceId==Guid.Empty||grant.Granted==0||!expected.ContainsKey(grant.TemplateId)
                 ||!GrantSlot(templates[grant.TemplateId],grant.Location,grant.Slot))
             ||grants.Select(grant=>grant.InstanceId).Distinct().Count()!=grants.Length
+            ||grants.Select(grant=>(grant.Location,grant.Slot)).Distinct().Count()!=grants.Length
             ||grants.GroupBy(grant=>grant.TemplateId).Count()!=expected.Count
             ||grants.GroupBy(grant=>grant.TemplateId).Any(group=>group.Sum(grant=>(long)grant.Granted)!=expected[group.Key]))
             throw new InvalidDataException("Settlement actual grants differ from its frozen item plans");

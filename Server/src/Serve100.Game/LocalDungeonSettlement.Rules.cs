@@ -704,6 +704,7 @@ public static class LocalDungeonSettlementRules
         if(grants.Any(grant=>grant.InstanceId==Guid.Empty||grant.Granted==0||!expected.ContainsKey(grant.TemplateId)
                 ||!LocalDungeonCompletionRewardRules.GrantSlot(templates[grant.TemplateId],grant.Location,grant.Slot))
             ||grants.Select(grant=>grant.InstanceId).Distinct().Count()!=grants.Length
+            ||grants.Select(grant=>(grant.Location,grant.Slot)).Distinct().Count()!=grants.Length
             ||grants.Select(grant=>grant.TemplateId).Distinct().Count()!=expected.Count
             ||grants.GroupBy(grant=>grant.TemplateId).Any(group=>group.Sum(row=>(long)row.Granted)!=expected[group.Key]))
             throw new InvalidDataException("Free-card actual grants differ from its frozen item plan");
@@ -841,7 +842,8 @@ public static class LocalDungeonSettlementRules
             return true;
         }
         if(previous.Grants.Length!=items.Length || previous.Grants.Any(g=>g.InstanceId==Guid.Empty || g.Granted!=1)
-            || previous.Grants.Select(g=>g.InstanceId).Distinct().Count()!=items.Length)
+            || previous.Grants.Select(g=>g.InstanceId).Distinct().Count()!=items.Length
+            || previous.Grants.Select(g=>(g.Location,g.Slot)).Distinct().Count()!=items.Length)
             throw new InvalidDataException("Paid-card committed grant identities are invalid");
         for(int index=0;index<items.Length;index++)
         {

@@ -88,6 +88,7 @@ public static class LocalDungeonSpecialRewardRules
                 ||!expected.ContainsKey(grant.TemplateId)
                 ||!LocalSharedMaterialRules.GrantSlot(plan.Items.First(row=>row.Template.TemplateId==grant.TemplateId).Template,grant.Slot))
             ||grants.Select(grant=>grant.InstanceId).Distinct().Count()!=grants.Length
+            ||grants.Select(grant=>(grant.Location,grant.Slot)).Distinct().Count()!=grants.Length
             ||grants.GroupBy(grant=>grant.TemplateId).Count()!=expected.Count
             ||grants.GroupBy(grant=>grant.TemplateId).Any(group=>group.Sum(grant=>(long)grant.Granted)!=expected[group.Key]))
             throw new InvalidDataException("Special card differs from the transaction's complete actual grants");
