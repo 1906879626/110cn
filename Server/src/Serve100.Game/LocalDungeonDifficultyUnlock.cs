@@ -84,8 +84,8 @@ public static class LocalDungeonDifficultyRules
 
         byte max = MaxDifficulty(dungeonId);
         var map = character.Gameplay.DungeonUnlockedDifficulties;
-        if (map is not null && map.TryGetValue(dungeonId, out byte saved))
-            return Math.Min(saved, max);
+        if (map is not null && map.TryGetValue(dungeonId, out byte saved) && saved <= max)
+            return saved;
 
         return IsHeroic110(dungeonId) ? null : (byte)0;
     }
@@ -166,7 +166,7 @@ public static class LocalDungeonDifficultyRules
         // 2. 8 大 110 普通白图通关噩梦（4）时，解锁配对英豪白图的英豪·普通（存 0，N5 发 -3）
         if (definition.Difficulty >= 4
             && TryGetHeroicPair(definition.Id, out uint heroicId)
-            && !nextMap.ContainsKey(heroicId))
+            && UnlockedDifficulty(character, heroicId) is null)
         {
             nextMap = nextMap.SetItem(heroicId, 0);
             delta.Add((heroicId, HeroicNormalWireLevel));

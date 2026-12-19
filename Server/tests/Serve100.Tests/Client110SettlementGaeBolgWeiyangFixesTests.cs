@@ -14,6 +14,9 @@ internal static class Client110SettlementGaeBolgWeiyangFixesTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B187 dungeon an invalid leveling map record cannot unlock king", () => SavedDifficulty(100002975, 4, 0));
+        yield return ("110CN B187 dungeon a legacy sentinel cannot unlock heroic nightmare", () => SavedDifficulty(100002951, 255, null));
+        yield return ("110CN B187 dungeon a valid heroic record still allows nightmare", () => SavedDifficulty(100002951, 4, 4));
         yield return ("110CN B186 dungeon PVF return-only board rejects select-other without leaving the run",
             () => BoardChoice(Client110AdvancedClearCards.DcodDungeonId, 1, false));
         yield return ("110CN B186 dungeon PVF return-only board still accepts town",
@@ -79,6 +82,23 @@ internal static class Client110SettlementGaeBolgWeiyangFixesTests
         yield return ("110CN Weiyang RequireClear tolerates post-boss non-blocking chest breaks and ExitWisdomAsync replays C72(1,1,1) idempotently",
             WeiyangPostBossChestBreakAndExitReplayFlow);
     }
+    private static Task SavedDifficulty(uint id, byte saved, byte? expected)
+    {
+        var ch = MakeCharacter(110, 5002, "Difficulty", 20);
+        ch = ch with { Gameplay = ch.Gameplay with
+            { DungeonUnlockedDifficulties = ImmutableDictionary<uint, byte>.Empty.Add(id, saved) } };
+        Check.Equal(expected, LocalDungeonDifficultyRules.UnlockedDifficulty(ch, id));
+        Check.Equal(expected == 4, LocalDungeonDifficultyRules.CanEnterDifficulty(ch, id, LocalDungeonDifficultyRules.MaxDifficulty(id), out _));
+        Check.Equal((sbyte)(expected ?? 0), LocalDungeonDifficultyRules.WirePermissionLevel110(ch, id));
+        if (expected is null)
+        {
+            var normal = new LocalDungeonDefinition(100002950, 110, 0, 0, 0, new(0, 0, 1, [])) { Difficulty = 4 };
+            var result = LocalDungeonDifficultyRules.AdvanceOnClear(ch, normal);
+            Check.Equal((sbyte)-3, LocalDungeonDifficultyRules.WirePermissionLevel110(result.Next, id));
+        }
+        return Task.CompletedTask;
+    }
+
     private static async Task BoardChoice(uint id, byte option, bool accepted)
     {
         var window = CreateRetryWindow(id, null, 10);
