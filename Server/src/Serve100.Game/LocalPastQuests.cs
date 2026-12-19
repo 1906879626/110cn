@@ -103,6 +103,10 @@ public static class LocalPastQuestsRules
             throw new InvalidDataException("Chapter skip exceeds the current character level");
         if(!MatchesBranch(character,endDef)||startQuestId!=0&&!MatchesBranch(character,catalog[startQuestId]))
             throw new InvalidDataException("Chapter endpoint does not match the current character branch");
+        bool Blocked(LocalPastQuestDefinition q)=>character.Gameplay.Quests.Cleared.GetValueOrDefault(q.Id)==0
+            &&q.Collisions.Any(id=>character.Gameplay.Quests.Cleared.GetValueOrDefault(id)!=0||character.Gameplay.Quests.Active.ContainsKey(id));
+        if(Blocked(endDef)||startQuestId!=0&&Blocked(catalog[startQuestId]))
+            throw new InvalidDataException("Chapter endpoint conflicts with another quest");
         return MarkChapter(character,character,catalog,startQuestId,endQuestId,token);
     }
 

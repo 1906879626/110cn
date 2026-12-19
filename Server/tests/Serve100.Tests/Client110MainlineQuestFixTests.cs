@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B203 quest skip cannot complete the opposite of a current choice", () => ChapterChoice(true));
+        yield return ("110CN B203 quest skip permits an unselected conflicting branch", () => ChapterChoice(false));
         yield return ("110CN B202 quest skip refuses foreign class endpoints even on the first node", () => ChapterIdentity(true));
         yield return ("110CN B202 quest skip uses matching class and awakening endpoints", () => ChapterIdentity(false));
         yield return ("110CN B201 quest skip cannot clear a future chapter at level 17", () => ChapterLevel(true));
@@ -1284,6 +1286,19 @@ public static class Client110MainlineQuestFixTests
         LocalCharacter Skip() => LocalPastQuestsRules.SkipEpicChapter(hero, [first, end], first.Id, end.Id, default);
         if (wrong) Check.Throws<InvalidDataException>(() => Skip());
         else Check.Equal((byte)2, Skip().Gameplay.Quests.Cleared[first.Id]);
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterChoice(bool busy)
+    {
+        var (hero, question, end) = ChapterWithQuestion();
+        var state = hero.Gameplay.Quests;
+        if (busy) hero = hero with { Gameplay = hero.Gameplay with
+            { Quests = state with { Active = state.Active.Add(3900, new(end.Hash, [1], ImmutableHashSet<string>.Empty)) } } };
+        var branch = end with { Collisions = [3900] };
+        LocalCharacter Skip() => LocalPastQuestsRules.SkipEpicChapter(hero, [question, branch], 0, branch.Id, default);
+        if (busy) Check.Throws<InvalidDataException>(() => Skip());
+        else Check.True(Skip().Gameplay.Quests.Cleared.ContainsKey(branch.Id));
         return Task.CompletedTask;
     }
 
