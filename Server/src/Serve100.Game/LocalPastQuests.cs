@@ -278,6 +278,8 @@ public static class LocalPastQuestsRules
                 if(!q.Required.IsEmpty&&!q.Required.Any(group=>group.All(id=>flags.GetValueOrDefault(id)!=0)))continue;
                 var tree=new Dictionary<ushort,byte>();
                 if(!AddTree(q,tree,[]))continue;
+                // A later sibling can collide with a quest already checked earlier in this tentative tree.
+                if(tree.Keys.Any(id=>catalog[id].Collisions.Any(tree.ContainsKey)))continue;
                 foreach(var pair in tree){flags[pair.Key]=pair.Value;removed.Add(pair.Key);}changed=true;
             }
         }while(changed);

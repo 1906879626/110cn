@@ -9,6 +9,8 @@ public static class Client110MainlineQuestFixTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B206 quest past sweep leaves a mutually exclusive child tree active", () => PastTreeSiblings(true));
+        yield return ("110CN B206 quest past sweep commits both compatible children atomically", () => PastTreeSiblings(false));
         yield return ("110CN B205 quest chapter bypasses unavailable option without poisoning the valid fallback", () => ChapterOptionBound(true));
         yield return ("110CN B205 quest chapter keeps the requested last legal option", () => ChapterOptionBound(false));
         yield return ("110CN B204 quest chapter retries after same group prerequisites turn out mutually exclusive", () => ChapterSiblingChoice(true));
@@ -1328,6 +1330,21 @@ public static class Client110MainlineQuestFixTests
         var state = LocalPastQuestsRules.SkipEpicChapter(hero, [question, first, other, last], 0, last.Id, default).Gameplay.Quests;
         Check.Equal(missing ? (byte)1 : (byte)2, state.Cleared[question.Id]);
         Check.True(state.Cleared.ContainsKey(first.Id) != missing && state.Cleared.ContainsKey(other.Id) == missing);
+        return Task.CompletedTask;
+    }
+
+    private static Task PastTreeSiblings(bool mutuallyExclusive)
+    {
+        var (hero, _, end) = ChapterWithQuestion();
+        var parent = end with { Id = 5100, Level = 40, Required = [], Answers = [], Children = [5101,5102] };
+        var first = parent with { Id = 5101, Parent = 5100, Epic = false, Children = [],
+            Collisions = mutuallyExclusive ? [5102] : [] };
+        var last = first with { Id = 5102, Collisions = [] };
+        var active = hero.Gameplay.Quests.Active.Add(parent.Id, new(parent.Hash, [1], ImmutableHashSet<string>.Empty));
+        hero = hero with { Gameplay = hero.Gameplay with { Quests = hero.Gameplay.Quests with { Active = active } } };
+        var state = LocalPastQuestsRules.Complete(hero, [parent, first, last], default).Gameplay.Quests;
+        Check.Equal(mutuallyExclusive, state.Active.ContainsKey(parent.Id));
+        Check.Equal(mutuallyExclusive ? 0 : 3, state.Cleared.Count);
         return Task.CompletedTask;
     }
 
