@@ -54,6 +54,8 @@ internal static class LocalGuildTests
         yield return("110CN B177 guild member ranking keeps current high scorers",()=>MemberScore(true));
         yield return("110CN B178 guild repeated give request cannot create another packet",()=>GiveAgain(false));
         yield return("110CN B178 guild fresh give request creates a distinct packet",()=>GiveAgain(true));
+        yield return("110CN B179 guild packet cannot consume a share beyond the coin cap",()=>PacketCapacity(49));
+        yield return("110CN B179 guild last packet share may fill the coin cap exactly",()=>PacketCapacity(50));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -376,6 +378,27 @@ internal static class LocalGuildTests
         }
         Check.Equal(fresh ? 2 : 1, player.Store.Read(7, GuildNow, rec => rec.Hongbaos.Count));
         Check.Equal(fresh ? 2 : 1, player.Store.Read(7, GuildNow, rec => rec.Members[2].HongbaoTodayGiveCount));
+    }
+
+    private static async Task PacketCapacity(uint room)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        SeedHongbao(player);
+        player.Store.Mutate(7, GuildNow, rec =>
+        {
+            var packet = rec.Hongbaos.Single();
+            packet.RemainingShares = 1;
+            for (ushort id = 10; id < 14; id++) packet.Takers.Add(new() { CharacterId = id, Amount = 50 });
+            return Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", GuildNow).GuildCoin = 10000 - room;
+        });
+        var result = await Client110GuildSocialExtModule.TryTakeLatestHongbaoAsync(player.Context, player.Store, 11, default, GuildNow);
+        bool accepted = room == 50;
+        Check.Equal(accepted, result.Success);
+        Check.Equal(accepted ? 50u : 0u, result.RewardCoins);
+        Check.Equal(accepted ? 10000u : 10000 - room, result.NewGuildCoinBalance);
+        Check.Equal(accepted ? 1 : 0, result.TodayTakenCount);
+        Check.Equal(accepted ? 0 : 1, player.Store.Read(7, GuildNow, rec => (int)rec.Hongbaos.Single().RemainingShares));
     }
 
     private static Task Registration()

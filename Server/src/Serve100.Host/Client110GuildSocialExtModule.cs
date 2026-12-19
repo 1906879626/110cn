@@ -205,7 +205,11 @@ public static class Client110GuildSocialExtModule
                         "当前没有可领取的公会红包。");
                 }
 
+                uint coinCap = Client110GuildRules.GetGuildCoinCap(Client110GuildStateStore.GuardianLevel(rec));
                 uint reward = ComputeHongbaoShareReward(target);
+                if (member.GuildCoin >= coinCap || reward > coinCap - member.GuildCoin)
+                    return new Client110HongbaoTakeResult(false, 0, "", 0, member.GuildCoin,
+                        currentTakable, member.HongbaoTodayTakenCount, "公会硬币余额空间不足，暂时无法领取红包。");
                 target.RemainingShares = (byte)Math.Max(0, target.RemainingShares - 1);
                 target.Takers.Add(new Client110GuildHongbaoTakeRow
                 {
@@ -216,8 +220,7 @@ public static class Client110GuildSocialExtModule
                 });
 
                 member.HongbaoTodayTakenCount++;
-                uint coinCap = Client110GuildRules.GetGuildCoinCap(Client110GuildStateStore.GuardianLevel(rec));
-                member.GuildCoin = Math.Min(coinCap, member.GuildCoin + reward);
+                member.GuildCoin += reward;
 
                 int nextTakable = CountTakableHongbaos(rec, character.Id, unixNow);
                 string successMsg = $"成功领取 [{target.SenderName}] 的公会红包，获得 {reward} 枚公会硬币（余额 {member.GuildCoin}）。";
