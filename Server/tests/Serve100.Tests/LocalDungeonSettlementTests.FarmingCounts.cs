@@ -9,6 +9,8 @@ internal static partial class LocalDungeonSettlementTests
 {
     public static IEnumerable<(string,Func<Task>)> FarmingCountCases()
     {
+        yield return ("110CN B199 dungeon a non-leap February 29 cannot receive daily credit",()=>SpecialDay(20260229,false));
+        yield return ("110CN B199 dungeon February 29 in a leap year is valid",()=>SpecialDay(20240229,true));
         yield return("Farming daily reward identities retain legacy JSON and bind Dark Temple aliases to one counter",FarmingCountIdentities);
         yield return("Farming shared daily receipts count both Dark Temple aliases and reject cross-dungeon or broken source facts",FarmingSharedReceipts);
         yield return("Farming pre-rental free-card receipts count once and preserve replay and tamper checks",FarmingPreRentalReceipts);
@@ -18,6 +20,14 @@ internal static partial class LocalDungeonSettlementTests
         yield return("Farming daily count projection sends five canonical rows without writing and rejects alias or duplicate rows",FarmingCountProjection);
         yield return("Farming native1734 five-row snapshot and native12 names preserve independent byte vectors",FarmingCountWire);
     }
+    private static Task SpecialDay(long day,bool valid)
+    {
+        var plan=FarmingRulePlan(LocalDungeonSpecialRewardRules.MemoryLand,1) with {Day=day};
+        if(valid)LocalDungeonSpecialRewardRules.Validate(plan);
+        else Check.Throws<InvalidDataException>(()=>LocalDungeonSpecialRewardRules.Validate(plan));
+        return Task.CompletedTask;
+    }
+
 
     private static Task FarmingCountIdentities()
     {

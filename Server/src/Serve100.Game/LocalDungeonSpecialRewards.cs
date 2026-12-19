@@ -58,7 +58,9 @@ public static class LocalDungeonSpecialRewardRules
     public static void Validate(LocalDungeonSpecialRewardPlan plan)
     {
         if(!Supported(Dungeon(plan))||plan.Policy!=PolicyFor(Dungeon(plan))||plan.ResourceHash is not {Length:64}||plan.ResourceHash.Any(c=>!Uri.IsHexDigit(c))
-            ||plan.Day<20000101||plan.Limit is 0 or >32||plan.Ordinal>plan.Limit||plan.Items.IsDefault
+            ||plan.Day<20000101||!DateOnly.TryParseExact(plan.Day.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "yyyyMMdd",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _)
+            ||plan.Limit is 0 or >32||plan.Ordinal>plan.Limit||plan.Items.IsDefault
             ||plan.Items.Length>16||plan.Ordinal==0&&(plan.Container!=0||!plan.Items.IsEmpty)
             ||plan.Ordinal!=0&&(plan.Container==0||plan.Items.IsEmpty))
             throw new InvalidDataException("Special card lacks its bounded frozen resource/day qualification");
