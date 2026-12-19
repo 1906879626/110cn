@@ -164,7 +164,7 @@ public static class Client110GuildManageModule
                 Client110GuildManagePackets.PrevGuildChatNoticeOpcode,
                 Client110GuildManagePackets.PrevGuildChatNotice(chatEntries),
                 sequence);
-            await LocalSocialDelivery.SendFramesAsync(context, [chatNotice], token);
+            await SendMemberFramesAsync(context, membership.Id, [chatNotice], token, snapshot);
         }
     }
 
@@ -878,6 +878,20 @@ public static class Client110GuildManageModule
         return result;
     }
 
+    internal static ValueTask SendMemberFramesAsync(RouteContext peer, uint guildId, IReadOnlyList<byte[]> frames,
+        CancellationToken token, SessionSnapshot initial, byte? grade = null)
+    {
+        if (initial.Get<LocalAccountSnapshot>() is not { Selected: { } actor } original
+            || actor.Gameplay.Guild?.Id != guildId || !initial.Active || !LocalEntryRules.Owns(original, peer.Session.Id))
+            return ValueTask.CompletedTask;
+        var identity = new LocalChatSpeakerIdentity(original.Account, original.Epoch, actor.Id, actor.Created,
+            initial.Get<LocalChannelState>()?.SelectionGeneration);
+        return LocalSocialDelivery.SendFramesAsync(peer, frames, token, TimeSpan.FromSeconds(5), current =>
+            current.Get<LocalAccountSnapshot>() is { Selected.Gameplay.Guild: { } guild } account
+            && LocalEntryRules.Owns(account, peer.Session.Id) && identity.Matches(account, current)
+            && guild.Id == guildId && (grade is null || guild.Grade == grade));
+    }
+
     private static async ValueTask BroadcastToGuildPeersAsync(
         RouteContext context,
         uint guildId,
@@ -890,10 +904,8 @@ public static class Client110GuildManageModule
 
         foreach (var (peer, _) in CollectOnlineGuildPeers(context, guildId, includeSelf))
         {
-            await LocalSocialDelivery.SendFramesAsync(
-                peer,
-                frames,
-                ReferenceEquals(peer.Session, context.Session) ? token : CancellationToken.None);
+            await SendMemberFramesAsync(peer, guildId, frames,
+                ReferenceEquals(peer.Session, context.Session) ? token : CancellationToken.None, peer.Session.Snapshot);
         }
     }
 
@@ -924,10 +936,8 @@ public static class Client110GuildManageModule
                 peer.Client110Bridge ? Client110GuildHallPackets.BuildGuildInfo110(view, grade, updated)
                     : LocalGuildPackets.Info(view, grade),
                 sequence);
-            await LocalSocialDelivery.SendFramesAsync(
-                peer,
-                [n70],
-                ReferenceEquals(peer.Session, context.Session) ? token : CancellationToken.None);
+            await SendMemberFramesAsync(peer, guildId, [n70],
+                ReferenceEquals(peer.Session, context.Session) ? token : CancellationToken.None, peer.Session.Snapshot, grade);
         }
     }
 }

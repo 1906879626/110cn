@@ -46,6 +46,8 @@ internal static class LocalGuildTests
         yield return("110CN B173 guild fresh hall purchase remains available",()=>HallReplay(true));
         yield return("110CN B174 guild management refresh preserves extended permission mask",()=>GradeNotice(true));
         yield return("110CN B174 guild management refresh preserves legacy layout",()=>GradeNotice(false));
+        yield return("110CN B175 guild queued member notices expire after guild switch",()=>QueuedGuildNotices(true));
+        yield return("110CN B175 guild queued member notices survive an ordinary revision",()=>QueuedGuildNotices(false));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -300,6 +302,26 @@ internal static class LocalGuildTests
         byte[] expected = bridge ? player.Store.Read(7, GuildNow,
             rec => Client110GuildHallModule.BuildGuildInfo110(view, 1, rec)) : LocalGuildPackets.Info(view, 1);
         Check.Bytes(expected, player.Frames.Single(f => f.Opcode == 70).Body);
+    }
+
+    private static async Task QueuedGuildNotices(bool switched)
+    {
+        await using var player = new GuildClient();
+        await using var peer = new GuildClient();
+        await player.Select();
+        await SelectPeer(peer);
+        var pending = new List<Func<bool>>();
+        peer.Context = peer.Context with { TrySendProjection = (_, current, _) => { pending.Add(current); return true; } };
+        player.Context = player.Context with { OnlinePeers = () => [peer.Context] };
+        Client110GuildManageModule.RecordGuildChat(player.Store, 7, 2, "Cinema", 0, "news", GuildNow);
+        await Client110GuildManageModule.ProjectTownEntryAsync(peer.Context, null, player.Store, 1, default, GuildNow);
+        await Client110GuildManageModule.BroadcastMemberOfflineAsync(player.Context, 7, "Cinema", player.Store, default);
+        player.Store.Mutate(7, GuildNow, rec => rec.PublicFunds = 50000);
+        await Hall(player, 3, 3001);
+        Check.Equal(3, pending.Count);
+        Check.True(pending.All(current => current()));
+        await SelectPeer(peer, switched ? 9u : 7u);
+        Check.True(pending.All(current => current() == !switched));
     }
 
     private static Task Registration()

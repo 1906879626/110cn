@@ -887,7 +887,8 @@ public static class Client110GuildHallModule
     {
         var targets=Client110GuildManageModule.CollectOnlineGuildPeers(source,guildId,includeSelf:false)
             .Select(pair=>pair.Peer).Where(peer=>peer.Client110Bridge)
-            .Select(peer=>(Peer:peer,Character:peer.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected))
+            .Select(peer=>(Peer:peer,Snapshot:peer.Session.Snapshot))
+            .Select(pair=>(pair.Peer,pair.Snapshot,Character:pair.Snapshot.Get<LocalAccountSnapshot>()?.Selected))
             .Where(pair=>pair.Character?.Gameplay.Guild?.Id==guildId).ToArray();
         if(targets.Length==0)return;
         // 一次读取已提交的公共福利，每名收件人只带上自己的个人福利。
@@ -898,10 +899,8 @@ public static class Client110GuildHallModule
         }).ToArray(),guild,persist:false);
         for(int i=0;i<targets.Length;i++)
         {
-            var (peer,actor)=targets[i];
-            if(TryCaptureActorWithGuild(peer,out _,out var current,out var membership)
-                && current.Id==actor!.Id && membership.Id==guildId)
-                await LocalSocialDelivery.SendFramesAsync(peer,[frames[i]],CancellationToken.None);
+            var (peer,snapshot,_)=targets[i];
+            await Client110GuildManageModule.SendMemberFramesAsync(peer, guildId, [frames[i]], CancellationToken.None, snapshot);
         }
     }
 
