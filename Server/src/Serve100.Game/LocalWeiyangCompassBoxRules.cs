@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text;
 using System.Collections.Immutable;
 using System.Text.Json;
 
@@ -69,7 +71,23 @@ public static class LocalWeiyangCompassBoxRules
         string input=JsonSerializer.Serialize(new{Command=command,Source=source,Recipe=recipe,At=at,Debits=debits});
         string result=slots.Length==1?JsonSerializer.Serialize(new{recipe.Compass.TemplateId,recipe.Compass.State,ResultSlot=slot,recipe.Policy})
             :JsonSerializer.Serialize(new{Results=slots.Select(s=>next.Items.Single(r=>r.Location==48&&r.Slot==s)),recipe.Policy});
-        if(input.Length>65536||next.Receipts.ContainsKey(key))throw Bad("Compass box receipt exceeds capacity or conflicts");
+        // A valid ten-box batch can fill all 100 compass slots. Keep every sampled
+        // draw without repeating full templates in an oversized result.
+        if(input.Length>65536)
+        {
+            var proof=Encoding.UTF8.GetBytes(input);
+            if(proof.Length>1024*1024)throw Bad("Compass box proof exceeds decoded capacity");
+            using var buffer=new MemoryStream();
+            using(var encoder=new BrotliStream(buffer,CompressionLevel.Fastest,leaveOpen:true))encoder.Write(proof);
+            input=JsonSerializer.Serialize(new{ProofEncoding="BrotliJson/v1",DecodedLength=proof.Length,FrozenProof=Convert.ToBase64String(buffer.ToArray())});
+        }
+        if(result.Length>65536)
+        {
+            var outputs=next.Items.Where(r=>r.Location==48&&r.InstanceId==Guid.Empty).OrderBy(r=>r.Slot)
+                .Select(r=>new{r.Template.TemplateId,State=r.Attributes.WeiyangCompass,ResultSlot=r.Slot});
+            result=JsonSerializer.Serialize(new{Compasses=outputs,recipe.Policy});
+        }
+        if(input.Length>65536||result.Length>65536||next.Receipts.ContainsKey(key))throw Bad("Compass box receipt exceeds capacity or conflicts");
         var receipt=new LocalRewardReceipt(key,input,result);next=LocalReceiptChanges.Add(next,receipt);
         return new(command,source,recipe,at,debits,account.Selected!,next,receipt,slot){TownScene=townScene,AdditionalResultSlots=slots.Skip(1).ToImmutableArray()};
     }

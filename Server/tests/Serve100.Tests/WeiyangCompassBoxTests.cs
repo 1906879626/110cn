@@ -9,6 +9,8 @@ internal static partial class WeiyangCompassBoxTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B185 Weiyang ten graded boxes can fill the hundred compass slots",()=>LargeBoxes(10));
+        yield return ("110CN B185 Weiyang refuses a batch beyond compass capacity before drawing",()=>LargeBoxes(11));
         yield return ("110CN B184 Weiyang compass box validates an unexpired timed source at frozen use time",()=>TimedBox(false));
         yield return ("110CN B184 Weiyang compass box rejects the exact relative expiry boundary",()=>TimedBox(true));
         yield return ("110CN B183 Weiyang compass box accepts an explicit archer job on a legacy stack",()=>ArcherBox(true));
@@ -22,6 +24,29 @@ internal static partial class WeiyangCompassBoxTests
         yield return ("Weiyang universal compass box supports 110CN Archer (Job 16)",ArcherJob16CanOpenUniversalCompassBox);
         yield return ("Weiyang compass box allows traded account-bound source and rejects forged trade state",TradedCompassBoxCanOpenAndRejectsForgedTradeState);
     }
+    private static Task LargeBoxes(uint count)
+    {
+        var f=new Fixture(draws:10);
+        f.Assets=f.Assets with {Items=[f.Assets.Items[0] with {Count=count}]};
+        var body=f.Command().Body.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(2),count);
+        var cmd=f.Command() with {Body=body.ToImmutableArray(),OpenCount=count};
+        int calls=0;
+        LocalWeiyangCompassBoxRecipe Draw()=>LocalWeiyangCompassBoxRules.Generate(f.Account,f.Assets,cmd,f.Catalog,f.Catalog,f.At,_=>{calls++;return 0;});
+        if(count>10)
+        {
+            Check.Throws<InvalidDataException>(()=>Draw());
+            Check.Equal(0,calls);
+            return Task.CompletedTask;
+        }
+        var plan=LocalWeiyangCompassBoxRules.Plan(f.Account,f.Assets,cmd,Draw(),f.Catalog,f.Catalog,f.Catalog,f.At);
+        Check.Equal(100,plan.Assets.Items.Count(r=>r.Location==48));
+        Check.Equal(99,plan.AdditionalResultSlots.Length);
+        Check.True(plan.Receipt.Input.Length<=65536&&plan.Receipt.Result.Length<=65536);
+        LocalWeiyangCompassBoxRules.Validate(f.Account,f.Assets,plan,f.Catalog,f.Catalog,f.Catalog);
+        return Task.CompletedTask;
+    }
+
     private static Task TimedBox(bool expired)
     {
         var f=new Fixture();
