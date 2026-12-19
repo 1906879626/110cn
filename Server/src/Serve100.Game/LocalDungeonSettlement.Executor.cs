@@ -360,6 +360,8 @@ public sealed class LocalDungeonSettlementExecutor(ILocalEntryStore entryStore,I
                     if(play.CompleteBody.IsDefaultOrEmpty || play.CompleteBody.Length>4096)throw new InvalidDataException("Missing complete play result body");
                     input=entry with {Body=Convert.ToBase64String(play.CompleteBody.AsSpan())};
                     replay=assets.Receipts.ContainsKey(key);
+                    if(!replay&&(play.RankPoint>100||play.CompleteBody.Length<=10||play.CompleteBody[10]!=play.RankPoint))
+                        throw new InvalidDataException("Play result requires a matching rank percentage");
                     if(!replay&&LocalGuildDungeonRules.Supported(run.Definition!.Id))
                     {
                         if(guildStore is null||guildCatalog is null||guildGrowth is null||guildItems is null)

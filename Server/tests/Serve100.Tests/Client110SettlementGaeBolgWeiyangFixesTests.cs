@@ -14,6 +14,8 @@ internal static class Client110SettlementGaeBolgWeiyangFixesTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B191 dungeon first settlement rejects an out-of-range rank before planning", () => FirstRank(101));
+        yield return ("110CN B191 dungeon first settlement accepts the maximum rank without a bonus table", () => FirstRank(100));
         yield return ("110CN B190 dungeon immediate completion item needs an actual grant", () => ImmediateGrant(false));
         yield return ("110CN B190 dungeon immediate completion item with delivery can exit", () => ImmediateGrant(true));
         yield return ("110CN B187 dungeon an invalid leveling map record cannot unlock king", () => SavedDifficulty(100002975, 4, 0));
@@ -84,6 +86,30 @@ internal static class Client110SettlementGaeBolgWeiyangFixesTests
         yield return ("110CN Weiyang RequireClear tolerates post-boss non-blocking chest breaks and ExitWisdomAsync replays C72(1,1,1) idempotently",
             WeiyangPostBossChestBreakAndExitReplayFlow);
     }
+    private static async Task FirstRank(byte rank)
+    {
+        var window = LostLandWindow(10);
+        var account = window.Account;
+        var assets = window.Assets with { Receipts = window.Assets.Receipts.Remove(LocalDungeonSettlementRules.ResultKey(window.Run)) };
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(account, assets);
+        var executor = new LocalDungeonSettlementExecutor(store, store, new StubReturnExecutor(), timeProvider: new FixedTimeProvider(RetryTime));
+        var modules = ImmutableDictionary<Type, IModuleState>.Empty.Add(typeof(LocalAccountSnapshot), account)
+            .Add(typeof(LocalAssetsSnapshot), assets).Add(typeof(LocalDungeonState), window.Run)
+            .Add(typeof(LocalDungeonSettlementState), window.Settlement with { ResultSent = false, LayoutSent = false });
+        var body = new byte[42];
+        body[10] = rank;
+        var effect = await executor.ExecuteAsync(new LocalDungeonPlayResultCommand(rank, body.ToImmutableArray()),
+            new(account.OwnerGuid, new(true, 0, null, modules)), default);
+        using var prepared = effect.Prepared;
+        if (rank > 100)
+        {
+            Check.True(prepared is null);
+            Check.Equal(LocalDungeonSettlementStatus.Rejected, ((LocalDungeonSettlementOutcome)effect.Outcome!).Result);
+        }
+        else Check.True(prepared is not null, (effect.Outcome as LocalDungeonSettlementOutcome)?.Reason ?? "Expected a settlement write");
+    }
+
     private static async Task ImmediateGrant(bool delivered)
     {
         var window = CreateRetryWindow(100003295, null, 10);
