@@ -598,6 +598,13 @@ public static class Client110GuildSocialExtModule
                 return new("Client110GuildGiveHongbaoNoGuild");
             }
 
+            if (context.NativeRequestIsNew == false)
+            {
+                await SendAckAsync(context, Client110GuildSocialExtPackets.GiveHongbaoOpcode, packet.Sequence,
+                    Client110GuildSocialExtPackets.GiveHongbaoFailed(0), token);
+                return new("Client110GuildGiveHongbaoStale");
+            }
+
             if (shareCount is < MinHongbaoShareCount or > MaxHongbaoShareCount)
             {
                 await SendAckAsync(context, Client110GuildSocialExtPackets.GiveHongbaoOpcode, packet.Sequence,

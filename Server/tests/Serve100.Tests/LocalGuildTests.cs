@@ -52,6 +52,8 @@ internal static class LocalGuildTests
         yield return("110CN B176 guild entry projects current guild and records attendance",()=>GuildEntry(true));
         yield return("110CN B177 guild member ranking excludes former high scorers",()=>MemberScore(false));
         yield return("110CN B177 guild member ranking keeps current high scorers",()=>MemberScore(true));
+        yield return("110CN B178 guild repeated give request cannot create another packet",()=>GiveAgain(false));
+        yield return("110CN B178 guild fresh give request creates a distinct packet",()=>GiveAgain(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -357,6 +359,23 @@ internal static class LocalGuildTests
         if (present) guild = guild with { Members = guild.Members.Add(new(3, "Peer", 0, 0, 22, 4)) };
         await Social(player, 1500, new PacketWriter().U32(7).U8(1).Block("Cinema"u8).Bytes(), guild);
         Check.Equal(present ? 2u : 1u, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Single().Body.AsSpan(1)));
+    }
+
+    private static async Task GiveAgain(bool fresh)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        byte[] body = new PacketWriter().Raw(new byte[13]).U32(490013000).U8(5).Bytes();
+        var sequence = new NativeRequestSequence();
+        foreach (ushort seq in new ushort[] { 11, fresh ? (ushort)12 : (ushort)11 })
+        {
+            long position = sequence.Observe(seq);
+            player.Context = player.Context with { NativeRequestPosition = position, NativeRequestIsNew = sequence.IsNew };
+            var handler = Client110GuildSocialExtModule.Routes(player.Store, null, () => GuildNow).Single(r => r.Key.Opcode == 1297).Value;
+            await handler.HandleAsync(LocalGuildGrowthHostTests.Packet(1297, seq, body), player.Context, default);
+        }
+        Check.Equal(fresh ? 2 : 1, player.Store.Read(7, GuildNow, rec => rec.Hongbaos.Count));
+        Check.Equal(fresh ? 2 : 1, player.Store.Read(7, GuildNow, rec => rec.Members[2].HongbaoTodayGiveCount));
     }
 
     private static Task Registration()
