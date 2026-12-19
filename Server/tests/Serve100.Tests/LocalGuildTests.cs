@@ -23,6 +23,8 @@ internal static class LocalGuildTests
         yield return("110CN B162 guild valid explicit packet id claims selected share",()=>TakeByChat("/抢红包 15", 3, true));
         yield return("110CN B163 guild whispering a packet command keeps the share",()=>TakeByChat("/抢红包", 1, false));
         yield return("110CN B163 guild guild command without id takes newest",()=>TakeByChat("/抢红包", 6, true));
+        yield return("110CN B164 guild packet command cannot reward another selection during ACK",()=>ChatSelection(true));
+        yield return("110CN B164 guild packet command tolerates an ordinary revision",()=>ChatSelection(false));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -102,6 +104,24 @@ internal static class LocalGuildTests
     }
 
     // 聊天命令使用同一份红包，私聊仍由原聊天处理器处理。
+
+    private static async Task ChatSelection(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        SeedHongbao(player);
+        var actor = player.Account.Selected!;
+        var next = changed ? actor with { Id = 4, Name = "Another" } : actor with { X = 55 };
+        var send = player.Context.SendAsync;
+        player.Context = player.Context with { SendAsync = async (bytes, token) =>
+        {
+            await send(bytes, token);
+            if (player.Frames.Count == 1)
+                await player.Select(player.Account with { Selected = next, Characters = [next] });
+        }};
+        await player.Chat("/抢红包", 6);
+        Check.Equal(changed ? 0 : 1, player.Store.Read(7, GuildNow, rec => rec.Hongbaos.Single().Takers.Count));
+    }
 
     private static Task Registration()
     {

@@ -165,6 +165,19 @@ internal static class Client110GuildRuntimeBridge
         }
     }
 
+    internal static bool SameMember(SessionSnapshot initial, GameSession session)
+    {
+        var current = session.Snapshot;
+        if (initial.Get<LocalAccountSnapshot>() is not { Selected: { } actor } original
+            || !initial.Active || !LocalEntryRules.Owns(original, session.Id)
+            || current.Get<LocalAccountSnapshot>() is not { Selected: { } selected } account
+            || !current.Active || !LocalEntryRules.Owns(account, session.Id))
+            return false;
+        var speaker = new LocalChatSpeakerIdentity(original.Account, original.Epoch, actor.Id, actor.Created,
+            initial.Get<LocalChannelState>()?.SelectionGeneration);
+        return speaker.Matches(account, current) && selected.Gameplay.Guild?.Id == actor.Gameplay.Guild?.Id;
+    }
+
     private sealed class GuildChatHookHandler(IFrameHandler inner, Client110GuildStateStore extStore) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
@@ -172,6 +185,8 @@ internal static class Client110GuildRuntimeBridge
             if (!context.Client110Bridge)
                 return await inner.HandleAsync(packet, context, token);
 
+            var initial = context.Session.Snapshot;
+            bool OriginalMember() => SameMember(initial, context.Session);
             LocalChatRequest? parsed = null;
             try
             {
@@ -201,6 +216,8 @@ internal static class Client110GuildRuntimeBridge
                     await context.SendAsync(
                         PacketCodec.EncodeGame(PacketDirection.ServerToClient, 1, Client110SocialPackets.ChatOpcode, packet.Sequence, [1]),
                         token);
+                    if (!OriginalMember())
+                        return new("Client110GuildHongbaoStale");
                     var take = await Client110GuildSocialExtModule.TryTakeLatestHongbaoAsync(context, extStore, packet.Sequence, token, targetHongbaoId: targetId);
                     return new("Client110GuildHongbaoCommand", take.Message);
                 }
