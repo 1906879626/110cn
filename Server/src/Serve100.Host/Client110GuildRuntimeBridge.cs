@@ -188,8 +188,16 @@ internal static class Client110GuildRuntimeBridge
                 if (trimmed.Equals("/抢红包", StringComparison.Ordinal) || trimmed.StartsWith("/抢红包 ", StringComparison.Ordinal))
                 {
                     uint? targetId = null;
-                    if (trimmed.Length > 4 && uint.TryParse(trimmed[4..].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out uint id) && id > 0)
+                    if (trimmed.Length > 4)
+                    {
+                        if (!uint.TryParse(trimmed[4..].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out uint id) || id == 0)
+                        {
+                            await context.SendAsync(PacketCodec.EncodeGame(PacketDirection.ServerToClient, 1,
+                                packet.Opcode, packet.Sequence, LocalChatPackets.Reply(false)), token);
+                            return new("Client110GuildHongbaoInvalidId");
+                        }
                         targetId = id;
+                    }
                     await context.SendAsync(
                         PacketCodec.EncodeGame(PacketDirection.ServerToClient, 1, Client110SocialPackets.ChatOpcode, packet.Sequence, [1]),
                         token);
