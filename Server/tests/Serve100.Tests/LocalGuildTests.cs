@@ -56,6 +56,8 @@ internal static class LocalGuildTests
         yield return("110CN B178 guild fresh give request creates a distinct packet",()=>GiveAgain(true));
         yield return("110CN B179 guild packet cannot consume a share beyond the coin cap",()=>PacketCapacity(49));
         yield return("110CN B179 guild last packet share may fill the coin cap exactly",()=>PacketCapacity(50));
+        yield return("110CN B180 guild insufficient coin room preserves one-time reward",()=>SpecCapacity(99));
+        yield return("110CN B180 guild one-time reward fills exact coin room",()=>SpecCapacity(100));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -399,6 +401,19 @@ internal static class LocalGuildTests
         Check.Equal(accepted ? 10000u : 10000 - room, result.NewGuildCoinBalance);
         Check.Equal(accepted ? 1 : 0, result.TodayTakenCount);
         Check.Equal(accepted ? 0 : 1, player.Store.Read(7, GuildNow, rec => (int)rec.Hongbaos.Single().RemainingShares));
+    }
+
+    private static async Task SpecCapacity(uint room)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec =>
+            Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", GuildNow).GuildCoin = 10000 - room);
+        await Social(player, 1299, [0, 0]);
+        var member = player.Store.Read(7, GuildNow, rec => rec.Members[2]);
+        Check.Equal(room == 100, member.ClaimedSpecRewards.Contains(0));
+        Check.Equal(room == 100 ? 10000u : 10000 - room, member.GuildCoin);
+        Check.Equal(room == 100, player.Frames.Single(f => f.Opcode == 1299).Body[0] == 1);
     }
 
     private static Task Registration()

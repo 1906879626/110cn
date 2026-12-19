@@ -785,12 +785,22 @@ public static class Client110GuildSocialExtModule
 
                     uint reward = (uint)(100 * (rewardIndex + 1));
                     uint coinCap = Client110GuildRules.GetGuildCoinCap(Client110GuildStateStore.GuardianLevel(rec));
-                    member.GuildCoin = Math.Min(coinCap, member.GuildCoin + reward);
+                    if (member.GuildCoin >= coinCap || reward > coinCap - member.GuildCoin)
+                        return (false, reward, member.GuildCoin, BuildGuildSpecProgress(rec, coreGuild), BuildNewbyEventItems(member));
+                    member.GuildCoin += reward;
                     member.ClaimedSpecRewards.Add(rewardIndex);
 
                     return (true, reward, member.GuildCoin, BuildGuildSpecProgress(rec, coreGuild), BuildNewbyEventItems(member));
                 },
                 coreGuild);
+
+            if (!claimed && coinReward > 0)
+            {
+                await SendAckAsync(context, Client110GuildSocialExtPackets.SpecRewardOpcode, packet.Sequence,
+                    Client110GuildSocialExtPackets.SpecRewardFailed(7), token);
+                await SendAnnouncementAsync(context, "公会硬币余额空间不足，请腾出空间后再领取规格活动奖励。", token);
+                return new("Client110GuildSpecRewardCoinLimit");
+            }
 
             if (!claimed)
             {
