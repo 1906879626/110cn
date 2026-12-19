@@ -856,6 +856,8 @@ public sealed class LocalDungeonSettlementExecutor(ILocalEntryStore entryStore,I
             return Reject("No current committed settlement result to exit");
         if(command.Option==0 && Client110AdvancedClearCards.SupportsReturnToTownOnlyRechallenge(run.Definition?.Id??0u))
             return Reject("Weekly advanced dungeon does not allow direct rechallenge");
+        if(command.Option==1&&Client110AdvancedClearCards.UsesPvfEplpButtonMap(run.Definition?.Id??0u))
+            return Reject("The completed dungeon does not allow selecting another dungeon");
         if(retryFatigue is {} hopeFatigue && run.Definition is {Id:LocalOperationHopeAdmission.Dungeon} hope)
         {
             var eligibility=LocalDungeonSettlementRules.OperationHopeRetry(account.Selected.Gameplay,hope,hopeFatigue,now);

@@ -14,6 +14,12 @@ internal static class Client110SettlementGaeBolgWeiyangFixesTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B186 dungeon PVF return-only board rejects select-other without leaving the run",
+            () => BoardChoice(Client110AdvancedClearCards.DcodDungeonId, 1, false));
+        yield return ("110CN B186 dungeon PVF return-only board still accepts town",
+            () => BoardChoice(Client110AdvancedClearCards.DcodDungeonId, 3, true));
+        yield return ("110CN B186 dungeon normal result still permits select-other",
+            () => BoardChoice(100003295, 1, true));
         yield return ("110CN B99 dungeon Lost Land card layout and skip keep retry open at zero fatigue",
             LostLandRetryMenu);
         yield return ("110CN B99 dungeon Lost Land confirms a free retry at zero fatigue",
@@ -73,6 +79,14 @@ internal static class Client110SettlementGaeBolgWeiyangFixesTests
         yield return ("110CN Weiyang RequireClear tolerates post-boss non-blocking chest breaks and ExitWisdomAsync replays C72(1,1,1) idempotently",
             WeiyangPostBossChestBreakAndExitReplayFlow);
     }
+    private static async Task BoardChoice(uint id, byte option, bool accepted)
+    {
+        var window = CreateRetryWindow(id, null, 10);
+        var outcome = await window.Exit([], option: option);
+        Check.Equal(accepted ? LocalDungeonSettlementStatus.Exited : LocalDungeonSettlementStatus.Rejected, outcome.Result);
+        if (!accepted) Check.True(!outcome.Apply && outcome.StateChanges.IsEmpty);
+    }
+
 
     private static async Task SettlementUnlockErrorCodeAndN261RechallengeFlow()
     {
