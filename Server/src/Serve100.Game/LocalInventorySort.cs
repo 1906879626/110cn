@@ -299,10 +299,10 @@ public static class LocalInventorySortRules
             containerItems,
             r=>r.Slot,
             r=>r.InstanceId,
-            r=>!r.Attributes.Locked&&(command.List!=0||r.Slot>=9)
+            r=>!r.Attributes.Locked&&(command.List!=0||r.Slot>=9&&LocalItemQuickSlots.OpenInventory(r,before))
                 &&(!IsBagSortLockContainer(command.List)||r.Raw119[Client110BagSortLockOffset]==0),
             slot=>slot<count&&slot<maxSlotExclusive,
-            (item,targetSlot)=>command.List!=0||(targetSlot>=item.Template.FirstBagSlot&&targetSlot<=item.Template.LastBagSlot),
+            (item,targetSlot)=>command.List!=0||(targetSlot>=item.Template.FirstBagSlot&&targetSlot<=LocalItemRules.BagLastSlot(item,before)),
             positions,
             bySlot);
         if(destinations.Count==0)return before;

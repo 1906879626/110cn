@@ -15,6 +15,9 @@ internal static class Client110CloudAuditBatch6Tests
 
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B149 bag sort cannot move an item into a closed slot", () => SortExpansion(65, 0));
+        yield return ("110CN B149 bag sort cannot recover a closed slot through a permutation", () => SortExpansion(97, 0));
+        yield return ("110CN B149 bag sort permits the same permutation after expansion", () => SortExpansion(65, 8));
         yield return ("110CN B148 card lottery will not start from an inaccessible ticket", () => RabbitTicket(0, false));
         yield return ("110CN B148 card lottery refuses an opaque common ticket", () => RabbitTicket(8, true));
         yield return ("110CN B148 card lottery spends exactly one ticket from expanded inventory", () => RabbitTicket(8, false));
@@ -1265,6 +1268,22 @@ internal static class Client110CloudAuditBatch6Tests
             Check.Equal(1u, plan.Assets.Items.Single().Count);
             Check.True(plan.Next.GameState == 1);
         }
+        return Task.CompletedTask;
+    }
+
+    private static Task SortExpansion(ushort slot, byte expansion)
+    {
+        var account = CreateAccount();
+        var row = StackableAsset(StackableTemplate(70001), 0, slot);
+        var neighbor = StackableAsset(StackableTemplate(70002), 0, 66);
+        var before = new LocalAssetsSnapshot(account.OwnerGuid, account.Epoch, account.Selected!.Id, 1, [])
+            { Items = [row, neighbor], BagExpansion = expansion, AccountRevision = account.AssetRevision };
+        var order = Enumerable.Range(0, 121).Select(i => (ushort)i).ToArray();
+        (order[65], order[97]) = (order[97], order[65]);
+        (order[66], order[67]) = (order[67], order[66]);
+        var after = LocalInventorySortRules.PlanClient110Permutation(account, before, new(0, 2, [.. order]));
+        Check.Equal((ushort)67, after.Items.Single(i => i.InstanceId == neighbor.InstanceId).Slot);
+        Check.Equal(expansion == 0 ? slot : order[slot], after.Items.Single(i => i.InstanceId == row.InstanceId).Slot);
         return Task.CompletedTask;
     }
 }
