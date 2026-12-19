@@ -12,6 +12,9 @@ internal static class LocalEmblemUpgradeTests
     private const string Hash="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B143 emblem upgrade rejects an inaccessible ticket", ()=>UpgradeSlots(9,97,0));
+        yield return ("110CN B143 emblem upgrade rejects inaccessible equipment", ()=>UpgradeSlots(41,3,0));
+        yield return ("110CN B143 emblem upgrade uses one ticket and one material after expansion", ()=>UpgradeSlots(41,97,8));
         yield return ("110CN B142 emblem cannot overwrite a socket on inaccessible equipment", ()=>EmbedInBag(0));
         yield return ("110CN B142 emblem can replace an opened socket in the expanded bag", ()=>EmbedInBag(8));
         yield return ("110CN B141 socket device in a closed inventory slot cannot open equipment", ()=>SocketSlots(9,97,0));
@@ -167,6 +170,28 @@ internal static class LocalEmblemUpgradeTests
             Check.Equal(new LocalEmblemRemaining(289,1),plan.Remaining.Single());
             var changed=LocalItemRules.All(plan.Assets).Single(x=>x.InstanceId==target.InstanceId);
             Check.Equal(2500032,BinaryPrimitives.ReadInt32LittleEndian(changed.Raw119.AsSpan(61,4)));
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task UpgradeSlots(ushort targetSlot,ushort ticketSlot,byte expansion)
+    {
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var raw=new byte[119];raw[60]=1;
+        BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(61),2500032);
+        var target=new LocalItemAsset(Guid.NewGuid(),TargetTemplate,1,0,targetSlot,new(700001,50),raw.ToImmutableArray(),[]);
+        var material=new LocalItemAsset(Guid.NewGuid(),MaterialTemplate,1,0,289,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var ticket=new LocalItemAsset(Guid.NewGuid(),TicketTemplate,1,0,ticketSlot,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var bag=empty with {Items=[target,material,ticket],BagExpansion=expansion};
+        var command=new LocalEmblemUpgradeCommand(3,targetSlot,0,material.Slot,ticketSlot);
+        LocalEmblemUpgradePlan Upgrade()=>LocalEmblemUpgradeRules.Plan(account,bag,command,new Catalog(),2000000000);
+        if(expansion==0)Check.Throws<InvalidDataException>(()=>Upgrade());
+        else
+        {
+            var plan=Upgrade();
+            LocalEmblemUpgradeRules.ValidatePlan(account,bag,plan);
+            Check.Equal(490706338u,plan.NewEmblem);
+            Check.Equal(target.InstanceId,LocalItemRules.All(plan.Assets).Single().InstanceId);
         }
         return Task.CompletedTask;
     }
