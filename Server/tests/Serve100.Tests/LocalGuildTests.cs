@@ -32,6 +32,8 @@ internal static class LocalGuildTests
         yield return("110CN B166 guild replayed donation cannot award twice",()=>Donation("1000", false));
         yield return("110CN B167 guild completed donation cannot credit another guild",()=>DonationSelection(true));
         yield return("110CN B167 guild donation survives a stationary revision",()=>DonationSelection(false));
+        yield return("110CN B168 guild demoted master cannot change grade permissions",()=>GradeAuthority(4));
+        yield return("110CN B168 guild current master may change grade permissions",()=>GradeAuthority(1));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -181,6 +183,20 @@ internal static class LocalGuildTests
             () => player.Select(player.Account with { Selected = next, Characters = [next] }), "LocalGuildGrowthChanged"));
         Check.Equal(0u, player.Store.Read(9, GuildNow, rec => rec.PublicFunds));
         Check.Equal(moved ? 0u : 10u, player.Store.Read(7, GuildNow, rec => rec.PublicFunds));
+    }
+
+    private static ValueTask<RouteResult> Manage(GuildClient player, LocalGuildSnapshot guild, ushort opcode, byte[] body)
+        => Client110GuildManageModule.Routes(player.Store, new SelectedGuildStore(guild), () => GuildNow)
+            .Single(r => r.Key.Opcode == opcode).Value.HandleAsync(
+                LocalGuildGrowthHostTests.Packet(opcode, 11, body), player.Context, default);
+
+    private static async Task GradeAuthority(byte grade)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var guild = player.Guild with { Members = [player.Guild.Members[0] with { Grade = grade }, new(3, "Peer", 0, 0, 22, grade == 4 ? (byte)1 : (byte)4)] };
+        await Manage(player, guild, 740, [3, 52, 18, 0, 0]);
+        Check.Equal(grade == 1, player.Store.Read(7, GuildNow, rec => rec.GradePermissions[3] == 0x1234));
     }
 
     private static Task Registration()
@@ -433,21 +449,49 @@ internal static class LocalGuildTests
         await command.ExecuteNonQueryAsync();
         command.CommandText="ALTER TABLE local_entry_accounts DROP CHECK local_entry_accounts_chk_1, ADD CONSTRAINT local_entry_accounts_chk_1 "+MySqlSchemaDefinition.CloudAccountCheck;
         await command.ExecuteNonQueryAsync();
+        foreach(var table in MySqlSchemaDefinition.RaidTables)
+            await MySqlSchemaValidator.ValidateTableAsync(db,table,default);
         var active=(await MySqlSchemaMigrations.ReadStateAsync(db,null,"",default))!;
         var upgraded=await MySqlSchemaMigrations.PrepareAsync(f.Factory,["foundation","local-entry"],default,active.DatabaseId,activeCloudOnly:true);
         Check.Equal(active,upgraded);
         command.CommandText="SELECT cera FROM local_entry_accounts WHERE account='cloud:17'";
         Check.Equal(17L,Convert.ToInt64(await command.ExecuteScalarAsync()));
         foreach(var table in MySqlSchemaDefinition.RaidTables)
-            await MySqlSchemaValidator.ValidateTableAsync(db,table,default);
+            await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.RaidTableWithIdentity(table),default);
         await MySqlSchemaMigrations.ValidateBusinessTablesAsync(db,upgraded.Modules,default);
         Check.Equal(upgraded,await MySqlSchemaMigrations.PrepareAsync(f.Factory,["foundation","local-entry"],default,active.DatabaseId,activeCloudOnly:true));
     }
     // The published78310 catalog has guild-v1 and all five raid ledgers, but
     // neither cargo/services tables nor their account markers. Keep the older
     // pre-guild ActiveRaidUpgrade case separate from this actual upgrade source.
-    private const string RemoveGuildApplications="DROP TABLE local_guild_applications; UPDATE s9a1_storage_state SET format_version=4 WHERE singleton=1;";
-    private static readonly string RemoveGuildExtensions=RemoveGuildApplications+LocalGuildGrowthMySqlTests.RemoveProgressSql+"""
+    // Downgrade CHECKs in place so character, item and receipt rows remain intact.
+    // Restore the weapon regexp literals in the same ALTER as its old slot limits.
+    private static string PublishedChecks(string name,params int[] numbers)
+    {
+        var table=MySqlSchemaDefinition.PreGuildCargoLocalEntry.Single(t=>t.Name==name);
+        return $"ALTER TABLE {name} "+string.Join(", ",numbers.Select(number=>
+        {
+            string check=$"{name}_chk_{number}";
+            string expression=MySqlSchemaDefinition.AccountMaterialCheck(table,check);
+            return $"DROP CHECK {check}, ADD CONSTRAINT {check} CHECK ({expression})";
+        }))+";";
+    }
+    private static readonly string RemoveGuildApplications=
+        "DROP TABLE local_guild_applications; UPDATE s9a1_storage_state SET format_version=4 WHERE singleton=1;"
+        +PublishedChecks("local_item_assets",5,11)+PublishedChecks("local_weapon_assets",1,8,9,16);
+    // Restore the pre-identity foreign keys before inserting any historical raid rows.
+    // Only the derived character index is rebuilt during the stopped upgrade.
+    private static readonly string RemoveGuildExtensions=RemoveGuildApplications+LocalGuildGrowthMySqlTests.RemoveProgressSql
+        +PublishedChecks("local_account_premium",1)+PublishedChecks("local_asset_position_registry",2)
+        +string.Concat(MySqlSchemaDefinition.RaidTables.Select(table=>
+            MySqlSchemaDefinition.RaidCharacterConstraint(table.Name) is {} key
+                ?$"ALTER TABLE {table.Name} DROP FOREIGN KEY {MySqlSchemaDefinition.CurrentRaidCharacterConstraint(key)}, ADD CONSTRAINT {key} FOREIGN KEY (character_id) REFERENCES local_entry_characters (id);":""))
+        +"""
+        DROP TRIGGER next_raid_character_identity_insert;
+        DROP TABLE local_raid_character_identities;
+        ALTER TABLE local_entry_characters DROP CHECK local_entry_characters_chk_4,
+            DROP CHECK local_entry_characters_chk_28,DROP COLUMN extended_cargo_capacity,
+            ADD CONSTRAINT local_entry_characters_chk_4 CHECK ((job between 0 and 15));
         DROP TABLE local_guild_services;
         ALTER TABLE local_entry_accounts DROP CHECK local_entry_accounts_chk_25,DROP COLUMN guild_services_format;
         DROP TABLE local_guild_cargo_items;DROP TABLE local_guild_cargo_state;
@@ -486,6 +530,8 @@ internal static class LocalGuildTests
         var upgraded=await MySqlSchemaMigrations.PrepareAsync(database.Factory,["foundation","local-entry"],default,active.DatabaseId,activeCloudOnly:true);
         Check.Equal(active,upgraded);Check.Equal(before,await Facts());
         await MySqlSchemaMigrations.ValidateBusinessTablesAsync(db,upgraded.Modules,default);
+        command.CommandText="SELECT COUNT(*) FROM local_raid_character_identities WHERE character_id=@character AND account='local'";
+        command.Parameters.AddWithValue("@character",character);Check.Equal(1L,Convert.ToInt64(await command.ExecuteScalarAsync()));command.Parameters.Clear();
         command.CommandText="SELECT c.gold FROM local_entry_characters c JOIN local_guild_members m ON m.character_id=c.id WHERE m.guild_id=@guild";
         command.Parameters.AddWithValue("@guild",guild);Check.Equal(700000L,Convert.ToInt64(await command.ExecuteScalarAsync()));command.Parameters.Clear();
         command.CommandText="SELECT guild_format+guild_cargo_format+guild_services_format+guild_progress_format FROM local_entry_accounts WHERE account='local'";

@@ -314,6 +314,18 @@ public static class Client110GuildManageModule
 
             LocalGuildSnapshot? coreGuild = await TryReadCoreGuildAsync(guilds, account, membership.Id, token);
 
+            if (guilds is not null)
+            {
+                var member = coreGuild?.Members.FirstOrDefault(m => m.Id == actor.Id);
+                if (member is null || !Client110GuildRuntimeBridge.SameMember(snapshot, context.Session))
+                {
+                    if (packet.Opcode != Client110GuildManagePackets.FlagAuraOpcode)
+                        await SendAckAsync(context, packet, Client110GuildManagePackets.Rejected(PermissionDeniedError), token);
+                    return new("Client110GuildManageRejected", "Membership unavailable");
+                }
+                membership = membership with { Grade = member.Grade };
+            }
+
             return packet.Opcode switch
             {
                 Client110GuildManagePackets.ChangeGradeAuthorityOpcode =>
