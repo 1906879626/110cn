@@ -68,6 +68,8 @@ internal static class LocalGuildTests
         yield return("110CN B244 guild packet list includes current guild details",()=>PacketPrivacy(false));
         yield return("110CN B245 guild zero score peers are ranked by ID before their first action",()=>EmptyRank(3, 3));
         yield return("110CN B245 guild positive scores precede absent extension rows",()=>EmptyRank(1, 2));
+        yield return("110CN B246 guild member lookup follows the character name key",()=>NameLookup("cINema"));
+        yield return("110CN B246 guild exact member name still resolves",()=>NameLookup("Cinema"));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -500,6 +502,17 @@ internal static class LocalGuildTests
         await Social(player, 1500, new PacketWriter().U32(7).U8(1).Block("Peer"u8).Bytes(), guild);
         Check.Equal(expected, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Single().Body.AsSpan(1)));
         Check.Equal(1, player.Store.Read(7, GuildNow, rec => rec.Members.Count));
+    }
+
+    private static async Task NameLookup(string target)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        byte[] name = System.Text.Encoding.ASCII.GetBytes(target);
+        await Manage(player, player.Guild, 125, new PacketWriter().Block(name).Block("Ace"u8).Bytes());
+        Check.Equal("Ace", player.Store.Read(7, GuildNow, rec => rec.Members.GetValueOrDefault((ushort)2)?.CustomTitle ?? ""));
+        await Social(player, 1500, new PacketWriter().U32(7).U8(1).Block(name).Bytes(), player.Guild);
+        Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Last().Body.AsSpan(1)));
     }
 
     private static Task Registration()

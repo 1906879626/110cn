@@ -465,7 +465,7 @@ public static class Client110GuildSocialExtModule
                     for (int i = 0; i < ordered.Count; i++)
                     {
                         var name = roster is null ? ordered[i].CharacterName : roster[ordered[i].CharacterId].Name;
-                        if (string.Equals(name, req.MemberCharName, StringComparison.Ordinal))
+                        if (LocalEntryRules.NameKey(name) == LocalEntryRules.NameKey(req.MemberCharName))
                         {
                             rank = (uint)(i + 1);
                             target = ordered[i];

@@ -447,7 +447,7 @@ public static class Client110GuildManageModule
                 if (coreGuild is not null)
                 {
                     var coreMember = coreGuild.Members.FirstOrDefault(
-                        m => string.Equals(m.Name, targetName, StringComparison.Ordinal));
+                        m => LocalEntryRules.NameKey(m.Name) == LocalEntryRules.NameKey(targetName));
                     if (coreMember is not null)
                     {
                         var extMember = Client110GuildStateStore.EnsureMember(rec, coreMember.Id, coreMember.Name, now);
@@ -458,7 +458,7 @@ public static class Client110GuildManageModule
                 }
 
                 var existing = rec.Members.Values.FirstOrDefault(
-                    m => string.Equals(m.CharacterName, targetName, StringComparison.Ordinal));
+                    m => LocalEntryRules.NameKey(m.CharacterName) == LocalEntryRules.NameKey(targetName));
                 if (existing is not null)
                 {
                     existing.CustomTitle = title;
