@@ -593,6 +593,7 @@ public static class Client110GuildSocialExtModule
                 return new("Client110GuildGiveHongbaoRejected", ex.Message);
             }
 
+            var original = context.Session.Snapshot;
             if (!TryCaptureCharacter(context, out var account, out var character)
                 || character.Gameplay.Guild is not { Id: > 0 } membership)
             {
@@ -621,7 +622,8 @@ public static class Client110GuildSocialExtModule
             long unixNow = now.ToUnixTimeSeconds();
             var coreGuild = await ReadCoreGuildSafeAsync(guilds, account, membership.Id, token);
 
-            if (guilds is not null && (coreGuild is null || !coreGuild.Members.Any(m => m.Id == character.Id)))
+            if (!Client110GuildRuntimeBridge.SameMember(original, context.Session)
+                || guilds is not null && (coreGuild is null || !coreGuild.Members.Any(m => m.Id == character.Id)))
             {
                 await SendAckAsync(context, Client110GuildSocialExtPackets.GiveHongbaoOpcode, packet.Sequence,
                     Client110GuildSocialExtPackets.GiveHongbaoFailed(0x22), token);
@@ -760,6 +762,7 @@ public static class Client110GuildSocialExtModule
                 return new("Client110GuildSpecRewardRejected", ex.Message);
             }
 
+            var original = context.Session.Snapshot;
             if (!TryCaptureCharacter(context, out var account, out var character)
                 || character.Gameplay.Guild is not { Id: > 0 } membership)
             {
@@ -778,7 +781,8 @@ public static class Client110GuildSocialExtModule
             DateTimeOffset now = clock();
             var coreGuild = await ReadCoreGuildSafeAsync(guilds, account, membership.Id, token);
 
-            if (guilds is not null && (coreGuild is null || !coreGuild.Members.Any(m => m.Id == character.Id)))
+            if (!Client110GuildRuntimeBridge.SameMember(original, context.Session)
+                || guilds is not null && (coreGuild is null || !coreGuild.Members.Any(m => m.Id == character.Id)))
             {
                 await SendAckAsync(context, Client110GuildSocialExtPackets.SpecRewardOpcode, packet.Sequence,
                     Client110GuildSocialExtPackets.SpecRewardFailed(0x12), token);

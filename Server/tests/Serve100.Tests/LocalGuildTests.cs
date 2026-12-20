@@ -62,6 +62,8 @@ internal static class LocalGuildTests
         yield return("110CN B241 guild two separate takes claim different packets",()=>RepeatTake(true));
         yield return("110CN B242 guild former officer cannot issue a packet or collect the tier",()=>PayoutRoster(false));
         yield return("110CN B242 guild current member can issue a packet and collect the tier",()=>PayoutRoster(true));
+        yield return("110CN B243 guild selection changed during the reward lookup blocks the old write",()=>PayoutSelection(true));
+        yield return("110CN B243 guild movement during the reward lookup preserves the claim",()=>PayoutSelection(false));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -451,6 +453,27 @@ internal static class LocalGuildTests
         Check.Equal(present ? 100u : 0u, player.Store.Read(7, GuildNow, rec => rec.Members.GetValueOrDefault((ushort)2)?.GuildCoin ?? 0));
     }
 
+    private static ValueTask<RouteResult> WithRoster(GuildClient player, ILocalGuildStore store, ushort opcode, byte[] body)
+        => Client110GuildSocialExtModule.Routes(player.Store, store, () => GuildNow)
+            .Single(r => r.Key.Opcode == opcode).Value.HandleAsync(
+                LocalGuildGrowthHostTests.Packet(opcode, 11, body), player.Context, default);
+
+    private static SelectedGuildStore SwitchingRoster(GuildClient player, bool switched)
+        => new(player.Guild, () => switched ? SelectPeer(player)
+            : player.Select(player.Account with { Selected = player.Account.Selected! with { X = 55 } }));
+
+    private static async Task PayoutSelection(bool switched)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var store = SwitchingRoster(player, switched);
+        await WithRoster(player, store, 1299, [0, 0]);
+        Check.Equal(!switched, player.Store.Read(7, GuildNow, rec => rec.Members.GetValueOrDefault((ushort)2)?.ClaimedSpecRewards.Contains(0) == true));
+        await player.Select();
+        await WithRoster(player, store, 1297, GiftRequest());
+        Check.Equal(switched ? 0 : 1, player.Store.Read(7, GuildNow, rec => rec.Hongbaos.Count));
+    }
+
     private static Task Registration()
     {
         var routes=LocalGuildModule.Routes().Select(r=>r.Key).ToHashSet();
@@ -543,7 +566,7 @@ internal static class LocalGuildTests
             Check.Bytes(LocalGuildPackets.Members(view,opcode==140),frame.Body);
         }
     }
-    private sealed class SelectedGuildStore(LocalGuildSnapshot? guild):ILocalGuildPanelStore
+    private sealed class SelectedGuildStore(LocalGuildSnapshot? guild, Func<Task>? onRead = null):ILocalGuildPanelStore
     {
         public ValueTask<LocalGuildApplicationView> ReadApplicationsAsync(LocalAccountSnapshot account,ushort opcode,CancellationToken token)=>throw new NotSupportedException();
         public ValueTask<IPreparedGuildApplication> PrepareApplicationAsync(LocalAccountSnapshot account,LocalGuildApplicationCommand command,CancellationToken token,LocalAssetsSnapshot? expectedAssets=null)=>throw new NotSupportedException();
@@ -551,8 +574,11 @@ internal static class LocalGuildTests
             =>throw new InvalidOperationException("This fixture only exercises membership queries");
         public ValueTask<LocalGuildDirectoryPage> ReadGuildDirectoryAsync(LocalAccountSnapshot expected,LocalGuildSearch? search,CancellationToken token)
             =>throw new InvalidOperationException("This fixture only exercises membership queries");
-        public ValueTask<LocalGuildSnapshot?> ReadGuildAsync(LocalAccountSnapshot expected,CancellationToken token)
-            =>ValueTask.FromResult(guild);
+        public async ValueTask<LocalGuildSnapshot?> ReadGuildAsync(LocalAccountSnapshot expected,CancellationToken token)
+        {
+            if (onRead is not null) await onRead();
+            return guild;
+        }
         public ValueTask<bool> GuildNameAvailableAsync(LocalAccountSnapshot expected,string name,CancellationToken token)
             =>ValueTask.FromResult(true);
         public ValueTask<IPreparedLocalGuildWrite> PrepareGuildCreateAsync(LocalAccountSnapshot expected,LocalAssetsSnapshot before,
