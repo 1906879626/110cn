@@ -167,9 +167,9 @@ public static class LocalEquipmentEmblemRules
             ||target.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(target,now)||target.Raw119.Length!=119)
             throw new InvalidDataException("Equipment emblem requires matching unlocked equipment");
         int sockets=target.Raw119[60];
-        if(sockets is <1 or >2)throw new InvalidDataException("Equipment has no opened emblem socket");
+        if(!LocalEquipmentSocketRules.ValidateSavedSockets(target,catalog))
+            throw new InvalidDataException("Equipment has no opened emblem socket");
         var types=catalog.EquipmentSocketTypes(target.Template.WornSlot);
-        if(types.Length!=sockets)throw new InvalidDataException("Equipment socket types disagree with its opened sockets");
         var seenSockets=new HashSet<byte>();
         var debits=new Dictionary<Guid,LocalAssetDebit>();var raw=target.Raw119.ToArray();
         foreach(var row in request.Rows)

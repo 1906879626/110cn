@@ -227,4 +227,28 @@ internal static class LocalEmblemUpgradeTests
             new byte[119].ToImmutableArray().SetItem(78,opaque?(byte)1:(byte)0),[]);
         return OpenSocketBlock(0,device,!opaque);
     }
+
+    internal static Task SingleSocket(int spare, int existing)
+    {
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var raw=new byte[119];raw[60]=1;
+        BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(61),existing);
+        BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(65),spare);
+        var target=new LocalItemAsset(Guid.NewGuid(),TargetTemplate,1,0,9,new(700001,50),raw.ToImmutableArray(),[]);
+        var material=new LocalItemAsset(Guid.NewGuid(),MaterialTemplate,1,0,289,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var bag=empty with {Items=[target,material]};
+        LocalAssetsRules.Validate(bag,account);
+        LocalEquipmentEmblemPlan Apply()=>LocalEquipmentEmblemRules.Plan(account,bag,
+            new(2,9,TargetTemplate.TemplateId,[new(289,2500032,0)]){TargetLocation=0},new SocketCatalog(),1900000000);
+        if(spare>0||existing==2500032)Check.Throws<InvalidDataException>(()=>Apply());
+        else
+        {
+            var plan=Apply();
+            LocalEquipmentEmblemRules.ValidatePlan(account,bag,plan);
+            var result=plan.Assets.Items.Single();
+            Check.Equal(2500032,BinaryPrimitives.ReadInt32LittleEndian(result.Raw119.AsSpan(61,4)));
+            Check.Equal(spare,BinaryPrimitives.ReadInt32LittleEndian(result.Raw119.AsSpan(65,4)));
+        }
+        return Task.CompletedTask;
+    }
 }

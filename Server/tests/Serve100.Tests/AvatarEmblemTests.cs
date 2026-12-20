@@ -18,6 +18,9 @@ internal static class AvatarEmblemTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B410 a concealed second emblem blocks single socket replacement", () => LocalEmblemUpgradeTests.SingleSocket(2500032, 2500031));
+        yield return ("110CN B410 equipment with a zero-filled spare lane can change its emblem", () => LocalEmblemUpgradeTests.SingleSocket(0, 2500031));
+        yield return ("110CN B410 equipment with a legacy empty lane can change its emblem", () => LocalEmblemUpgradeTests.SingleSocket(-1, 2500031));
         yield return ("110CN B409 equipment sockets refuse an emblem carrying independent detail", () => TimedEmblem(true));
         yield return ("110CN B409 a compound emblem before its cutoff can still be embedded", () => TimedEmblem(false));
         yield return ("110CN B409 legacy timed emblem without a compound marker remains eligible", () => TimedEmblem(false, true));
@@ -349,4 +352,6 @@ internal static class AvatarEmblemTests
         }
         return Task.CompletedTask;
     }
+
+
 }
