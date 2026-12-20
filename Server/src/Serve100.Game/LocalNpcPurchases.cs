@@ -128,14 +128,15 @@ public static class LocalNpcPurchaseRules
                 throw new InvalidDataException("Raid refund source has no visible purchase limit");
             foreach(var quota in quotas)
             {
-                var window=Window(buyer,before,original,quota,proof.PurchasedAt);
+                uint counterProduct=QuotaProduct(originalOffer.Purchase!,quota);
+                var window=Window(buyer,before,counterProduct,quota,proof.PurchasedAt);
                 if(window.Future)throw new InvalidDataException("Raid refund source has a future purchase window");
                 IncludeWindow(quota,window);
                 // Traded or older source items can be returned without creating quota credit.
                 if(window.Used==0)continue;
                 uint remaining=window.Used-Math.Min(window.Used,count);
                 var counts=quota.Account?next.CashPurchases:buyer.Gameplay.NpcPurchases;
-                uint key=quota.Account?Counter(original):original;
+                uint key=quota.Account?Counter(counterProduct):counterProduct;
                 counts=counts.SetItem(key,new(window.Start,remaining));
                 if(quota.Account)next=next with {CashPurchases=counts};
                 else buyer=buyer with {Gameplay=buyer.Gameplay with {NpcPurchases=counts}};

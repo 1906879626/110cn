@@ -46,6 +46,8 @@ internal static partial class NpcPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B328 npc refund restores the shared source quota only",()=>RefundWindow(210));
+        yield return ("110CN B328 npc refund still restores the default product counter",()=>RefundWindow(0));
         yield return ("110CN B327 npc ordinary material purchase cannot top up from an unopened stack",()=>OrdinaryPayment(0));
         yield return ("110CN B327 npc ordinary material purchase debits gold and open stacks together",()=>OrdinaryPayment(8));
         yield return ("110CN B326 npc exchange cannot debit an unopened material slot",()=>PaymentSlot(153,0,false));
@@ -607,5 +609,35 @@ internal static partial class NpcPurchaseTests
         Check.True(write is not null&&write.Commit() is null);
         Check.Equal(43L,store.CurrentAssets.Gold);
         Check.True(LocalItemRules.Same(upper with {Count=2},store.CurrentAssets.Items.Single(x=>x.Template.TemplateId==110)));
+    }
+    private static Task RefundWindow(uint shared)
+    {
+        var buyer=CashOwlPurchaseTests.Character;
+        var account=new LocalAccountSnapshot("local",Guid.NewGuid(),1,LocalEntryPhase.TownReady,[buyer],buyer);
+        var rule=Offer(Catalog(common:false),buyer).Purchase!;
+        var original=rule.Payments.Single().Template;
+        var source=new LocalNpcOffer(original.TemplateId,10,false)
+        {
+            Purchase=new(original,[],new(true,LocalCashPurchasePeriod.Weekly,5),1){AccountLimitProduct=shared}
+        };
+        var refund=new LocalNpcOffer(rule.Product.TemplateId,0,false)
+        {
+            Purchase=rule with {RefundProduct=original.TemplateId,Payments=[new(original,1)]}
+        };
+        var catalog=new MaterialShop(source,refund);
+        var grant=LocalGiftBoxRules.Grant(original,2,Now);
+        var row=new LocalItemAsset(Guid.NewGuid(),original,2,0,121,grant.Attributes,grant.Raw119,[]);
+        long week=LocalCashPurchaseLimits.WeekStart(Now);
+        uint key=LocalNpcPurchaseRules.Counter(shared==0?original.TemplateId:shared);
+        uint own=LocalNpcPurchaseRules.Counter(original.TemplateId);
+        var before=new LocalAssetsSnapshot(account.OwnerGuid,1,buyer.Id,0,[])
+        {
+            Items=[row],CashPurchases=ImmutableDictionary<uint,LocalCashPurchaseCount>.Empty.SetItem(own,new(week,1)).SetItem(key,new(week,3))
+        };
+        var plan=LocalNpcPurchaseRules.Plan(account,before,new(new(7,refund.TemplateId,1,1,2),Now,0),catalog);
+        Check.Equal(2u,plan.Assets.CashPurchases[key].Count);
+        if(shared!=0)Check.Equal(1u,plan.Assets.CashPurchases[own].Count);
+        Check.Equal(2,LocalNpcPurchaseRules.Counts(buyer,plan.Assets,[source],Now).Single().Purchased);
+        return Task.CompletedTask;
     }
 }
