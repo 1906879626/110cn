@@ -484,4 +484,25 @@ public static partial class Client110BakalRaidTests
         if (changed) await RosterSelect(b, 1002, 2);
         Check.Equal(!changed, decline());
     }
+
+    private static async Task JoinedRoster398(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        await using var b = await CreateHarnessAsync(82, 152, 2, options, coordinator);
+        await RosterSelect(b, 1002, 1);
+        var peers = new BakalRosterPeers();
+        var captain = peers.Connect(a);
+        var other = peers.Connect(b);
+
+        await RosterRequest(coordinator, other, leader.CharacterId);
+        await RosterReply(coordinator, captain, 1002);
+        var joined = peers.Queued.Single(x => x.Session == other.Session.Id && x.Opcode == 578).Guard;
+        if (changed) await b.SendAsync(657, new PacketWriter(2).U16(1002).Bytes(), 5);
+        Check.Equal(!changed, joined());
+    }
 }

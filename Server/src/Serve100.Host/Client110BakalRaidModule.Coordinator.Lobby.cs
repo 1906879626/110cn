@@ -566,6 +566,7 @@ public static partial class Client110BakalRaidModule
             }
 
             BakalPendingApplicant? joined = null;
+            BakalMemberRecord? approvedMember = null;
             bool callerWasLeader = false;
             bool declined = false;
             Guid declinedNotifySessionId = Guid.Empty;
@@ -638,6 +639,7 @@ public static partial class Client110BakalRaidModule
                             partyIndex: 0,
                             partySlot: 0,
                             candidate.ServerGroup);
+                        approvedMember = record;
                         ownRaid.Members.Add(record);
                         _sessionToRaidId[candidate.SessionId] = ownRaid.WireRaidId;
                         ClearPendingEntriesForSessionLocked(candidate.SessionId);
@@ -768,7 +770,15 @@ public static partial class Client110BakalRaidModule
                     framesForNew.Add(EncodeNotice(Client110BakalRaidPackets.RaidChangedNoticeOpcode, 0, n578CreatedForNew));
                     framesForNew.Add(EncodeNotice(Client110BakalRaidPackets.CostInfoNoticeOpcode, 0, n585Costs));
                     framesForNew.Add(EncodeNotice(Client110BakalRaidPackets.RaidListNoticeOpcode, 0, n577List));
-                    enqueueNew(framesForNew, () => newPeer.Session.Snapshot.Active);
+                    bool NewMemberCurrent()
+                    {
+                        lock (_gate)
+                            return joined.Matches(newPeer)
+                                && TryFindSessionRaidLocked(newPeer.Session.Id, out var current)
+                                && approvedMember is not null
+                                && ReferenceEquals(current.FindMember(newPeer.Session.Id), approvedMember);
+                    }
+                    enqueueNew(framesForNew, NewMemberCurrent);
                 }
 
                 // 其余老团员收到新团员投影 + 成员变更 + 最新全团门票表
