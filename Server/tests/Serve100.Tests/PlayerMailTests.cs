@@ -11,6 +11,8 @@ internal static partial class PlayerMailTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B431 mail transaction rejects a request addressed to a different recipient",()=>RecipientProof("Another"));
+        yield return ("110CN B431 mail transaction accepts case variants of the same recipient",()=>RecipientProof("oTHER"));
         yield return ("110CN B340 mail stops an attachment expiring exactly at commit",()=>MailCommit(true,true));
         yield return ("110CN B340 mail allows the last valid second of a timed attachment",()=>MailCommit(true,false));
         yield return ("110CN B339 mail same account gold waits across the daily reset without committing",()=>MailCommit(false,true));
@@ -723,5 +725,14 @@ internal static partial class PlayerMailTests
         Check.Equal(1,store.Disposals);
         Check.True(f.Account.Characters[1].Gameplay.Mailbox.Mails.IsEmpty);
         Check.Equal(100000L,f.Assets.Gold);
+    }
+    private static Task RecipientProof(string name)
+    {
+        var f=MailSource(LocalPlayerTradeTests.Item(3));
+        var plan=LocalPlayerMailRules.Plan(f.Account,f.Assets,f.Request,new Policy(),1770000000,Guid.NewGuid());
+        void Verify()=>LocalPlayerMailValidation.ValidatePlan(f.Account,f.Assets,plan with {Request=f.Request with {Recipient=name}});
+        if(name=="Another")Check.Throws<InvalidDataException>(Verify);
+        else {Verify();Check.Equal("Other",plan.Recipient.Name);}
+        return Task.CompletedTask;
     }
 }

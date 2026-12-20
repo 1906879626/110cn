@@ -8,6 +8,8 @@ public static class LocalPlayerMailValidation
     {
         var sender=account.Selected!;var recipient=account.Characters.SingleOrDefault(c=>c.Id==plan.Recipient.Id);
         if(recipient is null || recipient.Id==sender.Id || plan.Sender.Id!=sender.Id || plan.Sender.Revision!=sender.Revision
+            || plan.Request.Mode!=0 || plan.Request.SpecialRecipient!=0 || string.IsNullOrWhiteSpace(plan.Request.Recipient)
+            || LocalEntryRules.NameKey(plan.Request.Recipient)!=LocalEntryRules.NameKey(recipient.Name)
             || plan.Recipient.Revision!=recipient.Revision || plan.MailId<=0 || plan.Operation==Guid.Empty
             || plan.Assets.Owner!=before.Owner || plan.Assets.Epoch!=before.Epoch || plan.Assets.CharacterId!=before.CharacterId)
             throw new InvalidDataException("Player mail changes participant or operation identity");
