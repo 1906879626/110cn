@@ -49,6 +49,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B469 guild grade name fits the full available payload", () => GradeWidth(false));
         yield return ("110CN B470 guild control characters cannot activate gift commands", () => ChatText(true));
         yield return ("110CN B470 guild spaces around valid gift commands are preserved", () => ChatText(false));
+        yield return ("110CN B471 guild other hall station cannot trigger trainer cooldown", () => TrainerStation(true));
+        yield return ("110CN B471 guild trainer still accepts native zero station", () => TrainerStation(false));
     }
 
     private static void ChangeAfterFirstFrame(GuildClient player, bool switchActor)
@@ -351,5 +353,17 @@ internal static partial class LocalGuildTests
         await player.Chat(changed ? "/抢红包 15\n" : " /抢红包 15 ", 6);
         Check.Equal(!changed, player.Frames.Single(f => f.Opcode == 17).Body[0] == 1);
         Check.Equal(changed ? 5 : 4, player.Store.Read(7, GuildNow, rec => (int)rec.Hongbaos.Single().RemainingShares));
+    }
+
+    private static async Task TrainerStation(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec =>
+            Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", GuildNow).TrainerBuffStates[0] = 2);
+        await Hall(player, 6, 5001, npc: changed ? Client110GuildRules.RefineFurnaceNpcId : 0u);
+        var member = player.Store.Read(7, GuildNow, rec => rec.Members[2]);
+        Check.Equal(changed ? (byte)2 : (byte)3, member.TrainerBuffStates[0]);
+        Check.Equal(changed ? 0L : GuildNow.ToUnixTimeSeconds(), member.LastTrainerSwitchAt);
     }
 }

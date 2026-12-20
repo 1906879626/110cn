@@ -492,7 +492,9 @@ public static class Client110GuildHallModule
             3 => ExecutePurchaseBenefitLocked(rec, member, coreGuild, actor, membership, grade, req.NpcId, req.Arg0, unix),
             4 => ExecuteCraftStartLocked(rec, member, coreGuild, actor, membership, grade, req.NpcId, req.Arg0, unix),
             5 => ExecuteCraftCancelLocked(rec, member, grade, req.NpcId, req.Arg0),
-            6 => ExecuteTrainerSaveSlotsLocked(member, req.TrainerActiveIds, unix),
+            6 when req.NpcId is 0 or Client110GuildRules.TrainerNpcId
+                => ExecuteTrainerSaveSlotsLocked(member, req.TrainerActiveIds, unix),
+            6 => RejectAction(6, 14, "训练官配置与目标大厅 NPC 不匹配。", "npc_trainer_mismatch"),
             _ => RejectAction(req.Action, 14, "不支持的公会大厅操作。", "unsupported_action")
         };
     }
