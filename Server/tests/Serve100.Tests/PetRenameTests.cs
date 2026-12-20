@@ -22,6 +22,8 @@ internal static class PetRenameTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B319 identical pet enchant cannot consume the next bead", () => EnchantExisting(0));
+        yield return ("110CN B319 upgraded version of the pet card replaces the base one", () => EnchantExisting(1));
         yield return ("110CN B156 pet enchant honors full expiry suppression without the fixed-only switch", ()=>PetEnchantDeadline(true));
         yield return ("110CN B156 pet enchant preserves an active pet expiry boundary", ()=>PetEnchantDeadline(false));
         yield return("Pet rename native captured request ACK source and N101 encoded boundaries",Wire);
@@ -327,6 +329,38 @@ internal static class PetRenameTests
         {
             LocalFixedExpirationPolicy.DisableFixedExpirations=fixedPolicy;
             LocalFixedExpirationPolicy.DisableAllItemExpirations=allPolicy;
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task EnchantExisting(byte upgrade)
+    {
+        var time = DateTimeOffset.UtcNow;
+        var (account, empty) = AvatarServiceTestSeed.Empty();
+        var pet = SpecialAssetsTests.Asset(LocalSpecialItemKind.Pet, id: 200);
+        byte[] raw = pet.Core153.ToArray();
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(raw.AsSpan(14), EquipmentCraftTests.Card);
+        pet = pet with { Attributes = pet.Attributes with { Enchantment = EquipmentCraftTests.Card }, Core153 = raw.ToImmutableArray() };
+        var hero = account.Selected! with { Gameplay = account.Selected!.Gameplay with { SpecialAssets = new([pet]) } };
+        account = account with { Selected = hero, Characters = [hero] };
+        var template = new EquipmentCraftTests.Templates().Get(EquipmentCraftTests.Bead)!;
+        var assets = LocalAssetsRules.PlanGrant(account, empty, LocalGiftBoxRules.Grant(template, 2, time));
+        var bead = assets.Items.Single();
+        bead = bead with { InstanceId = Guid.NewGuid(), Attributes = bead.Attributes with { EnchantUpgradeCount = upgrade },
+            Raw119 = bead.Raw119.SetItem(18, upgrade) };
+        assets = assets with { Items = [bead] };
+        var catalog = new EquipmentCraftTests.Catalog { Enchant = new(EquipmentCraftTests.Bead, EquipmentCraftTests.Card,
+            [0, 1], ["[creature]"], [], [200], new('A', 64), new('B', 64)) };
+        var request = new LocalPetEnchantCommand(3, 7, pet.Slot, 0, bead.Slot);
+        LocalPetEnchantPlan Plan() => LocalPetEnchantRules.Plan(account, assets, request, catalog, time.ToUnixTimeMilliseconds());
+        if (upgrade == 0) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var after = Plan();
+            LocalPetEnchantRules.ValidatePlan(account, assets, after);
+            Check.Equal(1u, after.Assets.Items.Single().Count);
+            var changed = after.Character.Gameplay.SpecialAssets.Items.Single();
+            Check.True(changed.Attributes.EnchantUpgradeCount == upgrade && changed.Core153[18] == upgrade);
         }
         return Task.CompletedTask;
     }

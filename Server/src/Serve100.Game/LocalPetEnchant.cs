@@ -51,6 +51,8 @@ public static class LocalPetEnchantRules
             ||pet.Core153[18]!=pet.Attributes.EnchantUpgradeCount
             ||pet.Attributes.Enchantment==0&&pet.Attributes.EnchantUpgradeCount!=0)
             throw new InvalidDataException("Pet identity, lifetime or bead target is invalid");
+        if(pet.Attributes.Enchantment==enchant.CardTemplateId&&pet.Attributes.EnchantUpgradeCount==bead.Raw119[18])
+            throw new InvalidDataException("Pet already carries this enchantment and upgrade level");
         var core=pet.Core153.ToArray();BinaryPrimitives.WriteUInt32LittleEndian(core.AsSpan(14,4),enchant.CardTemplateId);
         core[18]=bead.Raw119[18];
         var changed=pet with {Attributes=pet.Attributes with {Enchantment=enchant.CardTemplateId,EnchantUpgradeCount=core[18]},Core153=core.ToImmutableArray()};
