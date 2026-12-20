@@ -11,6 +11,8 @@ internal static partial class Client110ActiveEventsFixTests
 {
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B283 closed equipment slot cannot feed title book", () => TitleCapacity(true));
+        yield return ("110CN B283 opened equipment slot feeds title book", () => TitleCapacity(false));
         yield return ("110CN B282 unidentified title cannot bypass wear restriction", () => HiddenTitle(true));
         yield return ("110CN B282 unidentified title can return to inventory", () => HiddenTitle(false));
         yield return ("110CN B281 title book rejects foreign class on archer", () => TitleJob(1, false, false));
@@ -1788,6 +1790,20 @@ internal static partial class Client110ActiveEventsFixTests
             Check.Throws<InvalidDataException>(() => LocalTitleBookRules.PlanGet(account, assets, EquipTitle, 1));
         else
             Check.Equal(item, LocalTitleBookRules.PlanGet(account, assets, EquipTitle with { DstContainerType = 0, DstSlot = 9 }, 1).NextAssets.Items.Single());
+        return Task.CompletedTask;
+    }
+
+    private static Task TitleCapacity(bool closed)
+    {
+        var item = BookTitle() with { Slot = 41 };
+        var (account, assets) = MakeTownAccountAndAssets(Guid.NewGuid(), "cloud:9102", 103, "TitleHero", "TitleAdv", [item]);
+        assets = assets with { BagExpansion = 0 };
+        var put = new LocalTitleBookPutCommand(0, 41, 490001, 0, 3);
+        if (closed)
+            Check.Throws<InvalidDataException>(() => LocalTitleBookRules.PlanPut(account, assets, put));
+        else
+            Check.Equal(item.InstanceId, LocalTitleBookRules.PlanPut(account, assets with { BagExpansion = 8 }, put)
+                .NextCharacter.Gameplay.TitleBook!.Entries.Single().Item.InstanceId);
         return Task.CompletedTask;
     }
 

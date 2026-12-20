@@ -125,6 +125,8 @@ public static class LocalTitleBookRules
         var rows = before.Items.ToList();
         var source = rows.SingleOrDefault(r => r.Location == srcLocation && r.Slot == srcSlot)
             ?? throw new InvalidDataException("Title-book source item is absent");
+        if (srcLocation == 0 && !LocalItemQuickSlots.OpenInventory(source, before))
+            throw new InvalidDataException("Title-book source slot is not open");
         if (command.ItemId != 0 && source.Template.TemplateId != command.ItemId)
             throw new InvalidDataException("Title-book source item template mismatch");
         if (source.Template.Kind != LocalItemKind.Equipment || !source.Template.WornSlotIsNative
