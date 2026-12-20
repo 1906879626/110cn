@@ -138,7 +138,7 @@ public static partial class Client110BakalRaidModule
             await AdvanceEndingPresentationAsync(wireRaidId, reference);
 
             List<(ushort Opcode, byte[] Body)> outbound = [];
-            List<(RouteContext Peer, byte[][] Frames, Func<bool> Current)> auctionRecipients = [];
+            List<(RouteContext Peer, byte[][] Frames, Func<bool> Current, Action Retry)> auctionRecipients = [];
             RouteContext anchor;
             string[] flipDeliveryKeys;
             HashSet<(string Account, ushort CharacterId)> rewardOwners;
@@ -209,7 +209,13 @@ public static partial class Client110BakalRaidModule
                                 && ReferenceEquals(active.FindMember(peer.Session.Id), member)
                                 && active.StateRaw == RaidStateCleared && CurrentRaidOwner(active, peer) == selection;
                     }
-                    auctionRecipients.Add((peer, peerFrames, Current));
+                    void Retry()
+                    {
+                        lock (_gate)
+                            if (hasAuction && Current() && opened is { Closed: false })
+                                raid.PendingEndingAuctionSessions.Add(peer.Session.Id);
+                    }
+                    auctionRecipients.Add((peer, peerFrames, Current, Retry));
                 }
             }
 
@@ -217,12 +223,16 @@ public static partial class Client110BakalRaidModule
             {
                 await Task.WhenAll(auctionRecipients.Select(async recipient =>
                 {
-                    var (peer, frames, current) = recipient;
+                    var (peer, frames, current, retry) = recipient;
                     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
                     try
                     {
-                        if (!current() || peer.TrySendBatchChunked(frames, current))
+                        if (!current()) return;
+                        if (peer.TrySendBatch is not null)
+                        {
+                            if (!peer.TrySendBatchChunked(frames, current)) retry();
                             return;
+                        }
                         foreach (byte[] frame in frames)
                         {
                             if (!current()) return;
@@ -231,6 +241,7 @@ public static partial class Client110BakalRaidModule
                     }
                     catch (Exception error)
                     {
+                        retry();
                         await RecordAuctionDiagnosticAsync(peer, "Client110BakalAuctionOpeningFailed", error.Message);
                     }
                 }));

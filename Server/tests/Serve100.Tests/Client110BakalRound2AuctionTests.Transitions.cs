@@ -218,4 +218,22 @@ public static partial class Client110BakalRound2AuctionTests
         if (changed) await Reselect(f.Anchor);
         Check.Equal(!changed, current!());
     }
+
+    private static async Task OpenRefusal(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync(ending: true);
+        await ReadyForOpening(f);
+        int attempts = 0, direct = 0;
+        f.Anchor.Context = f.Anchor.Context with { TrySendBatch = (_, _) => { attempts++; return !changed; } };
+        f.Anchor.OnSend = _ => { direct++; return ValueTask.CompletedTask; };
+        await OpenAfterCards(f);
+        Check.Equal(1, attempts);
+        Check.Equal(0, direct);
+        Check.Equal(changed, f.Raid.PendingEndingAuctionSessions.Contains(f.Anchor.Context.Session.Id));
+        if (changed)
+        {
+            await Replay(f, f.Anchor.Context with { TrySendBatch = (_, _) => true });
+            Check.True(!f.Raid.PendingEndingAuctionSessions.Contains(f.Anchor.Context.Session.Id));
+        }
+    }
 }
