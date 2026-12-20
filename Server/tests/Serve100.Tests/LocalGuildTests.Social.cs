@@ -47,6 +47,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B468 guild another character does not cancel the logout", () => QueuedLogout(false));
         yield return ("110CN B469 guild grade name exceeding the display field is not stored", () => GradeWidth(true));
         yield return ("110CN B469 guild grade name fits the full available payload", () => GradeWidth(false));
+        yield return ("110CN B470 guild control characters cannot activate gift commands", () => ChatText(true));
+        yield return ("110CN B470 guild spaces around valid gift commands are preserved", () => ChatText(false));
     }
 
     private static void ChangeAfterFirstFrame(GuildClient player, bool switchActor)
@@ -339,5 +341,15 @@ internal static partial class LocalGuildTests
         Check.Equal(!changed, player.Frames.Single(f => f.Opcode == 741).Body[0] == 1);
         Check.Equal(changed ? initial : name, player.Store.Read(7, GuildNow, rec => rec.GradeNames[3]));
         if (!changed) Check.True(player.Frames.Single(f => f.Opcode == 70).Body.AsSpan().IndexOf(text) >= 0);
+    }
+
+    private static async Task ChatText(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        SeedHongbao(player);
+        await player.Chat(changed ? "/抢红包 15\n" : " /抢红包 15 ", 6);
+        Check.Equal(!changed, player.Frames.Single(f => f.Opcode == 17).Body[0] == 1);
+        Check.Equal(changed ? 5 : 4, player.Store.Read(7, GuildNow, rec => (int)rec.Hongbaos.Single().RemainingShares));
     }
 }

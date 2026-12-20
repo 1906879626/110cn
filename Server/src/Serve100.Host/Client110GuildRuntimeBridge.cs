@@ -205,6 +205,12 @@ internal static class Client110GuildRuntimeBridge
                 string trimmed = parsed.Text.Trim();
                 if (trimmed.Equals("/抢红包", StringComparison.Ordinal) || trimmed.StartsWith("/抢红包 ", StringComparison.Ordinal))
                 {
+                    if (!LocalChatRules.ValidMessage(parsed.Text, 0))
+                    {
+                        await context.SendAsync(PacketCodec.EncodeGame(PacketDirection.ServerToClient, 1,
+                            packet.Opcode, packet.Sequence, LocalChatPackets.Reply(false)), token);
+                        return new("Client110GuildHongbaoInvalidText");
+                    }
                     if (context.NativeRequestIsNew == false)
                     {
                         await context.SendAsync(PacketCodec.EncodeGame(PacketDirection.ServerToClient, 1,
