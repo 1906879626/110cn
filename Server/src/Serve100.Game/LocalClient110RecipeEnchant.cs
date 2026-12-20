@@ -31,6 +31,8 @@ public sealed class LocalClient110RecipeEnchantExecutor(ILocalAssetsStore store,
         var source = RequireCurrent(rows, request.Source, now);
         if (!LocalItemQuickSlots.OpenInventory(source, before) || source.Slot != request.Slot || source.Template.Kind != LocalItemKind.Stackable
             || source.Template.TemplateId != definition.TemplateId || account.Selected!.Level < definition.MinimumLevel
+            || !LocalItemRules.OrdinaryUsable(source) || account.Selected.Level < source.Template.MinimumLevel
+            || !LocalItemRules.PermitsJob(source.Template, account.Selected.Job)
             || request.Count == 0 || source.Count < request.Count)
             throw new InvalidDataException("Recipe design or count is not eligible");
         var debits = ImmutableArray.CreateBuilder<LocalAssetDebit>();

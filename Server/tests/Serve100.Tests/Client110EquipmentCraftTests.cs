@@ -18,6 +18,9 @@ public static class Client110EquipmentCraftTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B401 recipe protects a design carrying an unknown detail", () => DesignIdentity(true, false));
+        yield return ("110CN B401 recipe retains a higher saved level requirement", () => DesignIdentity(false, true));
+        yield return ("110CN B401 recipe consumes a transferred eligible design", () => DesignIdentity(false, false));
         yield return ("110CN B158 portable amplifier remains usable after account binding by trade", () => PortableAmplifier(1));
         yield return ("110CN B158 portable amplifier still charges one untraded device", () => PortableAmplifier(0));
         yield return ("110CN B158 portable amplifier rejects an overdrawn trade count", () => PortableAmplifier(2));
@@ -1228,6 +1231,34 @@ public static class Client110EquipmentCraftTests
             var remaining = plan.Assets.Items.Single(row => row.InstanceId == device.InstanceId);
             Check.Equal(1u, remaining.Count);
             Check.Equal(state, remaining.Attributes.TradeState);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task DesignIdentity(bool detail, bool highLevel)
+    {
+        var account = ReadyAccount();
+        var original = MakeStack(10313442, 65, 2);
+        var design = original with
+        {
+            Template = original.Template with { MinimumLevel = highLevel ? (byte)111 : (byte)1,
+                PvfGiftItem = true, AccountAfterFirstTrade = true, TradePolicy = new(1, true, HashA) },
+            Attributes = original.Attributes with { TradeState = new(1, 1, true, HashA) },
+            Detail = detail ? [1] : []
+        };
+        var material = MakeStack(10312876, 121, 5, 121, 176);
+        var before = MakeAssets(account, 100, design, material);
+        var product = MakeEquip(100322784, 0, 9, LocalItemKind.Equipment, 21, 100).Template;
+        var request = new LocalClient110RecipeCommand(1, 65, 1, design, new(10313442, 1, [(10312876u, 5u)], product, 1));
+        var now = DateTimeOffset.FromUnixTimeSeconds(1900000000);
+        LocalAssetsRules.Validate(before, account);
+        LocalAssetsSnapshot Craft() => LocalClient110RecipeEnchantExecutor.PlanRecipe(account, before, request, now).Assets;
+        if (detail || highLevel) Check.Throws<InvalidDataException>(() => Craft());
+        else
+        {
+            var after = Craft();
+            LocalClient110RecipeEnchantExecutor.ValidatePlan(account, before, new(request, after, now, null));
+            Check.True(LocalItemRules.Same(design with { Count = 1 }, after.Items.Single(x => x.InstanceId == design.InstanceId)));
         }
         return Task.CompletedTask;
     }
