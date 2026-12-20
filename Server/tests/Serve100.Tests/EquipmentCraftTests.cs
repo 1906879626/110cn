@@ -70,6 +70,9 @@ internal static class EquipmentCraftTests
         foreach(var test in EpicExchangeTests.Cases())yield return test;
         foreach(var test in LocalTitleEnchantTransactionTests.Cases())yield return test;
         foreach(var test in EquipmentCraftPreparationTests.Cases())yield return test;
+        yield return ("110CN B227 craft rejects a device or ticket above the character level", ()=>CraftUseQualification(false,true));
+        yield return ("110CN B227 craft rejects class-restricted enchant beads and devices", ()=>CraftUseQualification(false,false));
+        yield return ("110CN B227 craft accepts qualified consumables at their exact character level", ()=>CraftUseQualification(true,false));
         yield return ("Card upgrade C595 reads the observed request and rejects invalid material fields",LocalCardUpgradeTests.Packets);
         yield return ("Card upgrade reads the five native rarity probability rows",CardUpgradeProbability);
         yield return ("Card upgrade targets require contiguous effect stages and exclude material-only cards",LocalCardUpgradeResourceTests.TargetStages);
@@ -933,5 +936,37 @@ internal static class EquipmentCraftTests
             new LocalEquipmentCraftCommand(23,LocalEquipmentCraftMethod.Reinforce,0,weapon.Slot,Weapon,
                 MaterialSlot:checked((short)Item(rein12,Material).Slot),ProtectionSlot:checked((short)sacredRow.Slot),Npc:1),
             sacredCatalog,templates,1000));
+    }
+
+    private static Task CraftUseQualification(bool permitted,bool underlevel)
+    {
+        var (account,assets)=EquipmentSelectionTests.Fixture();
+        var templates=new Templates();
+        var catalog=new Catalog(account.Selected!.Town)
+        {
+            Tickets=ImmutableDictionary<uint,LocalEquipmentTicketDefinition>.Empty.Add(AmplifyTicket,
+                new(AmplifyTicket,LocalEquipmentTicketKind.Reinforce,12,[],Hash)),
+            PortableDevices=ImmutableDictionary<uint,LocalEquipmentPortableDefinition>.Empty.Add(Reinforcer,
+                new(Reinforcer,LocalEquipmentCraftMethod.Reinforce,1,100,Hash))
+        };
+        var armor=new LocalItemAsset(Guid.NewGuid(),templates.Get(Armor)!,1,0,9,new(123456,50),new byte[119].ToImmutableArray(),[]);
+        foreach(uint id in new[]{underlevel?AmplifyTicket:Bead,Reinforcer})
+        {
+            var template=templates.Get(id)! with {MinimumLevel=underlevel?(byte)101:(byte)100,UsableJobs=permitted||underlevel?(ushort)1:(ushort)2};
+            var item=new LocalItemAsset(Guid.NewGuid(),template,2,0,65,new(0,0),new byte[119].ToImmutableArray(),[]);
+            var state=EquipmentSelectionTests.Match(account,LocalItemRules.WithItems(assets,[armor,item]));
+            var request=id==Bead?Command(state.Assets,LocalEquipmentCraftMethod.Enchant,Armor):
+                new LocalEquipmentCraftCommand(1,id==Reinforcer?LocalEquipmentCraftMethod.Reinforce:LocalEquipmentCraftMethod.Ticket,
+                    0,9,Armor,MaterialSlot:65,Npc:-1);
+            LocalEquipmentCraftPlan Attempt()=>LocalEquipmentCraftRules.Plan(state.Account,state.Assets,request,catalog,templates,99999);
+            if(!permitted)Check.Throws<InvalidDataException>(()=>Attempt());
+            else
+            {
+                var result=Attempt();
+                Check.True(result.Result.Succeeded);
+                Check.True(LocalItemRules.Same(item with {Count=1},Item(result.Assets,id)));
+            }
+        }
+        return Task.CompletedTask;
     }
 }

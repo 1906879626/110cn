@@ -211,6 +211,8 @@ public static partial class LocalEquipmentCraftRules
     public static bool Remodelable(LocalItemAsset row)
         =>(row.Detail.IsDefault || row.Detail.Length is 0 or 5)
             &&Ordinary(row with {Detail=ImmutableArray<byte>.Empty});
+    private static bool CanUseCraftItem(LocalCharacter character,LocalItemTemplate template)
+        =>character.Level>=template.MinimumLevel && LocalItemRules.PermitsJob(template,character.Job);
     private static bool CraftTarget(LocalItemAsset source,LocalEquipmentCraftMethod method,ILocalItemTemplates templates,bool allowUnpurified)
     {
         if(method==LocalEquipmentCraftMethod.Remodel)return Remodelable(source);
@@ -295,7 +297,7 @@ public static partial class LocalEquipmentCraftRules
                 || portableSource.Count==0 || portableSource.Template.Kind!=LocalItemKind.Stackable
                 || portableSource.Raw119.Length!=119 || !portableSource.Detail.IsEmpty
                 || portableSource.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(portableSource,now)
-                || !LocalItemQuickSlots.OpenInventory(portableSource,before)
+                || !CanUseCraftItem(account.Selected!,portableSource.Template) || !LocalItemQuickSlots.OpenInventory(portableSource,before)
                 || !LocalItemRules.OrdinaryUsable(portableSource))
                 throw new InvalidDataException("Portable equipment device or target is unavailable");
         }
@@ -312,6 +314,7 @@ public static partial class LocalEquipmentCraftRules
             enchant=catalog.FindEnchant(bead.Template.TemplateId)??throw new InvalidDataException("Enchanting bead resource is unavailable");
             LocalItemTradeRules.ValidateState(bead);
             if(bead.Raw119.Length!=119 || bead.Detail.IsDefault || bead.Count==0 || bead.Template.Kind!=LocalItemKind.Stackable || bead.Attributes.Locked
+                || !CanUseCraftItem(account.Selected!,bead.Template)
                 || !LocalItemQuickSlots.OpenInventory(bead,before) || LocalFixedExpirationPolicy.IsExpired(bead,DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 || enchant.BeadTemplateId!=bead.Template.TemplateId || bead.Template.ResourceHash!=enchant.ResourceHash || !bead.Detail.IsEmpty
                 || bead.Attributes.EnchantUpgradeCount!=bead.Raw119[18]
@@ -585,7 +588,7 @@ public static partial class LocalEquipmentCraftRules
         if(ticketRow.InstanceId==Guid.Empty || ticketRow.InstanceId==source.InstanceId || ticketRow.Count==0
             || ticketRow.Template.Kind!=LocalItemKind.Stackable || ticketRow.Raw119.IsDefault || ticketRow.Detail.IsDefault
             || !LocalItemQuickSlots.OpenInventory(ticketRow,before) || LocalFixedExpirationPolicy.IsExpired(ticketRow,now)
-            || !LocalItemRules.OrdinaryUsable(ticketRow))
+            || !CanUseCraftItem(account.Selected!,ticketRow.Template) || !LocalItemRules.OrdinaryUsable(ticketRow))
             throw new InvalidDataException("Equipment ticket instance is locked, expired or unsupported");
         var ticket=catalog.FindEquipmentTicket(ticketRow.Template.TemplateId)
             ??throw new InvalidDataException("Equipment ticket resource is unavailable");
@@ -605,7 +608,6 @@ public static partial class LocalEquipmentCraftRules
                 ||ticket.ChancePercent is <1 or >100
                 ||command.ProtectionSlot!=-1||command.NpcMaterialSlot!=-1||command.BookAction!=-1||command.Selection!=-1
                 ||(!isRandomTicket && (ticketRow.Template.FirstBagSlot!=65||ticketRow.Template.LastBagSlot!=120))
-                ||account.Selected!.Level<ticketRow.Template.MinimumLevel||(account.Selected.Job<=15?(ticketRow.Template.UsableJobs&(1<<account.Selected.Job))==0:account.Selected.Job!=16||ticketRow.Template.UsableJobs!=ushort.MaxValue)
             :command.Method==LocalEquipmentCraftMethod.Forge)
             throw new InvalidDataException("Forge ticket requires its exact native430 mode and complete source");
         if(ticket.Kind==LocalEquipmentTicketKind.Reinforce && command.Method==LocalEquipmentCraftMethod.Amplify
