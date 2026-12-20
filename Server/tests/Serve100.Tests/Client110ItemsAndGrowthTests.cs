@@ -20,6 +20,10 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B304 crystal reroll cannot write a locked item", () => CrystalTarget(true, 8, 1));
+        yield return ("110CN B304 crystal skips unopened target rows", () => CrystalTarget(false, 0, 1));
+        yield return ("110CN B304 crystal cannot refresh an expired target", () => CrystalTarget(false, 8, 0));
+        yield return ("110CN B304 crystal spends once on an expanded live target", () => CrystalTarget(false, 8, 1));
         yield return ("110CN B232 clone transformer refuses expired source before consuming ticket", () => TransformDeadline(1_750_000_000));
         yield return ("110CN B232 clone transformer preserves active avatar identity and consumes one ticket", () => TransformDeadline(1_750_000_001));
         yield return ("110CN B231 transfer cannot duplicate a Seon tier without the reverse rule", () => TransferBothTiers(true));
@@ -5059,6 +5063,27 @@ public static class Client110ItemsAndGrowthTests
             Check.Equal(50000101u, changed.Template.TemplateId);
             Check.True(changed.InstanceId == avatar.InstanceId && changed.Avatar == avatar.Avatar);
             Check.Equal(1u, result.Assets.Items.Single().Count);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task CrystalTarget(bool locked, ushort expansion, int secondsLeft)
+    {
+        const long now = 1_750_000_000;
+        var target = MakeEquipment(0, 41, 10510001, 14, 105, new(123, 1001, 1002, 1003, 1004));
+        target = target with { Attributes = target.Attributes with { Locked = locked, ExpiresAt = now + secondsLeft } };
+        var (account, assets) = BuildTownSessionState(Guid.NewGuid(), [target, MakeStackable(65, 3600003, 2)]);
+        var before = assets with { BagExpansion = expansion };
+        LocalAssetsRules.Validate(before, account);
+        var cmd = new LocalClient110OptionLotteryCommand(1, 0, 41, 10510001, 1, 65);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, cmd, new StubGrowthCatalog(), now, 1);
+        if (locked || expansion == 0 || secondsLeft == 0) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var rows = LocalItemRules.All(Plan().Assets);
+            Check.Equal(1u, rows.Single(row => row.Slot == 65).Count);
+            Check.True(rows.Single(row => row.InstanceId == target.InstanceId).Attributes.Epic110Options
+                is { Option0: 1001, OptionExp: 123 });
         }
         return Task.CompletedTask;
     }

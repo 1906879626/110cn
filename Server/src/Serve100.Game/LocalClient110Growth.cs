@@ -1003,6 +1003,9 @@ public static partial class LocalClient110GrowthRules
         if (target.Template.Kind is not (LocalItemKind.Weapon or LocalItemKind.Equipment))
             throw new InvalidDataException("Option lottery requires equipment");
 
+        if (target.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(target, now)
+            || target.Location == 0 && !LocalItemQuickSlots.OpenInventory(target, before))
+            throw new InvalidDataException("Option lottery target is locked, expired or inaccessible");
         // 定位要消耗的次元晶体
         var requiredKind = cmd.IsEquipmentLottery
             ? Client110GrowthItemKind.EquipmentLotteryCrystal
@@ -1038,8 +1041,6 @@ public static partial class LocalClient110GrowthRules
             // 变换为除放入装备之外的另一件同级定制史诗，重随全部 4 条可传送词条，保留属性等级与装备品级。
             if (cmd.TargetList != 0)
                 throw new InvalidDataException("Equipment lottery requires an inventory equipment");
-            if (target.Attributes.Locked)
-                throw new InvalidDataException("Equipment lottery target equipment is locked");
             if (currentOpt.IsMistGear)
                 throw new InvalidDataException("MistGear cannot be transformed by mutated dimensional crystal");
 
