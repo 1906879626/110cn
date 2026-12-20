@@ -1208,6 +1208,8 @@ public static partial class Client110BakalRaidModule
                             }
                             // 委任团长
                             case 4 when target.CharacterId != 0:
+                                if (raid.LeaderSessionId != target.SessionId)
+                                    raid.WithdrawLeaderInvitations();
                                 raid.LeaderSessionId = target.SessionId;
                                 n578Meta = Client110BakalRaidPackets.RaidChanged110Metadata(BuildMetadata110(raid));
                                 n577List = Client110BakalRaidPackets.RaidList110(BuildAllListRowsLocked());
@@ -1627,6 +1629,7 @@ public static partial class Client110BakalRaidModule
 
                         if (wasLeader && raid.Members.Count > 0)
                         {
+                            raid.WithdrawLeaderInvitations();
                             raid.LeaderSessionId = raid.Members[0].SessionId;
                             n578LeaderMeta = Client110BakalRaidPackets.RaidChanged110Metadata(BuildMetadata110(raid));
                         }
@@ -1831,6 +1834,7 @@ public static partial class Client110BakalRaidModule
                         }
                         if (wasLeader)
                         {
+                            ownedRaid.WithdrawLeaderInvitations();
                             ownedRaid.LeaderSessionId = ownedRaid.Members[0].SessionId;
                             n578LeaderMeta = Client110BakalRaidPackets.RaidChanged110Metadata(BuildMetadata110(ownedRaid));
                         }

@@ -2134,6 +2134,12 @@ public static partial class Client110BakalRaidModule
                 }
             }
 
+            public void WithdrawLeaderInvitations()
+            {
+                foreach (var invite in PendingApplicants.Values.Where(entry => entry.IsInvite).ToArray())
+                    PendingApplicants.Remove(invite.CharacterId);
+            }
+
             public BakalMemberRecord? FindMember(Guid sessionId)
                 => Members.FirstOrDefault(m => m.SessionId == sessionId);
 

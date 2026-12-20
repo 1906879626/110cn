@@ -505,4 +505,27 @@ public static partial class Client110BakalRaidTests
         if (changed) await b.SendAsync(657, new PacketWriter(2).U16(1002).Bytes(), 5);
         Check.Equal(!changed, joined());
     }
+
+    private static async Task LeadershipChange399(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        await using var b = await CreateHarnessAsync(82, 152, 2, options, coordinator);
+        await RosterSelect(b, 1002, 1);
+        var peers = new BakalRosterPeers();
+        var captain = peers.Connect(a);
+        var other = peers.Connect(b);
+
+        raid.Members.Add(RosterMember(1003, 1, 0));
+        if (changed) await RosterRequest(coordinator, captain, 1002);
+        else await RosterRequest(coordinator, other, leader.CharacterId);
+        Check.True(raid.PendingApplicants.ContainsKey(1002));
+        await a.SendAsync(661, RosterOrder(4, 1003, 0), 3);
+        Check.Equal(raid.FindMemberByUid(1003)!.SessionId, raid.LeaderSessionId);
+        Check.Equal(!changed, raid.PendingApplicants.ContainsKey(1002));
+    }
 }
