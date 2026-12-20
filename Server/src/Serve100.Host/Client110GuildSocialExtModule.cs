@@ -922,7 +922,9 @@ public static class Client110GuildSocialExtModule
                     : (rec.Members.Values.FirstOrDefault()?.CharacterName ?? "");
                 uint markPacked = rec.Mark32 != 0 ? rec.Mark32
                     : current?.Id == rec.GuildId && current.Mark != 0 ? current.Mark : 1u;
-                ushort memberCount = Math.Max((ushort)1, Math.Max(rec.CachedMemberCount, (ushort)Math.Min(ushort.MaxValue, rec.Members.Count)));
+                // Extension rows survive departure. A known roster size takes priority over historical participants.
+                ushort memberCount = rec.CachedMemberCount > 0 ? rec.CachedMemberCount
+                    : (ushort)Math.Clamp(rec.Members.Count, 1, ushort.MaxValue);
 
                 raw.Add(new GuildRankRow(
                     rec.GuildId,
