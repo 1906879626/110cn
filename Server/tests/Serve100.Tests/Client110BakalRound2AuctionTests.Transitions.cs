@@ -395,4 +395,28 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(!changed, f.Raid.ActiveVote is not null);
         Check.Equal(changed ? 0u : 1u, f.Raid.NextVoteId);
     }
+
+    private static async Task VoteRoomCleanup(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var party = f.Raid.Parties[0];
+        Guid id = f.Anchor.Context.Session.Id;
+        Guid runId = Guid.NewGuid();
+        party.ActiveDungeonId = 100003149;
+        party.ResetCreatedRoomsForRun(runId, (1, 1), [id]);
+        party.PendingPeerMovesBySession[id] = new(runId, 1, 2, []);
+        party.PendingPhase2PublishRunId = runId;
+        party.PendingPhase2ExpectedSessions.Add(id);
+        var vote = new Coord.BakalVoteSession(7);
+        vote.MemberStates[1001] = 1;
+        vote.MemberStates[1002] = 0;
+        f.Raid.ActiveVote = vote;
+        var body = new PacketWriter().Raw(new byte[13]).U8((byte)(changed ? 1 : 2)).U32(7).Bytes();
+        await f.Coordinator.HandleVoteAsync(Request(2088, body), f.Peer.Context, default);
+        Check.Equal(changed ? Guid.Empty : runId, party.ActiveRunId);
+        Check.Equal(changed ? Guid.Empty : runId, party.PendingPhase2PublishRunId);
+        Check.Equal(!changed, party.CreatedRoomsBySession.ContainsKey(id));
+        Check.Equal(!changed, party.PendingPeerMovesBySession.ContainsKey(id));
+        Check.Equal(!changed, party.PendingPhase2ExpectedSessions.Contains(id));
+    }
 }

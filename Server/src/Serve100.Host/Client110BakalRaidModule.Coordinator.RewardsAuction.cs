@@ -1285,6 +1285,7 @@ public static partial class Client110BakalRaidModule
             foreach (var p in raid.Parties)
             {
                 p.ActiveDungeonId = 0;
+                p.ResetCreatedRoomsForRun(Guid.Empty, null, []);
                 p.CurrentLocation = Client110BakalRaidPackets.MainBaseLocationId;
                 p.PalaceEnteredUnixSec = 0;
             }
