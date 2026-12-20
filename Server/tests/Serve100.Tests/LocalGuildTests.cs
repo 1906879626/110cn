@@ -92,6 +92,8 @@ internal static class LocalGuildTests
         yield return("110CN B256 guild queued packet count tolerates movement",()=>PacketNotice(false));
         yield return("110CN B257 guild cancel cannot remove another hall station craft",()=>StationCancel(false));
         yield return("110CN B257 guild cancel accepts the station that started the craft",()=>StationCancel(true));
+        yield return("110CN B258 guild hall refresh with another guild snapshot withholds member data",()=>RefreshHall(false));
+        yield return("110CN B258 guild hall refresh with a current roster sends member data",()=>RefreshHall(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -705,6 +707,21 @@ internal static class LocalGuildTests
         Check.Equal("Client110GuildHallChanged", (await Hall(player, 4, 1004, npc: stone)).Outcome);
         await Hall(player, 5, 1004, npc: same ? stone : Client110GuildRules.GuardianSpriteNpcId);
         Check.Equal(same ? 0 : 1, player.Store.Read(7, GuildNow, rec => rec.CommonBenefits.Count));
+    }
+
+    private static async Task RefreshHall(bool current)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var store = new SelectedGuildStore(current ? player.Guild : player.Guild with { Id = 9 });
+        var inner = new InnerRoute(() => Task.CompletedTask, "Unused");
+        var handler = Client110GuildHallModule.WrapGuildInfoRefresh(inner, player.Store, store);
+        await handler.HandleAsync(LocalGuildGrowthHostTests.Packet(339, 5, []), player.Context, default);
+        Check.Equal(current, player.Frames.Any(f => f.Opcode == 70));
+        player.Frames.Clear();
+        var popup = Client110GuildHallModule.WrapHallPopup(inner, player.Store, store);
+        await popup.HandleAsync(LocalGuildGrowthHostTests.Packet(1761, 6, []), player.Context, default);
+        Check.Equal(current, player.Frames.Any(f => f.Opcode == 1821));
     }
 
     private static Task Registration()

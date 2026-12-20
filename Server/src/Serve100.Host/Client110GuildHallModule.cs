@@ -397,6 +397,7 @@ public static class Client110GuildHallModule
             if (!context.Client110Bridge)
                 return await inner.HandleAsync(packet, context, token);
 
+            var initial = context.Session.Snapshot;
             if (packet.Body.Length != 0)
             {
                 await context.SendAsync(AckFrame(packet.Opcode, packet.Sequence, LocalGuildPackets.Rejected()), token);
@@ -408,6 +409,10 @@ public static class Client110GuildHallModule
             if (TryCaptureActorWithGuild(context, out var account, out var actor, out var membership))
             {
                 LocalGuildSnapshot? coreGuild = await TryReadCoreGuildAsync(guilds, account, token);
+                if (!Client110GuildRuntimeBridge.SameMember(initial, context.Session)
+                    || guilds is not null && (coreGuild is null || coreGuild.Id != membership.Id
+                        || !coreGuild.Members.Any(m => m.Id == actor.Id)))
+                    return new("Client110GuildHallStale", "membership_changed");
                 byte grade = ResolveMemberGrade(coreGuild, actor.Id, membership.Grade);
                 DateTimeOffset now = DateTimeOffset.UtcNow;
 
@@ -438,10 +443,15 @@ public static class Client110GuildHallModule
             if (!context.Client110Bridge)
                 return await inner.HandleAsync(packet, context, token);
 
+            var initial = context.Session.Snapshot;
             if (packet.Body.Length != 0 || !TryCaptureActorWithGuild(context, out var account, out var actor, out var membership))
                 return await inner.HandleAsync(packet, context, token);
 
             LocalGuildSnapshot? coreGuild = await TryReadCoreGuildAsync(guilds, account, token);
+            if (!Client110GuildRuntimeBridge.SameMember(initial, context.Session)
+                || guilds is not null && (coreGuild is null || coreGuild.Id != membership.Id
+                    || !coreGuild.Members.Any(m => m.Id == actor.Id)))
+                return new("Client110GuildHallStale", "membership_changed");
             byte grade = ResolveMemberGrade(coreGuild, actor.Id, membership.Grade);
             DateTimeOffset now = DateTimeOffset.UtcNow;
 
