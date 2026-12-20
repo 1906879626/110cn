@@ -27,6 +27,8 @@ public static class Client110HostWeiyangTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B356 party funding queued price survives an unrelated title update", () => FundingRegistration(false, projection: "rename"));
+        yield return ("110CN B356 party funding queued price cannot follow a new occupant of the same slot", () => FundingRegistration(false, projection: "rejoin"));
         yield return ("110CN B355 party funding permits a member returning to the lobby", () => FundingRegistration(false, LocalDungeonPhase.Loading, resumed: true));
         yield return ("110CN B355 party funding cannot change after room loading begins", () => FundingRegistration(false, LocalDungeonPhase.Loading));
         yield return ("110CN B354 party funding accepts a pledge up to the exact current balance", () => FundingRegistration(false));
@@ -1113,7 +1115,7 @@ public static class Client110HostWeiyangTests
         }
     }
 
-    private static async Task FundingRegistration(bool staleWallet, LocalDungeonPhase phase = LocalDungeonPhase.Idle, bool resumed = false)
+    private static async Task FundingRegistration(bool staleWallet, LocalDungeonPhase phase = LocalDungeonPhase.Idle, bool resumed = false, string? projection = null)
     {
         await using var world = new LocalPartyWorld();
         var channel = new LocalChannelState(LocalChannelKind.SpecialLobby, true, new LocalTownPoint(126, 2, 600, 300, 5))
@@ -1141,6 +1143,24 @@ public static class Client110HostWeiyangTests
             var busy = await handler!.HandleAsync(packet, payer.Context, default);
             Check.Equal(resumed ? "LocalWeiyangCompassFunding" : "LocalWeiyangRejected", busy.Outcome);
             Check.Equal(resumed ? 1 : 0, world.SnapshotWeiyangFunding(roster.Generation).Count);
+            return;
+        }
+        if (projection is not null)
+        {
+            Func<bool>? guard = null;
+            var recipient = leader.Context with { TrySendBatch = (_, current) => { guard = current; return true; } };
+            var context = payer.Context with { OnlinePeers = () => [recipient] };
+            var sent = await handler!.HandleAsync(packet, context, default);
+            Check.Equal("LocalWeiyangCompassFunding", sent.Outcome);
+            Check.True(guard!());
+            if (projection == "rejoin")
+            {
+                Check.True((await world.LeaveAsync(member)).Accepted);
+                Check.True((await world.InviteAsync(host, member, 2)).Accepted);
+                Check.True((await world.AnswerAsync(member, host.Character, true)).Accepted);
+            }
+            else Check.True((await world.SetAsync(host, roster.Settings with { TitleBytes = [65] })).Accepted);
+            Check.Equal(projection == "rename", guard());
             return;
         }
         var result = await handler!.HandleAsync(packet, payer.Context, default);
