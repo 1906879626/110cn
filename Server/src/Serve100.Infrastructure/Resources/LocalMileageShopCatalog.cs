@@ -102,7 +102,9 @@ public static class LocalMileageShopCatalog
                 ||annual.TryGetValue(sku,out var previous)&&previous!=total)unsupported.Add(sku);
             else annual.TryAdd(sku,total);
         }
-        var periodic=new Dictionary<uint,(uint Code,uint Limit,LocalCashPurchasePeriod Period)>();var codes=new HashSet<uint>();uint[] restrictions=Integers("buy restrict item",5);
+        var periodic=new Dictionary<uint,(uint Code,uint Limit,LocalCashPurchasePeriod Period)>();
+        var owners=new Dictionary<uint,uint>();
+        uint[] restrictions=Integers("buy restrict item",5);
         for(int i=0;i<restrictions.Length;i+=5)
         {
             uint code=restrictions[i],sku=restrictions[i+1],period=restrictions[i+2],count=restrictions[i+3];
@@ -118,7 +120,18 @@ public static class LocalMileageShopCatalog
                 if(prior!=policy)unsupported.Add(sku);
                 continue;
             }
-            if(!codes.Add(code)){unsupported.Add(sku);continue;}
+            // Periodic counters cannot alias a total-purchase key or another SKU.
+            if(LocalMileagePurchaseRules.IsCounter(code))
+            {
+                unsupported.Add(sku);
+                continue;
+            }
+            if(!owners.TryAdd(code,sku))
+            {
+                unsupported.Add(owners[code]);
+                unsupported.Add(sku);
+                continue;
+            }
             periodic.Add(sku,policy);
         }
         var offers=ImmutableArray.CreateBuilder<LocalCashOffer>();var skus=new HashSet<uint>();

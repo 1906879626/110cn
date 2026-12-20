@@ -9,6 +9,8 @@ internal static partial class LocalMileageTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B344 mileage periodic limits cannot alias a lifetime counter or another SKU",()=>MileageAlias(true));
+        yield return ("110CN B344 mileage independent periodic keys coexist with a lifetime offer",()=>MileageAlias(false));
         yield return ("110CN B343 mileage shop never discards unsupported periodic limits on paid rows",()=>MileagePeriod(true));
         yield return ("110CN B343 mileage day and week limits remain independent",()=>MileagePeriod(false));
         yield return ("110CN B342 mileage invalid total limits do not turn into unlimited products",()=>MileageTotal(true));
@@ -226,6 +228,14 @@ internal static partial class LocalMileageTests
             Check.Equal(2u,shop.Offers.Single(o=>o.AccountPeriod==LocalCashPurchasePeriod.Daily).AccountLimit);
             Check.Equal(3u,shop.Offers.Single(o=>o.AccountPeriod==LocalCashPurchasePeriod.Weekly).AccountLimit);
         }
+        return Task.CompletedTask;
+    }
+    private static Task MileageAlias(bool collision)
+    {
+        var shop=MileageShop("8101 820302 1 0 80 0 `` 101 0\n8102 820302 1 0 10 0 `` 0 0\n8103 820302 1 0 30 0 `` 0 0\n8104 820302 1 0 11 0 `` 0 0",
+            "8101 1 0 0 0 0",collision?$"{LocalMileagePurchaseRules.Counter(8101)} 8102 1 1 1 42 8103 101 1 1 42 8104 101 1 1":"41 8102 1 1 1 42 8103 101 1 1 43 8104 101 1 1");
+        Check.Equal(collision?1:4,shop.Offers.Length);
+        Check.Equal(8101u,shop.Offers.Single(o=>o.AccountPeriod==LocalCashPurchasePeriod.Lifetime).Commodity);
         return Task.CompletedTask;
     }
 }
