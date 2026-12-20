@@ -73,12 +73,12 @@ public static class LocalBuffRegistrationRules
                 &&(row.Location!=0||LocalItemQuickSlots.OpenInventory(row,assets))
                 &&row.Template.WornSlot is >=12 and <PartCount
                 &&(row.Template.Kind==LocalItemKind.Weapon||row.Template.WornSlotIsNative)
-                &&(row.Attributes.ExpiresAt is null||row.Attributes.ExpiresAt>now))
+                &&!LocalFixedExpirationPolicy.IsExpired(row,now))
                 yield return new(row.InstanceId,(byte)row.Template.WornSlot,row.Location,row.Slot);
         foreach(var row in character.Gameplay.SpecialAssets.Items)
             if(row.Template.Kind is LocalSpecialItemKind.Avatar or LocalSpecialItemKind.Pet
                 &&row.Location is 1 or 3 or 7&&row.Template.WornSlot<PartCount
-                &&(row.Attributes.ExpiresAt is null||row.Attributes.ExpiresAt>now))
+                &&!LocalFixedExpirationPolicy.IsExpired(row,now))
                 yield return new(row.InstanceId,(byte)row.Template.WornSlot,row.Location,row.Slot);
     }
 }

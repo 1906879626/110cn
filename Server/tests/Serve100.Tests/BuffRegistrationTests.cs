@@ -12,6 +12,9 @@ internal static class BuffRegistrationTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B323 buff display retains a lifetime-suppressed pet", () => BuffSourceLifetime(true, false));
+        yield return ("110CN B323 buff display hides pet expired by template alone", () => BuffSourceLifetime(false, true));
+        yield return ("110CN B323 buff display respects a live expiry rule", () => BuffSourceLifetime(false, false));
         yield return ("110CN B322 buff registration hides unexpanded gear and refuses new links", () => BuffVisibleBag(0));
         yield return ("110CN B322 buff registration resolves the original item after expansion", () => BuffVisibleBag(8));
         yield return("BUFF registration independent native1421 1360 1361 bytes and UID source rules",Rules);
@@ -219,6 +222,33 @@ internal static class BuffRegistrationTests
         {
             Check.Equal(item.InstanceId, Register().Gameplay.BuffRegistration!.Items[part]);
             Check.Equal(item.Slot, slots.Single().Slot);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task BuffSourceLifetime(bool suppressed, bool templateOnly)
+    {
+        var (account, assets) = AvatarServiceTestSeed.Empty();
+        var pet = SpecialAssetsTests.Asset(LocalSpecialItemKind.Pet, id: 200);
+        pet = templateOnly ? pet with { Template = pet.Template with { ResourceExpiration = 123 } }
+            : pet with { Attributes = pet.Attributes with { ExpiresAt = 123 } };
+        var hero = account.Selected!;
+        var saved = hero with { Gameplay = hero.Gameplay with { SpecialAssets = new([pet]),
+            BuffRegistration = new(0, ImmutableDictionary<byte, Guid>.Empty.Add(26, pet.InstanceId)) } };
+        var priorAll = LocalFixedExpirationPolicy.DisableAllItemExpirations;
+        var priorFixed = LocalFixedExpirationPolicy.DisableFixedExpirations;
+        try
+        {
+            LocalFixedExpirationPolicy.DisableFixedExpirations = false;
+            LocalFixedExpirationPolicy.DisableAllItemExpirations = suppressed;
+            var slots = LocalBuffRegistrationRules.Slots(saved, assets, 123);
+            if (suppressed) Check.Equal(pet.Slot, slots.Single().Slot);
+            else Check.True(slots.IsEmpty);
+        }
+        finally
+        {
+            LocalFixedExpirationPolicy.DisableAllItemExpirations = priorAll;
+            LocalFixedExpirationPolicy.DisableFixedExpirations = priorFixed;
         }
         return Task.CompletedTask;
     }
