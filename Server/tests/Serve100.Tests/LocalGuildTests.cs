@@ -58,6 +58,8 @@ internal static class LocalGuildTests
         yield return("110CN B179 guild last packet share may fill the coin cap exactly",()=>PacketCapacity(50));
         yield return("110CN B180 guild insufficient coin room preserves one-time reward",()=>SpecCapacity(99));
         yield return("110CN B180 guild one-time reward fills exact coin room",()=>SpecCapacity(100));
+        yield return("110CN B241 guild replayed take leaves the other packet untouched",()=>RepeatTake(false));
+        yield return("110CN B241 guild two separate takes claim different packets",()=>RepeatTake(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -414,6 +416,24 @@ internal static class LocalGuildTests
         Check.Equal(room == 100, member.ClaimedSpecRewards.Contains(0));
         Check.Equal(room == 100 ? 10000u : 10000 - room, member.GuildCoin);
         Check.Equal(room == 100, player.Frames.Single(f => f.Opcode == 1299).Body[0] == 1);
+    }
+
+    private static async Task RepeatTake(bool fresh)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        SeedHongbao(player);
+        player.Store.Mutate(7, GuildNow, rec =>
+        {
+            rec.Hongbaos.Add(new() { HongbaoId = 16, SenderName = "Beta", SenderCharacterId = 4,
+                TotalShares = 5, RemainingShares = 5, TotalRewardAmount = 250, ExpiresAt = uint.MaxValue });
+            return true;
+        });
+        await player.Chat("/抢红包", 6);
+        player.Context = player.Context with { NativeRequestIsNew = fresh };
+        await player.Chat("/抢红包", 6);
+        Check.Equal(fresh ? 2 : 1, player.Store.Read(7, GuildNow, rec => rec.Hongbaos.Sum(h => h.Takers.Count)));
+        Check.Equal(fresh ? 2 : 1, player.Frames.Count(f => f.Opcode == 1298));
     }
 
     private static Task Registration()
