@@ -9,6 +9,8 @@ internal static partial class LocalMileageTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B436 mileage item honors an explicit archer grant outside the legacy mask",()=>ArcherBox(true));
+        yield return ("110CN B436 mileage item keeps a restricted archer outside the grant",()=>ArcherBox(false));
         yield return ("110CN B435 mileage box expires before the prepared credit can commit",()=>BoxBoundary(0));
         yield return ("110CN B435 mileage box permits the final valid millisecond",()=>BoxBoundary(-1));
         yield return ("110CN B345 mileage conflicting offers across pages do not keep the first price",()=>MileagePages(true));
@@ -293,5 +295,23 @@ internal static partial class LocalMileageTests
         Check.Equal(offset==0?0:1,write.Commits);
         Check.Equal(1,write.Disposals);
         Check.Equal(2u,user.Assets!.Items.Single().Count);
+    }
+    private static Task ArcherBox(bool allowed)
+    {
+        var template=CashCouponPurchaseTests.Template(820201) with {UsableJobs=1,ArcherPermitted=allowed};
+        var grant=LocalGiftBoxRules.Grant(template,2,DateTimeOffset.FromUnixTimeSeconds(1770000000));
+        var source=new LocalItemAsset(Guid.NewGuid(),template,2,0,65,grant.Attributes,grant.Raw119,[]);
+        var user=LocalPlayerTradeTests.Participant(1,"local",100,source);
+        var archer=user.Account.Selected! with {Job=16};
+        var account=user.Account with {Characters=[archer],Selected=archer};
+        LocalMileageItemPlan Use()=>LocalMileageItemRules.Plan(account,user.Assets!,new(1,65,0),new(template,10,["village"]),new Towns(),1770000000000);
+        if(allowed)
+        {
+            var plan=Use();
+            Check.Equal(10,plan.Assets.Mileage.Balance);
+            Check.Equal(1u,plan.Assets.Items.Single().Count);
+        }
+        else Check.Throws<InvalidDataException>(()=>Use());
+        return Task.CompletedTask;
     }
 }

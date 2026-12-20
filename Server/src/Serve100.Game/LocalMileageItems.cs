@@ -31,7 +31,7 @@ public static class LocalMileageItemRules
         if(account.Phase!=LocalEntryPhase.TownReady||now<=0||request.List!=0||request.Action!=72||request.Reserved!=0
             ||request.Argument0!=0||request.Argument1!=0||definition.Amount<=0
             ||!LocalItemRules.ValidTemplate(template)||template.Kind!=LocalItemKind.Stackable||template.FirstBagSlot!=65||template.LastBagSlot!=120
-            ||c.Level<template.MinimumLevel||!LocalItemRules.PermitsJob(template.UsableJobs,c.Job)
+            ||c.Level<template.MinimumLevel||!LocalItemRules.PermitsJob(template,c.Job)
             ||!towns.AllowsPosition(c,LocalTownRules.Point(c))||definition.Places.IsDefaultOrEmpty
             ||definition.Places.Any(place=>place is not ("village" or "seria room" or "dont use assult"))
             ||!definition.Places.Contains(towns.IsRoom(c.Town,c.Area)?"seria room":"village"))
