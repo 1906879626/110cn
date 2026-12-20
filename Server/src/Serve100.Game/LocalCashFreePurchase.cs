@@ -12,7 +12,7 @@ public static class LocalCashFreePurchaseRules
     {
         var buyer=account.Selected??throw new InvalidDataException("Free checkout requires a selected character");
         if(!before.Current(account)||proof.Lines.IsDefaultOrEmpty||proof.Lines.Length>255
-            ||proof.Lines.Any(row=>row is null||!row.Ordinary||row.Commodity is 0 or uint.MaxValue||row.CouponTemplate!=0||row.CouponSlot!=0)
+            ||proof.Lines.Any(row=>row is null||!row.Ordinary||row.MileagePage||row.Commodity is 0 or uint.MaxValue||row.CouponTemplate!=0||row.CouponSlot!=0)
             ||!LocalAssetsRules.SameAccountFacts(account,account with {Selected=character}))
             throw new InvalidDataException("Free checkout changes its buyer or native cart qualification");
         var grants=ImmutableArray.CreateBuilder<LocalAssetGrant>();var purchases=before.CashPurchases;long gold=0;bool free=false;

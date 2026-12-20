@@ -46,6 +46,8 @@ internal static class CashFreeWeeklyPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B441 free weekly purchase proof rejects a substituted mileage page",()=>PageProof(true));
+        yield return ("110CN B441 free weekly purchase proof accepts the original zero price page",()=>PageProof(false));
         yield return("Native free point-only weekly quote requires complete ordinary box and all currency and policy qualifications",Resources);
     }
     public static IEnumerable<(string,Func<Task>)> FullCases()
@@ -99,6 +101,19 @@ internal static class CashFreeWeeklyPurchaseTests
         Check.True(items.Get(offer.TemplateId) is {} prepared&&LocalItemRules.SameBoxSourceTemplate(raw,prepared));
         Check.Equal(1296000u,raw.RelativeLifetimeSeconds);Check.Equal((byte)1,raw.MinimumLevel);Check.Equal(ushort.MaxValue,raw.UsableJobs);
         Check.True(new GiftResourceScript(resources.Text(path)).Section("stackable type")=="`[booster]` 0");
+        return Task.CompletedTask;
+    }
+    private static Task PageProof(bool changed)
+    {
+        var user=LocalPlayerTradeTests.Participant(1,"local",0);
+        var now=DateTimeOffset.FromUnixTimeSeconds(2000000000);
+        var line=new LocalCashBuySelection(Sku,0,255,255);
+        var catalog=Catalog();
+        var plan=LocalCashCartRules.Plan(user.Account,user.Assets!,[line],now,catalog,new Items(),null);
+        void Verify()=>LocalCashFreePurchaseRules.Validate(user.Account,user.Assets!,plan.Character,plan.Assets,
+            new([line with {MileagePage=changed}],now),catalog,new Items());
+        if(changed)Check.Throws<InvalidDataException>(Verify);
+        else {Verify();Check.Equal(1u,plan.Assets.CashPurchases[Restriction].Count);}
         return Task.CompletedTask;
     }
 }
