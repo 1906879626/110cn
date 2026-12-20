@@ -218,6 +218,9 @@ public static class LocalAccountQuestRules
         if(account.Selected is not {} previous||previous.Id!=plan.Character.Id
             ||plan.QuestIds is null||plan.QuestIds.IsEmpty||plan.QuestIds.Any(id=>id is 0 or >=40000))
             throw new InvalidDataException("Account quest sync plan has invalid target state");
+        if(!plan.Assets.Current(account)||plan.Assets.AccountRevision!=before.AccountRevision
+            ||!LocalItemRules.SameAssets(before,plan.Assets))
+            throw new InvalidDataException("Account quest synchronization cannot change inventory or wallet");
         foreach(ushort id in plan.QuestIds)
         {
             if(!account.Adventure.AccountClearedQuests.Contains(id)

@@ -147,6 +147,8 @@ internal static class Client110AccountQuestTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B298 shared quest refresh rejects wallet mutation", () => SharedSyncAssets(true));
+        yield return ("110CN B298 shared quest refresh can clear stale active state", () => SharedSyncAssets(false));
         yield return ("110CN B297 rebind quest supply objective without granting twice", () => AcceptSupply(true));
         yield return ("110CN B297 fresh acceptance grants missing quest supply", () => AcceptSupply(false));
         yield return ("110CN B296 account prerequisite permits visible follow-up before legacy refresh", () => SharedDependency(true, false));
@@ -632,6 +634,22 @@ internal static class Client110AccountQuestTests
         Check.True(write.Commit() is null);
         Check.Equal(q.Hash, store.Account.Selected!.Gameplay.Quests.Active[q.Id].ObjectiveHash);
         Check.Equal(rebind ? 0 : 1, store.CurrentAssets.Items.Length);
+    }
+
+    private static Task SharedSyncAssets(bool modified)
+    {
+        var (account, assets) = QuestOwner();
+        var hero = account.Selected!;
+        var active = LocalQuestState.Empty with { Active = LocalQuestState.Empty.Active.Add(21650, new(new('A', 64), [1], [])) };
+        hero = hero with { Gameplay = hero.Gameplay with { Quests = active } };
+        account = account with { Selected = hero, Characters = [hero], Adventure = account.Adventure with { AccountClearedQuests = [21650] } };
+        var next = LocalAccountQuestRules.ApplyToCharacter(hero, [21650]);
+        var plan = new LocalAccountQuestSyncPlan([21650], next, assets with { Gold = modified ? 1 : 0 });
+        if (modified)
+            Check.Throws<InvalidDataException>(() => LocalAccountQuestRules.ValidateSyncPlan(account, assets, plan));
+        else
+            LocalAccountQuestRules.ValidateSyncPlan(account, assets, plan);
+        return Task.CompletedTask;
     }
 
 }
