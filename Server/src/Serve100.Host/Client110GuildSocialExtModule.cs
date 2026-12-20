@@ -1043,9 +1043,11 @@ public static class Client110GuildSocialExtModule
     }
 
     private static bool CanTake(Client110GuildHongbaoEntry gift, ushort id, long unixNow)
+        => Available(gift, unixNow) && !gift.Takers.Any(t => t.CharacterId == id);
+
+    private static bool Available(Client110GuildHongbaoEntry gift, long unixNow)
         => (gift.ExpiresAt == 0 || gift.ExpiresAt > unixNow)
-            && gift.RemainingShares > 0 && !gift.Takers.Any(t => t.CharacterId == id)
-            && GiftPool(gift) >= gift.RemainingShares * 10L;
+            && gift.RemainingShares > 0 && GiftPool(gift) >= gift.RemainingShares * 10L;
 
     private static int CountTakableHongbaos(Client110GuildRecord rec, ushort characterId, long unixNow)
     {
@@ -1120,28 +1122,43 @@ public static class Client110GuildSocialExtModule
             .DistinctBy(p => p.Session)
             .ToArray();
 
+        var targets = new List<(RouteContext Peer, SessionSnapshot Snapshot, ushort CharacterId)>();
         foreach (var peer in peers)
         {
             var snapshot = peer.Session.Snapshot;
-            if (!snapshot.Active)
-                continue;
-
-            var account = snapshot.Get<LocalAccountSnapshot>();
-            if (account is not { Selected: { Gameplay.Initialized: true } member }
+            if (!snapshot.Active
+                || snapshot.Get<LocalAccountSnapshot>() is not { Selected: { Gameplay.Initialized: true } member } account
                 || member.Gameplay.Guild?.Id != guildId
                 || members is not null && !members.Contains(member.Id)
                 || !LocalEntryRules.Owns(account, peer.Session.Id))
-            {
                 continue;
+            targets.Add((peer, snapshot, member.Id));
+        }
+
+        if (targets.Count == 0) return;
+        // A persistent Read loads the entire snapshot. Use one committed view for every recipient.
+        var counts = extStore.Read(guildId, now, rec =>
+        {
+            var taken = new Dictionary<ushort, int>();
+            var seen = new HashSet<ushort>();
+            int available = 0;
+            foreach (var gift in rec.Hongbaos)
+            {
+                if (!Available(gift, unixNow)) continue;
+                available++;
+                seen.Clear();
+                foreach (var taker in gift.Takers)
+                    if (seen.Add(taker.CharacterId))
+                        taken[taker.CharacterId] = taken.GetValueOrDefault(taker.CharacterId) + 1;
             }
+            return targets.Select(t => t.CharacterId).Distinct().ToDictionary(id => id,
+                id => (available - taken.GetValueOrDefault(id), GetMemberTodayTakenCount(rec, id, todayKey)));
+        });
 
-            var (takableCount, todayTakenCount) = extStore.Read(
-                guildId,
-                now,
-                rec => (
-                    CountTakableHongbaos(rec, member.Id, unixNow),
-                    GetMemberTodayTakenCount(rec, member.Id, todayKey)));
-
+        foreach (var (peer, snapshot, id) in targets)
+        {
+            if (!Client110GuildRuntimeBridge.SameMember(snapshot, peer.Session)) continue;
+            var (takableCount, todayTakenCount) = counts[id];
             byte[] frame = PacketCodec.EncodeGame(
                 PacketDirection.ServerToClient,
                 0,

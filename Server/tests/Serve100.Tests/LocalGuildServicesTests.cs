@@ -126,14 +126,21 @@ internal static class LocalGuildServicesTests
             {write.Commit();f.Account=write.ProposedAccount;f.Assets=write.ProposedAssets;cargo=write.Cargo;}
             account=f.Account;assets=f.Assets;
         }
+        Guid databaseId;
         await using(var db=await database.Factory.OpenAsync(default))
         {
+            databaseId=(await MySqlSchemaMigrations.ReadStateAsync(db,null,"",default))!.DatabaseId;
             using var command=db.CreateCommand();command.CommandText=LocalGuildGrowthMySqlTests.RemoveProgressSql+"""
                 DROP TABLE local_guild_services;
                 ALTER TABLE local_entry_accounts DROP CHECK local_entry_accounts_chk_25,DROP COLUMN guild_services_format;
                 """;await command.ExecuteNonQueryAsync();command.CommandText=MySqlSchemaDefinition.GuildServicesTables.Single().CreateSql;await command.ExecuteNonQueryAsync();
+            await LocalGuildTests.RestoreServicesInventoryAsync(db,default);
+            await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.PreGuildServicesLocalEntry.Single(t=>t.Name=="local_entry_accounts"),default);
+            await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.GuildServicesTables.Single(),default);
         }
-        var state=await MySqlSchemaMigrations.PrepareAsync(database.Factory,["foundation","local-entry"],default);
+        await Check.ThrowsAsync<InvalidDataException>(()=>MySqlSchemaMigrations.PrepareAsync(database.Factory,["foundation","local-entry"],default));
+        var state=await MySqlSchemaMigrations.PrepareAsync(database.Factory,["foundation","local-entry"],default,databaseId,activeCloudOnly:true);
+        Check.Equal(databaseId,state.DatabaseId);
         await using(var lease=await MySqlWriteLease.AcquireAsync(database.Factory,state.DatabaseId,default))
         {
             var store=new MySqlStateStore(lease);store.BindGuildCargoPolicy(new CargoPolicy());
@@ -153,8 +160,12 @@ internal static class LocalGuildServicesTests
             Check.Equal("Saved",System.Text.Json.JsonSerializer.Deserialize<ImmutableDictionary<ushort,string>>((byte[])(await command.ExecuteScalarAsync())!)![account.Selected!.Id]);
             command.CommandText=LocalGuildGrowthMySqlTests.RemoveProgressSql+LocalGuildGrowthMySqlTests.RestoreOldMemoCheck+
                 "ALTER TABLE local_entry_accounts DROP CHECK local_entry_accounts_chk_25,DROP COLUMN guild_services_format";await command.ExecuteNonQueryAsync();
+            await LocalGuildTests.RestoreServicesInventoryAsync(db,default);
+            await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.PreGuildServicesLocalEntry.Single(t=>t.Name=="local_entry_accounts"),default);
+            await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.GuildServicesTables.Single(),default);
         }
         await Check.ThrowsAsync<InvalidDataException>(()=>MySqlSchemaMigrations.PrepareAsync(database.Factory,["foundation","local-entry"],default,state.DatabaseId));
+        await Check.ThrowsAsync<InvalidDataException>(()=>MySqlSchemaMigrations.PrepareAsync(database.Factory,["foundation","local-entry"],default,state.DatabaseId,activeCloudOnly:true));
         await using(var db=await database.Factory.OpenAsync(default))
         {
             using var command=db.CreateCommand();command.CommandText="SELECT notice FROM local_guild_services";Check.Equal("Preserved",(string)(await command.ExecuteScalarAsync())!);
@@ -162,6 +173,7 @@ internal static class LocalGuildServicesTests
             await command.ExecuteNonQueryAsync();
         }
         await Check.ThrowsAsync<InvalidDataException>(()=>MySqlSchemaMigrations.PrepareAsync(database.Factory,["foundation","local-entry"],default,state.DatabaseId));
+        await Check.ThrowsAsync<InvalidDataException>(()=>MySqlSchemaMigrations.PrepareAsync(database.Factory,["foundation","local-entry"],default,state.DatabaseId,activeCloudOnly:true));
     }
     private sealed class CargoPolicy:ILocalGuildCargoPolicy
     {

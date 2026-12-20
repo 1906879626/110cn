@@ -57,6 +57,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B473 guild hall payload survives movement between frames", () => HallFrames(false));
         yield return ("110CN B474 guild stale master projection cannot replace current grade", () => GradeProjection(true));
         yield return ("110CN B474 guild rostered officer still receives management updates", () => GradeProjection(false));
+        yield return ("110CN B475 guild multi recipient gift counts share one detached snapshot", () => PacketReads(true));
+        yield return ("110CN B475 guild single recipient count needs only one read", () => PacketReads(false));
     }
 
     private static void ChangeAfterFirstFrame(GuildClient player, bool switchActor)
@@ -70,6 +72,19 @@ internal static partial class LocalGuildTests
             if (player.Frames.Count == 1)
                 await player.Select(player.Account with { Selected = next, Characters = [next] });
         }};
+    }
+
+    private sealed class GiftSnapshots : IClient110GuildPersistence
+    {
+        private Client110GuildPersistenceSnapshot _state = new();
+        public int Reads { get; private set; }
+        public void Initialize(Func<Client110GuildPersistenceSnapshot> import) => _state = import();
+        public Client110GuildPersistenceSnapshot Read()
+        {
+            Reads++;
+            return Client110GuildSnapshotDocument.Read(Client110GuildSnapshotDocument.Write(_state));
+        }
+        public T Mutate<T>(Func<Client110GuildPersistenceSnapshot, T> mutator) => mutator(_state);
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -420,5 +435,27 @@ internal static partial class LocalGuildTests
         await Manage(player, guild, 740, [3, 52, 18, 0, 0]);
         Check.Equal(!changed, peer.Frames.Any(f => f.Opcode == 70));
         Check.Equal(1, player.Frames.Count(f => f.Opcode == 70));
+    }
+
+    private static async Task PacketReads(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        await using var peer = new GuildClient();
+        await SelectPeer(peer);
+        if (changed) player.Context = player.Context with { OnlinePeers = () => [peer.Context] };
+        var snapshots = new GiftSnapshots();
+        var ext = new Client110GuildStateStore(persistence: snapshots);
+        ext.Mutate(7, GuildNow, rec =>
+        {
+            rec.Hongbaos.Add(new() { HongbaoId = 81, TotalRewardAmount = 250, TotalShares = 5, RemainingShares = 4,
+                Takers = [new() { CharacterId = 3, Amount = 50 }], ExpiresAt = uint.MaxValue });
+            return Client110GuildStateStore.EnsureMember(rec, 3, "Peer", GuildNow).HongbaoTodayTakenCount = 2;
+        });
+        var handler = Client110GuildSocialExtModule.Routes(ext, null, () => GuildNow).Single(r => r.Key.Opcode == 1297).Value;
+        await handler.HandleAsync(LocalGuildGrowthHostTests.Packet(1297, 11, GiftRequest()), player.Context, default);
+        Check.Equal(1, snapshots.Reads);
+        Check.Bytes(Client110GuildSocialExtPackets.TakableHongbaoCountNotice(2, 0), player.Frames.Single(f => f.Opcode == 1256).Body);
+        if (changed) Check.Bytes(Client110GuildSocialExtPackets.TakableHongbaoCountNotice(1, 2), peer.Frames.Single().Body);
     }
 }

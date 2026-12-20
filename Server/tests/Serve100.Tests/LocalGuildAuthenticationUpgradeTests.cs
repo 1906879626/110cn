@@ -10,6 +10,22 @@ internal static class LocalGuildAuthenticationUpgradeTests
         yield return("Registered cloud authentication preflights exact services-v1 memo and medal schemas and preserves populated local guild assets",ServicesV1);
         yield return("Pristine unregistered services-v1 cloud authentication upgrades exact empty guild tables and first-writer policy",PristineServicesV1);
     }
+    private static async Task VerifyAuthenticationAndUpgradeAsync(MySqlTestDatabase database,MySqlConnector.MySqlConnection db,
+        MySqlStorageState extended,CancellationToken token)
+    {
+        // Authentication must upgrade guild tables and medals itself. Verify this
+        // before the separate stopped upgrade publishes the newer slot ranges.
+        foreach(string name in new[]{"local_entry_accounts","local_guild_services"})
+            await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.ForModule("local-entry").Single(t=>t.Name==name),token);
+        foreach(var table in MySqlSchemaDefinition.GuildProgressTables)
+            await MySqlSchemaValidator.ValidateTableAsync(db,table,token);
+        foreach(string name in new[]{"local_item_assets","local_weapon_assets"})
+            await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.BeforeExtendedCargo.Single(t=>t.Name==name),token);
+        Check.Equal(extended,await MySqlSchemaMigrations.EnableCloudAuthenticationAsync(database.Factory,extended.DatabaseId,token));
+        await Check.ThrowsAsync<InvalidDataException>(()=>MySqlSchemaMigrations.ValidateBusinessTablesAsync(db,extended.Modules,token));
+        Check.Equal(extended,await MySqlSchemaMigrations.PrepareAsync(database.Factory,extended.Modules.Split(','),token,
+            extended.DatabaseId,activeCloudOnly:true));
+    }
     private static async Task ServicesV1()
     {
         using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(90));var token=deadline.Token;
@@ -38,6 +54,7 @@ internal static class LocalGuildAuthenticationUpgradeTests
         using var sql=db.CreateCommand();
         sql.CommandText=LocalGuildGrowthMySqlTests.RemoveProgressSql+LocalGuildGrowthMySqlTests.RestoreOldMemoCheck;
         await sql.ExecuteNonQueryAsync(token);
+        await LocalGuildTests.RestoreServicesInventoryAsync(db,token);
         foreach(string name in new[]{"local_entry_accounts","local_guild_services","local_item_assets"})
             await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.PreGuildProgressLocalEntry.Single(table=>table.Name==name),token);
         sql.CommandText="SELECT COUNT(*) FROM local_entry_accounts WHERE account<>'local'";
@@ -45,6 +62,7 @@ internal static class LocalGuildAuthenticationUpgradeTests
         var state=(await MySqlSchemaMigrations.ReadStateAsync(db,null,"",token))!;
         var extended=await MySqlSchemaMigrations.EnableCloudAuthenticationAsync(database.Factory,state.DatabaseId,token);
         Check.Equal(state with{Modules=CloudAccountSchema.Manifest},extended);
+        await VerifyAuthenticationAndUpgradeAsync(database,db,extended,token);
         await MySqlSchemaMigrations.ValidateBusinessTablesAsync(db,extended.Modules,token);
         Check.Equal(extended,await MySqlSchemaMigrations.EnableCloudAuthenticationAsync(database.Factory,state.DatabaseId,token));
         sql.CommandText="SELECT COUNT(*) FROM accounts";Check.Equal(0L,Convert.ToInt64(await sql.ExecuteScalarAsync(token)));
@@ -71,6 +89,7 @@ internal static class LocalGuildAuthenticationUpgradeTests
         await using var db=await database.Factory.OpenAsync(token);using var sql=db.CreateCommand();
         sql.CommandText=LocalGuildGrowthMySqlTests.RemoveProgressSql+LocalGuildGrowthMySqlTests.RestoreOldMemoCheck;
         await sql.ExecuteNonQueryAsync(token);
+        await LocalGuildTests.RestoreServicesInventoryAsync(db,token);
         foreach(string name in new[]{"local_entry_accounts","local_guild_services","local_item_assets"})
             await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.PreGuildProgressLocalEntry.Single(table=>table.Name==name),token);
         sql.CommandText="SELECT (SELECT COUNT(*) FROM local_guilds)+(SELECT COUNT(*) FROM local_guild_services)+(SELECT COUNT(*) FROM local_item_assets)";
@@ -79,6 +98,7 @@ internal static class LocalGuildAuthenticationUpgradeTests
         Check.Equal(1L,state.WriterGeneration);Check.Equal(MySqlReleaseInitialization.Manifest,state.Modules);
         var extended=await MySqlSchemaMigrations.EnableCloudAuthenticationAsync(database.Factory,state.DatabaseId,token);
         Check.Equal(state with{Modules=CloudAccountSchema.Manifest},extended);
+        await VerifyAuthenticationAndUpgradeAsync(database,db,extended,token);
         await MySqlSchemaMigrations.ValidateBusinessTablesAsync(db,extended.Modules,token);
         Check.Equal(extended,await MySqlSchemaMigrations.EnableCloudAuthenticationAsync(database.Factory,state.DatabaseId,token));
         sql.CommandText="SELECT COUNT(*) FROM local_entry_accounts WHERE account='local' AND cera=1000000";
