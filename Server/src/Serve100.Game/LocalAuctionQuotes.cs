@@ -71,7 +71,7 @@ public static class LocalAuctionQuoteRules
         if(quantity>quote.Quantity)throw new InvalidDataException("Auction purchase quantity exceeds the quoted stock");
         if(quantity==0||quote.UnitPrice<=0||quote.UnitPrice>int.MaxValue/quantity||price!=quote.UnitPrice*quantity)
             throw new InvalidDataException("Auction purchase differs from the shown quote");
-        if(quote.ExpiresAt<=now||listing.Revision!=quote.Revision
+        if(quote.ExpiresAt<=now||listing.ExpiresAt!=quote.ExpiresAt||listing.Revision!=quote.Revision
             ||listing.Quantity!=quote.Quantity||listing.UnitPrice!=quote.UnitPrice||listing.ItemId!=itemId||listing.Subtype!=subtype)
             throw new InvalidDataException("Auction stock changed after its quoted search; search again");
         var recent=quote.Receipts.Add(new(requestSequence,requestedQuantity,quantity,price,quote.Revision){NativeRequestPosition=requestPosition});

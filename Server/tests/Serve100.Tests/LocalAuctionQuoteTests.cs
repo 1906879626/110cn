@@ -7,6 +7,8 @@ internal static class LocalAuctionQuoteTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B329 auction quote invalidates an altered deadline in either direction",()=>Run(()=>QuoteDeadline(true)));
+        yield return ("110CN B329 auction quote retains the original deadline after a partial fill",()=>Run(()=>QuoteDeadline(false)));
         yield return("Auction quotes consume one shown stock revision and replay without charging after unrelated changes",()=>Run(Replay));
         yield return("Auction quotes reject stale stock price owner and currency until an explicit fresh search",()=>Run(Rejects));
         yield return("Auction searches fence earlier purchase frames while native ushort sequence wrap remains valid",()=>Run(SearchFence));
@@ -106,5 +108,20 @@ internal static class LocalAuctionQuoteTests
         Check.True(!next.Replayed);Check.Equal(2,next.Quotes.Entries[listing.Id].Receipts.Length);
         Check.True(LocalAuctionQuoteRules.Resolve(next.Quotes,account,changed with{Quantity=8,Revision=2},1,100,110,0,200,101,101).Replayed);
         Check.Throws<InvalidDataException>(()=>LocalAuctionQuoteRules.Resolve(page,account,listing,1,100,110,0,200,101,101,false));
+    }
+    private static void QuoteDeadline(bool changed)
+    {
+        var account=Account();var listing=Listing();
+        var first=LocalAuctionQuoteRules.Issue(account,[listing]);
+        var page=LocalAuctionQuoteRules.Resolve(first,account,listing,1,100,110,0,200,1).Quotes;
+        var remainder=listing with {Revision=1,Quantity=9};
+        LocalAuctionQuoteDecision Buy(long end)=>LocalAuctionQuoteRules.Resolve(page,account,
+            remainder with {ExpiresAt=end},2,200,110,0,201,2);
+        if(changed)
+        {
+            Check.Throws<InvalidDataException>(()=>Buy(900));
+            Check.Throws<InvalidDataException>(()=>Buy(1001));
+        }
+        else Check.Equal(2u,Buy(listing.ExpiresAt).Quantity);
     }
 }
