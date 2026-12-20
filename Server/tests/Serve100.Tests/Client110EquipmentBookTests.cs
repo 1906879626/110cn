@@ -16,6 +16,8 @@ public static class Client110EquipmentBookTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B237 legacy fusion reroll cannot write weapon options onto armor", () => ScentRollTarget(false));
+        yield return ("110CN B237 legacy fusion reroll accepts a weapon carrying a scent", () => ScentRollTarget(true));
         yield return ("110CN B236 fusion cannot consume a donor carrying another film", () => FusionDonorFilm(true));
         yield return ("110CN B236 fusion transfers all three options from a plain Bakal donor", () => FusionDonorFilm(false));
         yield return ("110CN B235 fusion exchange skips an unopened bag row", () => FusionExchangeSource(0));
@@ -1323,6 +1325,28 @@ public static class Client110EquipmentBookTests
             var changed = LocalItemRules.All(Plan().Assets).Single();
             Check.True(changed.InstanceId == target.InstanceId && changed.Attributes.Amalgamation?.SourceTemplateId == 101001067);
             Check.Bytes([15, 42, 120], changed.Raw119.AsSpan(0x72, 3).ToArray());
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task ScentRollTarget(bool weapon)
+    {
+        var target = weapon
+            ? MakeEquip(101001101, 0, 9, LocalItemKind.Weapon, 12, 100,
+                fusion: new LocalAmalgamationState(LocalAmalgamationCore.ScentTemplateId), bakalOpt0: 1, bakalOpt1: 2)
+            : MakeEquip(100050882, 0, 9, LocalItemKind.Equipment, 14, 100,
+                fusion: new LocalAmalgamationState(100230903));
+        var account = ReadyAccount();
+        var before = MakeAssets(account, 0, target, MakeStack(10316031, 121, 10));
+        LocalAssetsRules.Validate(before, account);
+        var cmd = new LocalClient110FusionRerollCommand(1, 9, 0, 0, 121);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, cmd, new FakeGrowthCatalog(), 1_700_000_000, 7);
+        if (!weapon) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var rows = LocalItemRules.All(Plan().Assets);
+            Check.Equal(9u, rows.Single(row => row.Slot == 121).Count);
+            Check.Bytes([8, 1], rows.Single(row => row.InstanceId == target.InstanceId).Raw119.AsSpan(0x72, 2).ToArray());
         }
         return Task.CompletedTask;
     }

@@ -716,8 +716,9 @@ public static partial class LocalClient110GrowthRules
             ?? throw new InvalidDataException("Fusion reroll target is absent");
         if (target.Attributes.Locked)
             throw NativeError(214, "Fusion reroll target is locked");
-        if (target.Attributes.Amalgamation is not { Group: 0 })
-            throw new InvalidDataException("Legacy fusion reroll cannot replace modern fusion options");
+        if (target.Template.Kind != LocalItemKind.Weapon
+            || target.Attributes.Amalgamation is not { Group: 0, SourceTemplateId: LocalAmalgamationCore.ScentTemplateId })
+            throw new InvalidDataException("Legacy fusion reroll requires a weapon with a Siroco scent");
 
         var mat = rows.SingleOrDefault(r => r.Location == 0 && r.Slot == cmd.MaterialSlot)
             ?? throw new InvalidDataException("Fusion reroll material is absent");
