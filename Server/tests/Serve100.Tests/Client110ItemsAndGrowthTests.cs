@@ -20,6 +20,10 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B310 fixed epic cannot receive a custom option", () => TransmitTemplate(true, false, false));
+        yield return ("110CN B310 overlapping fixed option cannot be donated as custom", () => TransmitTemplate(false, true, false));
+        yield return ("110CN B310 transfer stops when the target pool is missing", () => TransmitTemplate(false, false, true));
+        yield return ("110CN B310 two custom coats transfer a shared option for one fee", () => TransmitTemplate(false, false, false));
         yield return ("110CN B309 fixed option coat cannot be rerolled from a common pool", () => CrystalEquipmentKind(100090737));
         yield return ("110CN B309 resonance material cannot be converted with a crystal", () => CrystalEquipmentKind(100051162));
         yield return ("110CN B309 custom gear still receives a four option roll", () => CrystalEquipmentKind(10510001));
@@ -5204,6 +5208,26 @@ public static class Client110ItemsAndGrowthTests
             Check.Equal(1u, after.Single(row => row.Slot == 65).Count);
             Check.True(after.Single(row => row.Slot == 9).Attributes.Epic110Options
                 is { OptionExp: 123, Option0: > 0, Option1: > 0, Option2: > 0, Option3: > 0 });
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task TransmitTemplate(bool fixedTarget, bool fixedDonor, bool missingPool)
+    {
+        var target = fixedTarget ? MakeEquipment(0, 9, 100090737, 14, 105, new(100, 7, 8, 44036, 40003))
+            : MakeEquipment(0, 9, 100051112, 14, 105, new(100, 40001, 40002, 40009, 40004));
+        var donor = fixedDonor ? MakeEquipment(0, 10, 100090737, 14, 105)
+            : MakeEquipment(0, 10, 100051112, 14, 105, new(100, 40005, 40006, 40007, 40008));
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [target, donor]);
+        var request = new LocalClient110OptionTransmitCommand(1, 0, 9, target.Template.TemplateId, 0, 10, donor.Template.TemplateId, 3, 0, 0);
+        var catalog = new CustomCollectionTestCatalog { MissingOptions = missingPool };
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, catalog, 1_750_000_000, 2);
+        if (fixedTarget || fixedDonor || missingPool) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var result = Plan().Assets;
+            Check.Equal(50_000L, result.Gold);
+            Check.True(result.Items.Single().Attributes.Epic110Options is { Option0: 40008, TransferredMask: 1 });
         }
         return Task.CompletedTask;
     }

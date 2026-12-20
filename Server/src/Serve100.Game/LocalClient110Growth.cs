@@ -691,6 +691,7 @@ public static partial class LocalClient110GrowthRules
         var target = rows.SingleOrDefault(r => r.Location == cmd.TargetList && r.Slot == cmd.TargetSlot)
             ?? throw new InvalidDataException("Option transmit target equipment is absent");
         RequireGrowthEquipment(target, cmd.TargetItemId);
+        RequireCustomOptionTemplate(target, catalog);
         if (target.Location == 0 && !LocalItemQuickSlots.OpenInventory(target, before)
             || target.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(target, now))
             throw new InvalidDataException("Option transmit target is inaccessible, locked or expired");
@@ -715,6 +716,7 @@ public static partial class LocalClient110GrowthRules
             var material = rows.SingleOrDefault(r => r.Location == 0 && r.Slot == cmd.MaterialSlot)
                 ?? throw new InvalidDataException("Option transmit material equipment is absent");
             RequireGrowthEquipment(material, cmd.MaterialItemId);
+            RequireCustomOptionTemplate(material, catalog);
             if (material.InstanceId == target.InstanceId || material.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(material, now))
                 throw new InvalidDataException("Option transmit material is locked, expired or identical to target");
             if (!LocalItemQuickSlots.OpenInventory(material, before) || material.Attributes.Amalgamation is not null)
@@ -733,7 +735,7 @@ public static partial class LocalClient110GrowthRules
                 nextGameplay, material, catalog, excludeOptionSlot: cmd.MaterialOptionSlot);
         }
 
-        if (!validPool.IsDefaultOrEmpty && !validPool.Contains(incomingOptionId))
+        if (validPool.IsDefaultOrEmpty || !validPool.Contains(incomingOptionId))
             throw new InvalidDataException("Transferred option is not valid for the target equipment");
 
         long goldCost = 0;
