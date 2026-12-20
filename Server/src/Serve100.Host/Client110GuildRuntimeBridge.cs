@@ -66,12 +66,16 @@ internal static class Client110GuildRuntimeBridge
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet,RouteContext context,CancellationToken token)
         {
             var result=await inner.HandleAsync(packet,context,token);
+            var original = context.Session.Snapshot;
             if(context.Client110Bridge && result.Outcome=="LocalEntryTownAreaChanged" &&
-               context.Session.Snapshot.Get<LocalAccountSnapshot>() is
+               original.Get<LocalAccountSnapshot>() is
                    { Phase:LocalEntryPhase.TownReady, Selected:{Town:8,Gameplay.Guild:not null} } account)
             {
                 var guild=guilds==null?null:await guilds.ReadGuildAsync(account,token);
-                await Client110GuildHallModule.ProjectTownHallAsync(context,guild,store,packet.Sequence,token);
+                if (SameMember(original, context.Session)
+                    && context.Session.Snapshot.Get<LocalAccountSnapshot>() is { Phase: LocalEntryPhase.TownReady, Selected.Town: 8 }
+                    && (guilds is null || guild is not null))
+                    await Client110GuildHallModule.ProjectTownHallAsync(context,guild,store,packet.Sequence,token);
             }
             return result;
         }

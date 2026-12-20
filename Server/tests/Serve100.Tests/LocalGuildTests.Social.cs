@@ -51,6 +51,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B470 guild spaces around valid gift commands are preserved", () => ChatText(false));
         yield return ("110CN B471 guild other hall station cannot trigger trainer cooldown", () => TrainerStation(true));
         yield return ("110CN B471 guild trainer still accepts native zero station", () => TrainerStation(false));
+        yield return ("110CN B472 guild leaving town eight stops delayed hall entry", () => HallEntry(true));
+        yield return ("110CN B472 guild position change in hall keeps entry sync", () => HallEntry(false));
     }
 
     private static void ChangeAfterFirstFrame(GuildClient player, bool switchActor)
@@ -365,5 +367,23 @@ internal static partial class LocalGuildTests
         var member = player.Store.Read(7, GuildNow, rec => rec.Members[2]);
         Check.Equal(changed ? (byte)2 : (byte)3, member.TrainerBuffStates[0]);
         Check.Equal(changed ? 0L : GuildNow.ToUnixTimeSeconds(), member.LastTrainerSwitchAt);
+    }
+
+    private static async Task HallEntry(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var atHall = player.Account.Selected! with { Town = 8 };
+        await player.Select(player.Account with { Selected = atHall, Characters = [atHall] });
+        var next = atHall with { Town = changed ? (ushort)1 : (ushort)8, X = 88 };
+        var store = new SelectedGuildStore(player.Guild,
+            () => player.Select(player.Account with { Selected = next, Characters = [next] }));
+        var builder = new RouteTableBuilder();
+        builder.AddUnique(RouteTableBuilder.GameKey(36), new InnerRoute(() => Task.CompletedTask, "LocalEntryTownAreaChanged"), "Area");
+        Client110GuildRuntimeBridge.Apply(builder, player.Store, store);
+        await builder.Build().Single(r => r.Key.Opcode == 36).Value.HandleAsync(
+            LocalGuildGrowthHostTests.Packet(36, 8, new byte[25]), player.Context, default);
+        Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1819));
+        Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1822));
     }
 }
