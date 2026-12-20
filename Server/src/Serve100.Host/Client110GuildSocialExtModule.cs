@@ -155,6 +155,7 @@ public static class Client110GuildSocialExtModule
         long unixNow = resolvedNow.ToUnixTimeSeconds();
         uint guildId = membership.Id;
 
+        bool exhausted = false;
         var outcome = extStore.Mutate(
             guildId,
             resolvedNow,
@@ -208,6 +209,7 @@ public static class Client110GuildSocialExtModule
                     return new Client110HongbaoTakeResult(false, 0, "", 0, member.GuildCoin,
                         currentTakable, member.HongbaoTodayTakenCount, "公会硬币余额空间不足，暂时无法领取红包。");
                 target.RemainingShares = (byte)Math.Max(0, target.RemainingShares - 1);
+                exhausted = target.RemainingShares == 0;
                 target.Takers.Add(new Client110GuildHongbaoTakeRow
                 {
                     CharacterId = character.Id,
@@ -242,6 +244,9 @@ public static class Client110GuildSocialExtModule
                 (0, Client110GuildSocialExtPackets.TakableHongbaoCountNoticeOpcode,
                     Client110GuildSocialExtPackets.TakableHongbaoCountNotice(outcome.RemainingTakableCount, outcome.TodayTakenCount))
             ], token);
+            if (exhausted)
+                await BroadcastTakableHongbaoCountAsync(context, extStore, guildId, resolvedNow, sequence, token,
+                    includeOrigin: false);
         }
 
         await SendAnnouncementAsync(context, outcome.Message, token);
@@ -1053,13 +1058,15 @@ public static class Client110GuildSocialExtModule
         uint guildId,
         DateTimeOffset now,
         ushort sequence,
-        CancellationToken token)
+        CancellationToken token,
+        bool includeOrigin = true)
     {
         long unixNow = now.ToUnixTimeSeconds();
         uint todayKey = Client110GuildRules.CurrentDayKey(now);
 
         var peers = (origin.OnlinePeers?.Invoke() ?? [])
             .Append(origin)
+            .Where(peer => includeOrigin || peer.Session != origin.Session)
             .DistinctBy(p => p.Session)
             .ToArray();
 

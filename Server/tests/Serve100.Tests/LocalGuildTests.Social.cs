@@ -15,6 +15,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B452 guild exact gift minimum pays one share", () => PacketPool(false));
         yield return ("110CN B453 guild listed undated gift can be taken once", () => PacketExpiry(true));
         yield return ("110CN B453 guild expired dated gift remains unavailable", () => PacketExpiry(false));
+        yield return ("110CN B454 guild last claim refreshes other online guild members", () => PacketLastShare(true));
+        yield return ("110CN B454 guild partial claim refreshes only the claimant", () => PacketLastShare(false));
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -59,5 +61,26 @@ internal static partial class LocalGuildTests
         Check.Equal(0, result.RemainingTakableCount);
         var repeat = await Client110GuildSocialExtModule.TryTakeLatestHongbaoAsync(player.Context, player.Store, 12, default, GuildNow);
         Check.False(repeat.Success);
+    }
+
+    private static async Task PacketLastShare(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        await using var peer = new GuildClient();
+        await SelectPeer(peer);
+        player.Context = player.Context with { OnlinePeers = () => [peer.Context, player.Context] };
+        SeedHongbao(player);
+        if (changed) player.Store.Mutate(7, GuildNow, rec =>
+        {
+            var gift = rec.Hongbaos.Single();
+            for (ushort id = 10; id < 14; id++) gift.Takers.Add(new() { CharacterId = id, Amount = 50 });
+            return gift.RemainingShares = 1;
+        });
+        var result = await Client110GuildSocialExtModule.TryTakeLatestHongbaoAsync(player.Context, player.Store, 11, default, GuildNow);
+        Check.True(result.Success);
+        Check.Equal(1, player.Frames.Count(f => f.Opcode == 1256));
+        Check.Equal(changed ? 1 : 0, peer.Frames.Count(f => f.Opcode == 1256));
+        if (changed) Check.Bytes(Client110GuildSocialExtPackets.TakableHongbaoCountNotice(0, 0), peer.Frames.Single().Body);
     }
 }
