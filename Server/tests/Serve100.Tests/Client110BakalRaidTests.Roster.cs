@@ -463,4 +463,25 @@ public static partial class Client110BakalRaidTests
         Check.Equal(!changed, first());
         Check.True(peers.Queued.Last(x => x.Opcode == 7).Guard());
     }
+
+    private static async Task DeclineRecipient397(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        await using var b = await CreateHarnessAsync(82, 152, 2, options, coordinator);
+        await RosterSelect(b, 1002, 1);
+        var peers = new BakalRosterPeers();
+        var captain = peers.Connect(a);
+        var other = peers.Connect(b);
+
+        await RosterRequest(coordinator, other, leader.CharacterId);
+        await RosterReply(coordinator, captain, 1002, accept: false);
+        var decline = peers.Queued.Single(x => x.Opcode == 8).Guard;
+        if (changed) await RosterSelect(b, 1002, 2);
+        Check.Equal(!changed, decline());
+    }
 }

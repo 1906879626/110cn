@@ -22,6 +22,8 @@ public static partial class Client110BakalRaidTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B397 DeclineRecipient blocks a delayed decline after reselect", () => DeclineRecipient397(true));
+        yield return ("110CN B397 Original applicant receives the decline", () => DeclineRecipient397(false));
         yield return ("110CN B396 RecruitFrame obsolete popup is dropped after a replacement", () => RecruitFrame396(true));
         yield return ("110CN B396 Current popup remains deliverable", () => RecruitFrame396(false));
         yield return ("110CN B395 QueueRefusal withdraws the undelivered recruitment", () => QueueRefusal395(true));

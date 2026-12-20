@@ -569,6 +569,8 @@ public static partial class Client110BakalRaidModule
             bool callerWasLeader = false;
             bool declined = false;
             Guid declinedNotifySessionId = Guid.Empty;
+            LocalCommerceOwnerScope? declineRecipient = null;
+            var senderScope = RecruitSelection(context);
             byte[]? n578CreatedForNew = null;
             byte[]? n578Members = null;
             byte[]? n577List = null;
@@ -599,6 +601,7 @@ public static partial class Client110BakalRaidModule
                         ownRaid.PendingApplicants.Remove(req.TargetUid);
                         declined = true;
                         declinedNotifySessionId = candidate.SessionId;
+                        declineRecipient = candidate.Selection;
                     }
                     else if (_sessionToRaidId.ContainsKey(candidate.SessionId))
                     {
@@ -674,6 +677,8 @@ public static partial class Client110BakalRaidModule
                         targetRaid.PendingApplicants.Remove(caller.Id);
                         declined = true;
                         declinedNotifySessionId = targetRaid.LeaderSessionId;
+                        if (context.OnlinePeer(declinedNotifySessionId) is { } leader)
+                            declineRecipient = RecruitSelection(leader);
                     }
                     else if (targetRaid.Members.Count >= MaxRaidMembers)
                     {
@@ -720,7 +725,8 @@ public static partial class Client110BakalRaidModule
                 {
                     enqueueDecline(
                         [EncodeNotice(8, 0, LocalRaidRecruitPackets.Declined(caller.Id, 0))],
-                        () => peer.Session.Snapshot.Active);
+                        () => declineRecipient is not null && declineRecipient == RecruitSelection(peer)
+                            && senderScope is not null && senderScope == RecruitSelection(context));
                 }
                 return new(callerWasLeader ? "Client110BakalApplicantDeclined" : "Client110BakalInviteDeclined",
                     $"target={req.TargetUid}");
