@@ -1088,20 +1088,7 @@ public static class Client110GuildSocialExtModule
                 continue;
             }
 
-            Guid ownerGuid = account.OwnerGuid;
-            long epoch = account.Epoch;
-            ushort charId = member.Id;
-            bool StillValid()
-            {
-                var currentSnap = peer.Session.Snapshot;
-                var currentAcc = currentSnap.Get<LocalAccountSnapshot>();
-                return currentSnap.Active
-                    && currentAcc is { Selected: { } curChar }
-                    && currentAcc.OwnerGuid == ownerGuid
-                    && currentAcc.Epoch == epoch
-                    && curChar.Id == charId
-                    && curChar.Gameplay.Guild?.Id == guildId;
-            }
+            bool StillValid() => Client110GuildRuntimeBridge.SameMember(snapshot, peer.Session);
 
             if (peer.TrySendBatch is { } enqueueBatch)
             {

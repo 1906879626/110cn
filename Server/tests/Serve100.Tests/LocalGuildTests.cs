@@ -88,6 +88,8 @@ internal static class LocalGuildTests
         yield return("110CN B254 guild new officer request may change the same grade again",()=>PermissionReplay(true));
         yield return("110CN B255 guild cargo history keeps the original guild across a response switch",()=>CargoActor(true));
         yield return("110CN B255 guild cargo history records the current depositor once",()=>CargoActor(false));
+        yield return("110CN B256 guild queued packet count expires when a character ID is reused",()=>PacketNotice(true));
+        yield return("110CN B256 guild queued packet count tolerates movement",()=>PacketNotice(false));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -672,6 +674,24 @@ internal static class LocalGuildTests
         var row = player.Store.Read(7, GuildNow, rec => rec.CargoHistory.Single());
         Check.Equal("Cinema", row.CharacterName);
         Check.Equal(2u, row.Count);
+    }
+
+    private static async Task PacketNotice(bool replaced)
+    {
+        await using var player = new GuildClient();
+        await using var peer = new GuildClient();
+        await player.Select();
+        await SelectPeer(peer);
+        var pending = new List<Func<bool>>();
+        peer.Context = peer.Context with { TrySendProjection = (_, guard, _) => { pending.Add(guard); return true; } };
+        player.Context = player.Context with { OnlinePeers = () => [peer.Context] };
+        await Social(player, 1297, GiftRequest());
+        Check.True(pending.Single()());
+        var account = peer.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+        var actor = account.Selected!;
+        var next = replaced ? actor with { Created = actor.Created + 1 } : actor with { X = 77 };
+        await peer.Select(account with { Selected = next, Characters = [next] });
+        Check.Equal(!replaced, pending.Single()());
     }
 
     private static Task Registration()
