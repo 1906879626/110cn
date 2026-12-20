@@ -128,7 +128,11 @@ public sealed record LocalPartyPreferences(byte KindRaw,byte TitleStyle,Immutabl
 
 public sealed record LocalPartyMember(LocalPartyIdentity Identity,byte Slot);
 public sealed record LocalPartyRoster(ushort Id,Guid Generation,long Version,Guid Leader,LocalPartyPreferences Settings,
-    ImmutableArray<LocalPartyMember> Members);
+    ImmutableArray<LocalPartyMember> Members)
+{
+    // Only changes on a transfer or succession, never on a routine settings edit.
+    public long LeadershipVersion {get;init;}
+}
 public sealed record LocalPartyInviteSelection(LocalPartyIdentity Sender,LocalPartyIdentity Target,
     LocalPartyRoster? SenderParty,LocalPartyRoster? TargetParty)
 {

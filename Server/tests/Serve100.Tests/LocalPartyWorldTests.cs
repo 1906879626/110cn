@@ -7,6 +7,10 @@ internal static class LocalPartyWorldTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B351 party applications survive a stable leadership edit", () => LeadershipChange(2,false));
+        yield return ("110CN B351 party application requires uninterrupted leadership", () => LeadershipChange(2,true));
+        yield return ("110CN B351 party expulsion requires uninterrupted leadership", () => LeadershipChange(1,true));
+        yield return ("110CN B351 party settings requires uninterrupted leadership", () => LeadershipChange(0,true));
         yield return ("Party world joins two through four real members in stable slots", JoinFour);
         yield return ("Party settings preserve members and enforce leader and capacity", Settings);
         yield return ("Party capacity shrink preserves a sparse two member roster's slot bounds", ()=>StableSlotCapacity(false));
@@ -31,6 +35,30 @@ internal static class LocalPartyWorldTests
         yield return ("Raid party identity admits only qualified Exile and Purgatory lobbies and fences reselection", RaidIdentity);
         yield return ("Raid party settings keep native type mode and endpoint scopes without creating ordinary teams", RaidSettings);
         yield return ("Party scope union preserves ordinary Evildom CN Exile and Purgatory modes capacities and invitation isolation", ScopeUnion);
+    }
+
+    private static async Task LeadershipChange(int action,bool handoff)
+    {
+        await using var world=new LocalPartyWorld();await using var a=await Player.Ready(1);
+        await using var b=await Player.Ready(2);await using var c=await Player.Ready(3);
+        var original=await Join(world,a,b);
+        var selected=world.ObserveInvite(c.Identity,b.Identity);
+        if(handoff)
+        {
+            var interim=(await world.TransferLeaderAsync(a.Identity,original,original.Members[1])).Roster!;
+            Check.True((await world.TransferLeaderAsync(b.Identity,interim,interim.Members[0])).Accepted);
+        }
+        else Check.True((await world.SetAsync(a.Identity,original.Settings with {TitleBytes=[65]})).Accepted);
+        var latest=world.For(a.Identity);
+        var result=action switch
+        {
+            0=>await world.SetCurrentAsync(a.Identity,original.Settings with {Capacity=2},original),
+            1=>await world.KickCurrentAsync(a.Identity,1,original),
+            _=>await world.InviteCurrentAsync(selected,7)
+        };
+        Check.Equal(!handoff,result.Accepted);
+        Check.True(ReferenceEquals(latest,world.For(a.Identity)));
+        Check.Equal(!handoff,world.InvitationFor(a.Session) is not null);
     }
 
     private static async Task ScopeUnion()

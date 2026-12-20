@@ -402,6 +402,7 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
 
         private static bool StillSelected(LocalPartyRoster? observed,LocalPartyRoster? current,LocalPartyIdentity identity)
             =>observed is null?current is null:current is not null&&observed.Leader==current.Leader
+                &&observed.LeadershipVersion==current.LeadershipVersion
                 &&SameMembership(observed,current,identity);
 
         // Settings changes preserve member instances. Leaving and rejoining the very same
@@ -437,7 +438,8 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
             if(party is null||!ReferenceEquals(party,expected)||party.Leader!=leader.Session.Id||!leader.IsCurrent()
                 ||target.Identity.Session.Id==party.Leader||!party.Members.Contains(target)||!target.Identity.IsCurrent())
                 return Reject("Leadership transfer requires the current leader and another ready member of the same roster");
-            var after=party with {Leader=target.Identity.Session.Id,Version=checked(party.Version+1)};
+            var after=party with {Leader=target.Identity.Session.Id,Version=checked(party.Version+1),
+                LeadershipVersion=checked(party.LeadershipVersion+1)};
             Publish(party,after);
             CleanInvitations();
             return new(true,"LeaderTransferred",Roster:after);
@@ -450,7 +452,7 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
             if(party is null||party.Leader!=leader.Session.Id)return Reject("Only the current leader may kick a member");
             var target=party.Members.FirstOrDefault(m=>m.Slot==slot);
             if(target is null||target.Identity.Session.Id==party.Leader)return Reject("Kick requires an occupied nonleader slot");
-            if(observed is not null&&(observed.Leader!=leader.Session.Id||!SameMembership(observed,party,leader)
+            if(observed is not null&&(!StillSelected(observed,party,leader)
                 ||!ReferenceEquals(observed.Members.FirstOrDefault(m=>m.Slot==slot),target)))
                 return Reject("The original party membership changed");
             Remove(party,m=>m.Slot==slot);CleanInvitations();
@@ -514,6 +516,8 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
             LocalPartyRoster? after=members.IsEmpty?null:party with
             {
                 Members=members,Version=checked(party.Version+1),
+                LeadershipVersion=members.Any(m=>m.Identity.Session.Id==party.Leader)
+                    ?party.LeadershipVersion:checked(party.LeadershipVersion+1),
                 Leader=members.Any(m=>m.Identity.Session.Id==party.Leader)?party.Leader:members.MinBy(m=>m.Slot)!.Identity.Session.Id
             };
             // Invitations sent before the first teammate joined belong to this leadership tenure.
