@@ -103,8 +103,10 @@ public static class Client110GuildManageModule
                 uint coinCap = Client110GuildRules.GetGuildCoinCap(guardianLevel);
 
                 rec.Experience += AttendanceGuildExpReward;
-                rec.PublicFunds = (uint)Math.Min((ulong)fundsCap, (ulong)rec.PublicFunds + AttendancePublicFundsReward);
-                member.GuildCoin = (uint)Math.Min((ulong)coinCap, (ulong)member.GuildCoin + AttendanceGuildCoinReward);
+                uint funds = rec.PublicFunds < fundsCap ? Math.Min(AttendancePublicFundsReward, fundsCap - rec.PublicFunds) : 0;
+                uint coins = member.GuildCoin < coinCap ? Math.Min(AttendanceGuildCoinReward, coinCap - member.GuildCoin) : 0;
+                rec.PublicFunds += funds;
+                member.GuildCoin += coins;
 
                 // 缩短当前正在升级的大厅 NPC 剩余时间 1 小时
                 foreach (var npc in rec.Npcs.Values)
@@ -127,8 +129,8 @@ public static class Client110GuildManageModule
                     Timestamp = unix,
                     ReasonType = 1, // 1 = 签到
                     CharacterName = actor.Name,
-                    DeltaPoints = (int)AttendanceGuildCoinReward,
-                    DeltaFunds = (int)AttendancePublicFundsReward,
+                    DeltaPoints = (int)coins,
+                    DeltaFunds = (int)funds,
                     DeltaExperience = (int)AttendanceGuildExpReward
                 });
                 if (rec.MileageHistory.Count > Client110GuildRules.MaxMileageHistoryCount)

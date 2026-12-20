@@ -82,6 +82,8 @@ internal static class LocalGuildTests
         yield return("110CN B251 guild recommendations retain an existing guild",()=>Recommendations(true));
         yield return("110CN B252 guild first ranking query includes guild with no extension row",()=>DetachedRanking(false));
         yield return("110CN B252 guild existing ranking entry appears once",()=>DetachedRanking(true));
+        yield return("110CN B253 guild attendance history reports only the room left under both caps",()=>AttendanceCredit(7));
+        yield return("110CN B253 guild attendance with room reports the full award",()=>AttendanceCredit(100));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -617,6 +619,26 @@ internal static class LocalGuildTests
         await routes[1499].HandleAsync(LocalGuildGrowthHostTests.Packet(1499, 2, [0, 0, 1, 0]), player.Context, default);
         Check.Equal(86, player.Frames.Last().Body.Length);
         Check.Equal(7u, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Last().Body.AsSpan(6)));
+    }
+
+    private static async Task AttendanceCredit(uint room)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        uint funds = Client110GuildRules.GetPublicFundsCap(1) - room;
+        uint coins = Client110GuildRules.GetGuildCoinCap(1) - room;
+        player.Store.Mutate(7, GuildNow, rec =>
+        {
+            rec.PublicFunds = funds;
+            return Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", GuildNow).GuildCoin = coins;
+        });
+        await Client110GuildManageModule.ProjectTownEntryAsync(player.Context, player.Guild, player.Store, 1, default, GuildNow);
+        var guild = player.Store.Read(7, GuildNow, rec => rec);
+        var row = guild.MileageHistory.Single();
+        Check.Equal((int)room, row.DeltaFunds);
+        Check.Equal((int)Math.Min(50u, room), row.DeltaPoints);
+        Check.Equal(funds + (uint)row.DeltaFunds, guild.PublicFunds);
+        Check.Equal(coins + (uint)row.DeltaPoints, guild.Members[2].GuildCoin);
     }
 
     private static Task Registration()
