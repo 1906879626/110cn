@@ -22,6 +22,8 @@ public static partial class Client110BakalRaidTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B396 RecruitFrame obsolete popup is dropped after a replacement", () => RecruitFrame396(true));
+        yield return ("110CN B396 Current popup remains deliverable", () => RecruitFrame396(false));
         yield return ("110CN B395 QueueRefusal withdraws the undelivered recruitment", () => QueueRefusal395(true));
         yield return ("110CN B395 Accepted queue retains the request", () => QueueRefusal395(false));
         yield return ("110CN B394 CreateRaid invalidates applications even after disband", () => CreateRaid394(true));

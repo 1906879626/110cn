@@ -455,7 +455,23 @@ public static partial class Client110BakalRaidModule
             var outbound = new List<byte[]>(actorFrames.Count + 1);
             outbound.AddRange(actorFrames);
             outbound.Add(n7Frame);
-            if (!enqueue(outbound, () => recipientPeer.Session.Snapshot.Active))
+            var leaderContext = isInvite ? context : recipientPeer;
+            var playerContext = isInvite ? recipientPeer : context;
+            var leaderScope = RecruitSelection(leaderContext);
+            bool RequestCurrent()
+            {
+                lock (_gate)
+                {
+                    return submitted is not null && submitted.Matches(playerContext)
+                        && leaderScope is not null && leaderScope == RecruitSelection(leaderContext)
+                        && _raidsByWireId.TryGetValue(targetWireRaidId, out var raid)
+                        && raid.StateRaw == RaidStateRecruiting && raid.LeaderSessionId == leaderContext.Session.Id
+                        && raid.FindMember(raid.LeaderSessionId) is { } head
+                        && head.CharacterId == leaderScope.CharacterId && head.Account == leaderScope.Account
+                        && ReferenceEquals(raid.PendingApplicants.GetValueOrDefault(submitted.CharacterId), submitted);
+                }
+            }
+            if (!enqueue(outbound, RequestCurrent))
             {
                 WithdrawUndelivered();
                 await SendAckAsync(context, packet, LocalRaidRecruitPackets.ApplyRejected(0), token);
