@@ -426,7 +426,8 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
             {
                 var before=fromParty??toParty!;var entrant=fromParty is null?from:to;
                 byte slot=Enumerable.Range(0,before.Settings.Capacity).Select(n=>(byte)n).First(n=>!before.Members.Any(m=>m.Slot==n));
-                roster=before with {Version=checked(before.Version+1),Members=before.Members.Add(new(entrant,slot)).OrderBy(m=>m.Slot).ToImmutableArray()};
+                roster=before with {Version=checked(before.Version+1),Members=before.Members.Add(new(entrant,slot)
+                    {AdmissionVersion=checked(before.Version+1)}).OrderBy(m=>m.Slot).ToImmutableArray()};
                 Publish(before,roster);
             }
             if(roster is null)return Reject("Party capacity or id space exhausted");
@@ -515,7 +516,8 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
             byte slot=preferredSlot<party.Settings.Capacity&&party.Members.All(m=>m.Slot!=preferredSlot)
                 ?preferredSlot
                 :Enumerable.Range(0,party.Settings.Capacity).Select(n=>(byte)n).First(n=>party.Members.All(m=>m.Slot!=n));
-            var after=party with {Version=checked(party.Version+1),Members=party.Members.Add(new(identity,slot)).OrderBy(m=>m.Slot).ToImmutableArray()};
+            var after=party with {Version=checked(party.Version+1),Members=party.Members.Add(new(identity,slot)
+                {AdmissionVersion=checked(party.Version+1)}).OrderBy(m=>m.Slot).ToImmutableArray()};
             Publish(party,after);
             CleanInvitations();
             return new(true,"Rejoined",Roster:after);

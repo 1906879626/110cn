@@ -30,6 +30,8 @@ public static class Client110HostPartyTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B374 party arbitration keeps confirmed direct paths through a leadership transfer", () => RepeatedArbitration(false));
+        yield return ("110CN B374 party arbitration does not reuse a settled path after same session readmission", () => RepeatedArbitration(true));
         yield return ("110CN B373 party arbitration revalidates queued decisions when a teammate edits the title without changing endpoints", () => QueuedArbitration("rename"));
         yield return ("110CN B373 party arbitration revalidates queued decisions when a teammate registers a different endpoint", () => QueuedArbitration("endpoint"));
         yield return ("110CN B373 party arbitration revalidates queued decisions when a teammate leaves before the queue writes", () => QueuedArbitration("leave"));
@@ -1959,6 +1961,36 @@ public static class Client110HostPartyTests
         else if (change == "leave") Check.True((await f.World.LeaveAsync(member)).Accepted);
         else Check.True((await f.World.SetAsync(leader, f.World.For(leader)!.Settings with { TitleBytes = [65] })).Accepted);
         Check.True(pending.All(isCurrent => isCurrent() == (change == "rename")));
+    }
+
+    private static async Task RepeatedArbitration(bool rejoin)
+    {
+        await using var f = await PartyHostFixture.CreateAsync(true);
+        await FormPartyAsync(f);
+        var leader = f.Players[0].Identity;
+        var member = f.Players[1].Identity;
+        var roster = f.World.For(leader)!;
+        var arbitration = new Client110PartyConnectArbitrationModule(f.World, settleDelay: TimeSpan.FromSeconds(5));
+        async Task Report(int index, uint kind, ushort other, uint path) =>
+            _ = await arbitration.HandleConnectReportAsync(ClientPacket(2115, BuildConnectReport2115(kind, other, path), 40), f.Contexts[index], default);
+        await Report(0, 1, 1, 2);
+        await Report(1, 1, 0, 2);
+        Check.Equal(1, f.Sent[0].Count(p => p.Opcode == 2381));
+        if (rejoin)
+        {
+            Check.True((await f.World.LeaveAsync(member)).Accepted);
+            Check.True((await f.World.InviteAsync(leader, member, 3)).Accepted);
+            Check.True((await f.World.AnswerAsync(member, leader.Character, true)).Accepted);
+        }
+        else Check.True((await f.World.TransferLeaderAsync(leader, roster, roster.Members[1])).Accepted);
+        f.ClearFrames();
+        await Report(0, 0, 0, 4);
+        bool inherited = f.Sent[0].Any(p => p.Opcode == 2381);
+        await Report(0, 1, 1, 2);
+        await Report(1, 1, 0, 2);
+        Check.Equal(!rejoin, inherited);
+        Check.Equal(1, f.Sent[0].Count(p => p.Opcode == 2381));
+        Check.Equal(rejoin ? 1 : 0, f.Sent[0].Count(p => p.Opcode == 2380));
     }
 
     private static async Task PartyConnectArbitrationDirectFastRelayFallbackAndMixedParty()

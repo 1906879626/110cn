@@ -126,7 +126,11 @@ public sealed record LocalPartyPreferences(byte KindRaw,byte TitleStyle,Immutabl
         &&AllowClient110OrdinarySemiRaid==other.AllowClient110OrdinarySemiRaid&&Client110UnknownForest==other.Client110UnknownForest;
 }
 
-public sealed record LocalPartyMember(LocalPartyIdentity Identity,byte Slot);
+public sealed record LocalPartyMember(LocalPartyIdentity Identity,byte Slot)
+{
+    // Scoped by party generation. Retained members keep their admission across roster edits.
+    public long AdmissionVersion {get;init;}=1;
+}
 public sealed record LocalPartyRoster(ushort Id,Guid Generation,long Version,Guid Leader,LocalPartyPreferences Settings,
     ImmutableArray<LocalPartyMember> Members)
 {

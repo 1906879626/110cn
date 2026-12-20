@@ -28,7 +28,7 @@ public sealed class Client110PartyConnectArbitrationModule(
     private readonly ConcurrentDictionary<string, ArbitrationState> _states = new(StringComparer.Ordinal);
     private long _lastSweepTicks = Environment.TickCount64;
 
-    private readonly record struct PartyConnectMember(Guid SessionId, byte Slot, long PeerVersion = 0);
+    private readonly record struct PartyConnectMember(Guid SessionId, byte Slot, long PeerVersion = 0, long AdmissionVersion = 0);
     private readonly record struct PartyConnectGroup(string Key, PartyConnectMember[] Members);
     private readonly record struct OutgoingNotice(RouteContext Target, byte[] Frame);
 
@@ -383,7 +383,8 @@ public sealed class Client110PartyConnectArbitrationModule(
                     .Select(m => new PartyConnectMember(
                         m.Identity.Session.Id,
                         m.Slot,
-                        m.Identity.Session.Snapshot.Get<LocalPartyPeerState>()?.Version ?? 0))
+                        m.Identity.Session.Snapshot.Get<LocalPartyPeerState>()?.Version ?? 0,
+                        m.AdmissionVersion))
                     .ToArray();
                 if (members.Length >= 2)
                 {
@@ -391,7 +392,7 @@ public sealed class Client110PartyConnectArbitrationModule(
                     {
                         if (m.SessionId == context.Session.Id)
                         {
-                            string memberSig = string.Join(',', members.Select(x => $"{x.Slot}:{x.SessionId:N}:{x.PeerVersion}"));
+                            string memberSig = string.Join(',', members.Select(x => $"{x.Slot}:{x.SessionId:N}:{x.PeerVersion}:{x.AdmissionVersion}"));
                             group = new PartyConnectGroup($"party:{roster.Generation:N}:{memberSig}", members);
                             senderSlot = m.Slot;
                             return true;
@@ -649,8 +650,8 @@ public sealed class Client110PartyConnectArbitrationModule(
                     {
                         var mA = group.Members[i];
                         var mB = group.Members[j];
-                        if (!TryFindPrevSlotLocked(prev.Members, mA.SessionId, mA.PeerVersion, out byte prevSlotA)
-                            || !TryFindPrevSlotLocked(prev.Members, mB.SessionId, mB.PeerVersion, out byte prevSlotB))
+                        if (!TryFindPrevSlotLocked(prev.Members, mA, out byte prevSlotA)
+                            || !TryFindPrevSlotLocked(prev.Members, mB, out byte prevSlotB))
                         {
                             continue;
                         }
@@ -689,11 +690,12 @@ public sealed class Client110PartyConnectArbitrationModule(
         return null;
     }
 
-    private static bool TryFindPrevSlotLocked(PartyConnectMember[] members, Guid sessionId, long peerVersion, out byte slot)
+    private static bool TryFindPrevSlotLocked(PartyConnectMember[] members, PartyConnectMember current, out byte slot)
     {
         for (int i = 0; i < members.Length; i++)
         {
-            if (members[i].SessionId == sessionId && members[i].PeerVersion == peerVersion)
+            if (members[i].SessionId == current.SessionId && members[i].PeerVersion == current.PeerVersion
+                && members[i].AdmissionVersion == current.AdmissionVersion)
             {
                 slot = members[i].Slot;
                 return true;
