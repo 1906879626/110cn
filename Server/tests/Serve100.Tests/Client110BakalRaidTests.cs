@@ -22,6 +22,8 @@ public static partial class Client110BakalRaidTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B389 BallotReplay restores active electorate on rejoin", () => BallotReplay389(true));
+        yield return ("110CN B389 Closed ballot stays closed on rejoin", () => BallotReplay389(false));
         yield return ("110CN B388 BallotRetry preserves a live vote and its original electorate", () => BallotRetry388(true));
         yield return ("110CN B388 Lost quorum permits a new ballot", () => BallotRetry388(false));
         yield return ("110CN B387 VoteChoice ignores unsupported answers", () => VoteChoice387(true));

@@ -1071,6 +1071,11 @@ public static partial class Client110BakalRaidModule
                 list.Add((Client110BakalRaidPackets.PotionLimitNoticeOpcode, Client110BakalRaidPackets.BakalRemainingPotionCountN2299(remainingPotions)));
                 AppendInitialTimersN583Locked(raid, list);
             }
+            if (raid.StateRaw is RaidStateRunning or RaidStateStandbyVote && raid.ActiveVote is { } vote
+                && viewerSessionId is Guid session && raid.FindMember(session) is { } member
+                && vote.MemberStates.ContainsKey(member.CharacterId))
+                list.Add((Client110BakalRaidPackets.VoteOpenNoticeOpcode,
+                    Client110BakalRaidPackets.BakalVoteOpenN2351(vote.ToView(voteStatus: 0))));
             list.Add((Client110BakalRaidPackets.CostInfoNoticeOpcode, BuildCostNoticeBodyLocked(raid, reference)));
             return list;
         }
