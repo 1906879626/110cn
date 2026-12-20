@@ -48,6 +48,7 @@ public sealed partial class LocalPartyModule(LocalPartyWorld world,LocalPartyDun
     private sealed record DisconnectedPartyTicket(
         string Account,
         ushort CharacterId,
+        uint Created,
         long DisconnectEpoch,
         ushort PartyId,
         Guid PartyGeneration,
@@ -240,6 +241,7 @@ public sealed partial class LocalPartyModule(LocalPartyWorld world,LocalPartyDun
             pendingTicket=new(
                 accName,
                 selChar.Id,
+                selChar.Created,
                 closingMember.Identity.Epoch,
                 beforeRoster.Id,
                 beforeRoster.Generation,
@@ -780,7 +782,7 @@ public sealed partial class LocalPartyModule(LocalPartyWorld world,LocalPartyDun
         var key=(account,character.Id);
         if(!_disconnectedTickets.TryGetValue(key,out var ticket)
             ||CaptureScope(context.Session,context.ChannelId) is not {} recipient
-            ||recipient.Account!=account||recipient.Character!=character.Id)return;
+            ||recipient.Account!=account||recipient.Character!=character.Id||character.Created!=ticket.Created)return;
         if(DateTimeOffset.UtcNow>ticket.ExpiresAt||world.For(recipient) is not null)
         {
             _disconnectedTickets.TryRemove(new(key,ticket));
@@ -806,6 +808,7 @@ public sealed partial class LocalPartyModule(LocalPartyWorld world,LocalPartyDun
         byte[] n1662=Frame(Client110PartyPackets.DisconnInfoNoticeOpcode,
             Client110PartyPackets.DisconnInfo110(liveParty.Id,(byte)Client110ChannelDirectoryPackets.DefaultServerGroup,checked((ushort)ticket.ChannelId),modeFlag:1));
         bool Current()=>offer.Check(recipient.IsCurrent()&&DateTimeOffset.UtcNow<=queued.ExpiresAt
+            &&context.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected?.Created==queued.Created
             &&_disconnectedTickets.TryGetValue(key,out var current)&&ReferenceEquals(current,queued)
             &&world.For(recipient) is null&&world.FindById(queued.PartyId) is {Members.Length:>0} party
             &&party.Generation==queued.PartyGeneration&&party.Version==offer.RosterVersion
@@ -835,6 +838,7 @@ public sealed partial class LocalPartyModule(LocalPartyWorld world,LocalPartyDun
         var identity=await Authorize(context,token);
         if(identity is null||identity!=requested||!identity.IsCurrent()
             ||!_disconnectedTickets.TryGetValue((identity.Account,identity.Character),out var ticket)
+            ||context.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected?.Created!=ticket.Created
             ||ticket.PartyId!=partyKey
             ||ticket.ChannelId!=context.ChannelId
             ||ticket.Recipient is {} recipient&&recipient!=(identity.Session.Id,identity.Epoch,identity.SelectionGeneration))

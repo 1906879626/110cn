@@ -10,6 +10,9 @@ internal static partial class Client110PartyDungeonFixesTests
 {
     private static IEnumerable<(string, Func<Task>)> Batch20261210Cases()
     {
+        yield return ("110CN B358 party normal saved revisions keep the original disconnect slot", () => TownRejoinRetry(RejoinRetry.RevisedCharacter));
+        yield return ("110CN B358 party an early rejoin cannot bypass the character creation check", () => TownRejoinRetry(RejoinRetry.RecreatedBeforeReply));
+        yield return ("110CN B358 party a recreated character cannot inherit a previous rejoin offer", () => TownRejoinRetry(RejoinRetry.RecreatedCharacter));
         yield return ("110CN Party 2026-12-10 P0-1/P0-2/P1-4: dead-leader C45 room move, delayed post-death C39 clear, peer coin revival C41, and N39 gold party slot",
             DeadLeaderMoveDelayedPostDeathKillPeerCoinRevivalAndGoldPickupSlot);
         yield return ("110CN Party 2026-12-10 P0-3/P0-4: 2-player advanced semi-raid departure retains PartyState/recalculates C1991 vote, and clear-card boost never leaks across teams",
@@ -559,7 +562,7 @@ internal static partial class Client110PartyDungeonFixesTests
     // Case 10: P1-5 C166->N153 实时血量轮询 + 副本中途掉线重登 N1662(13B)->C1646(4B)->ACK1646(1B/7B) 无损归队通关
     // -------------------------------------------------------------------------
 
-    private enum RejoinRetry { QueuedWhileFull, FullAtReply, WrongParty, WrongChannel, QueueRefused, OldSelection,
+    private enum RejoinRetry { RevisedCharacter, RecreatedBeforeReply, RecreatedCharacter, QueuedWhileFull, FullAtReply, WrongParty, WrongChannel, QueueRefused, OldSelection,
         Endpoint, Busy, Selector, LoadingRace, AckFailure, QueuedRecipientSelecting, QueuedLeaderLoading, DeliveredBeforeSelect,
         LateKick, LateKickFailure, KickBeforeClose, LeaveAfterLogin, LateClose,
         ReselectedAfterFull, ReselectedAfterEndpoint, QueuedBeforeOffer, DirectRetryAfterFull,
@@ -658,6 +661,13 @@ internal static partial class Client110PartyDungeonFixesTests
         var player = new LocalPartyDungeonCoordinatorTests.Player(session, channel: 19);
         var stored = f.Core.Store.Accounts[guest.Account.Account];
         var account = stored.Account with { OwnerGuid = session.Id, Epoch = stored.Account.Epoch + 1 };
+        if (scenario is RejoinRetry.RecreatedCharacter or RejoinRetry.RecreatedBeforeReply or RejoinRetry.RevisedCharacter)
+        {
+            var selected = account.Selected!;
+            var next = scenario == RejoinRetry.RevisedCharacter ? selected with { Revision = selected.Revision + 1 }
+                : selected with { Created = selected.Created + 1 };
+            account = account with { Selected = next, Characters = [next] };
+        }
         var assets = stored.Assets with { Owner = session.Id, Epoch = account.Epoch };
         f.Core.Store.Accounts[account.Account] = new(account, assets);
         await player.Publish(account, assets, LocalDungeonState.Empty,
@@ -712,6 +722,14 @@ internal static partial class Client110PartyDungeonFixesTests
                 f.Sent[1].Single(p => p.Class == 1 && p.Opcode == Client110PartyPackets.RejoinPartyOpcode).Body);
         }
 
+        if (scenario is RejoinRetry.RecreatedCharacter or RejoinRetry.RecreatedBeforeReply)
+        {
+            if (scenario == RejoinRetry.RecreatedCharacter) await Move();
+            Check.Equal(0, offers.Count);
+            await Reply(context, party.Id, 20);
+            Check.True(world.For(player.Identity) is null);
+            return;
+        }
         if (scenario == RejoinRetry.EndpointBeforeOffer)
         {
             await Reply(context, party.Id, 23);
