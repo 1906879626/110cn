@@ -384,6 +384,7 @@ public sealed class LocalPlayerMailExecutor(ILocalPlayerMailStore store,ILocalPl
         private readonly IPreparedLocalAssetsWrite _write;private readonly CommandEffect _failure;private int _disposed;
         private readonly TimeProvider _clock;
         private readonly int? _goldDay;
+        private readonly long? _deadline;
         public CommandEffect Success { get; }
         public Prepared(IPreparedLocalAssetsWrite write,LocalAccountSnapshot account,LocalAssetsSnapshot before,LocalPlayerMailPlan plan,string request,TimeProvider time)
         {
@@ -391,6 +392,8 @@ public sealed class LocalPlayerMailExecutor(ILocalPlayerMailStore store,ILocalPl
             _goldDay=plan.Request.Gold>0?LocalPlayerMailRules.DayId(plan.PlannedAt):null;
             _write=write;LocalPlayerMailValidation.ValidatePrepared(account,before,plan,write.ProposedAccount,write.ProposedAssets);
             var recipient=write.ProposedAccount.Characters.Single(c=>c.Id==plan.Recipient.Id);
+            _deadline=recipient.Gameplay.Mailbox.Mails.Single(m=>m.MailId==plan.MailId).Attachments
+                .Select(a=>LocalFixedExpirationPolicy.EffectiveDeadline(a.Asset)).Min();
             var result=new LocalPlayerMailOutcome(LocalPlayerMailStatus.Sent,write.ProposedAccount,write.ProposedAssets,recipient,plan.MailId,plan.Fee,Apply:true);
             var replay=new LocalPlayerMailReplay(request,write.ProposedAssets.Revision,recipient.Revision,write.ProposedAssets.AccountRevision,result);
             Success=new("LocalPlayerMail",result with {Replay=replay});
@@ -398,7 +401,8 @@ public sealed class LocalPlayerMailExecutor(ILocalPlayerMailStore store,ILocalPl
         }
         public CommandEffect? Commit()
         {
-            if(_goldDay is {} day&&day!=LocalPlayerMailRules.DayId(_clock.GetUtcNow().ToUnixTimeSeconds()))
+            long now=_clock.GetUtcNow().ToUnixTimeSeconds();
+            if(_goldDay is {} day&&day!=LocalPlayerMailRules.DayId(now)||_deadline is {} deadline&&deadline<=now)
             {
                 Dispose();return _failure;
             }

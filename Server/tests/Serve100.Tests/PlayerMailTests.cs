@@ -11,6 +11,8 @@ internal static partial class PlayerMailTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B340 mail stops an attachment expiring exactly at commit",()=>MailCommit(true,true));
+        yield return ("110CN B340 mail allows the last valid second of a timed attachment",()=>MailCommit(true,false));
         yield return ("110CN B339 mail same account gold waits across the daily reset without committing",()=>MailCommit(false,true));
         yield return ("110CN B339 mail same account gold commits during the original day",()=>MailCommit(false,false));
         yield return ("110CN B338 mail rejects an active timed stack with a missing native deadline",()=>MailDeadline(false));
