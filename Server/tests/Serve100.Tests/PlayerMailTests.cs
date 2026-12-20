@@ -11,6 +11,8 @@ internal static partial class PlayerMailTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B432 mail debit cannot exceed or replace the requested attachment list",()=>AttachmentProof(true));
+        yield return ("110CN B432 mail verifies a requested split without replacing the remainder identity",()=>AttachmentProof(false));
         yield return ("110CN B431 mail transaction rejects a request addressed to a different recipient",()=>RecipientProof("Another"));
         yield return ("110CN B431 mail transaction accepts case variants of the same recipient",()=>RecipientProof("oTHER"));
         yield return ("110CN B340 mail stops an attachment expiring exactly at commit",()=>MailCommit(true,true));
@@ -733,6 +735,31 @@ internal static partial class PlayerMailTests
         void Verify()=>LocalPlayerMailValidation.ValidatePlan(f.Account,f.Assets,plan with {Request=f.Request with {Recipient=name}});
         if(name=="Another")Check.Throws<InvalidDataException>(Verify);
         else {Verify();Check.Equal("Other",plan.Recipient.Name);}
+        return Task.CompletedTask;
+    }
+    private static Task AttachmentProof(bool changed)
+    {
+        var source=LocalPlayerTradeTests.Item(5);
+        var f=MailSource(source);
+        var item=f.Request.Attachments[0] with {Count=2};
+        var request=f.Request with {Attachments=[item]};
+        var plan=LocalPlayerMailRules.Plan(f.Account,f.Assets,request,new Policy(),1770000000,Guid.NewGuid());
+        void Verify(params LocalPlayerMailAttachmentInput[] rows)=>LocalPlayerMailValidation.ValidatePlan(
+            f.Account,f.Assets,plan with {Request=request with {Attachments=rows.ToImmutableArray()}});
+        if(changed)
+        {
+            Check.Throws<InvalidDataException>(()=>Verify(item with {Count=1}));
+            Check.Throws<InvalidDataException>(()=>Verify(item with {Slot=122}));
+            Check.Throws<InvalidDataException>(()=>Verify(item with {TemplateId=111}));
+            Check.Throws<InvalidDataException>(()=>Verify(item with {Space=36}));
+            Check.Throws<InvalidDataException>(()=>Verify());
+        }
+        else
+        {
+            Verify(item);
+            Check.Equal(source.InstanceId,plan.Assets.Items.Single().InstanceId);
+            Check.Equal(3u,plan.Assets.Items.Single().Count);
+        }
         return Task.CompletedTask;
     }
 }

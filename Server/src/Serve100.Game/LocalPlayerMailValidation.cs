@@ -37,9 +37,16 @@ public static class LocalPlayerMailValidation
             || plan.Assets.Receipts.Count!=before.Receipts.Count || plan.Assets.Receipts.Any(p=>!before.Receipts.TryGetValue(p.Key,out var value)||!LocalItemRules.SameReceipt(p.Value,value)))
             throw new InvalidDataException("Player mail changes unrelated wallets, capacities or receipts");
         var originals=LocalItemRules.All(before);var future=LocalItemRules.All(plan.Assets);var sources=new HashSet<Guid>();
-        foreach(var attachment in mail.Attachments)
+        if(plan.Request.Attachments.IsDefault||plan.Request.Attachments.Length!=mail.Attachments.Length)
+            throw new InvalidDataException("Player mail attachment list differs from the original request");
+        for(int index=0;index<mail.Attachments.Length;index++)
         {
+            var attachment=mail.Attachments[index];
             var escrow=attachment.Asset;
+            var input=plan.Request.Attachments[index];
+            if(input is null||input.SourceLocation(true)!=escrow.Location||input.Slot!=escrow.Slot
+                ||input.TemplateId!=escrow.Template.TemplateId||input.Count!=escrow.Count)
+                throw new InvalidDataException("Player mail attachment differs from its requested source or quantity");
             if(escrow.Location is not (0 or LocalWeiyangAssetRules.OddInventory or LocalWeiyangAssetRules.CompassInventory))
                 throw new InvalidDataException("Player mail escrow is not a complete original bag source");
             var old=originals.SingleOrDefault(a=>a.Location==escrow.Location && a.Slot==escrow.Slot);
