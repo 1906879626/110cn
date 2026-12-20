@@ -23,6 +23,8 @@ internal static class CashCargoTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B346 cash storage service cannot charge CERA from the mileage page",()=>ServicePage(true));
+        yield return ("110CN B346 cash storage service charges the next stage on the CERA page",()=>ServicePage(false));
         yield return("Personal cargo fifteen native next stages strict payment source metadata and absolute264 wire",ResourcesAndWire);
     }
     public static IEnumerable<(string,Func<Task>)> FullCases()
@@ -139,6 +141,26 @@ internal static class CashCargoTests
         foreach(var pair in offers.Select((offer,i)=>(offer,i)))
         {Check.Equal(Prices[pair.i],pair.offer.Cera);Check.Equal(LocalCashCargoRules.Stages[pair.i].Capacity,pair.offer.TargetPersonalCargoCapacity);}
         return Task.CompletedTask;
+    }
+    private static async Task ServicePage(bool mileage)
+    {
+        await using var f=await QuestCinematicTests.Fixture.Create("cash-service-page");
+        var stage=LocalCashCargoRules.Stages.Single(s=>s.PreviousCapacity==f.Assets.PersonalCargoCapacity);
+        var offer=Offers.Single(o=>o.Commodity==stage.Commodity);
+        using(var seed=await f.AssetsStore.PrepareGameplayChangeAsync(f.Account,f.Assets,f.Account.Selected!,
+            LocalAssetMutations.PlanChange(f.Account,f.Assets,[],[],new(Cera:offer.Cera)),default))
+        {seed.Commit();f.Account=seed.ProposedAccount;f.Assets=seed.ProposedAssets;}
+        var executor=new LocalCommerceExecutor(f.AssetsStore,new Catalog(),new NoPhysicalItems(),new FoundationExecutor());
+        var command=new LocalCashBuyCommand(21,offer.Commodity){Selections=[new(offer.Commodity,0,255,0){MileagePage=mileage}]};
+        var effect=await executor.ExecuteAsync(command,f.Context(),default);
+        using(var prepared=effect.Prepared)
+        {
+            if(mileage)Check.True(prepared is null&&effect.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.Rejected});
+            else Check.True(prepared is not null&&prepared.Commit() is null);
+        }
+        await f.Reconnect(Guid.NewGuid());
+        Check.Equal(mileage?(long)offer.Cera:0L,f.Assets.Cera);
+        Check.Equal(mileage?stage.PreviousCapacity:stage.Capacity,f.Assets.PersonalCargoCapacity);
     }
 }
 

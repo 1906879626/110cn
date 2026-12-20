@@ -667,7 +667,10 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                         || cashOffers[0].Count==0
                         || !cash.AllowAnyDeathRevivalCoinSku && cashOffers[0].Count!=1))
                         throw new InvalidDataException("Countdown product is not a single revival coin");
-                    if(cashOffers.Where((offer,i)=>offer.Commodity!=ordinaryLines[i].Commodity || offer.Count==0
+                    // Capacity services return before the general cart planner.
+                    // They must still be purchased from their quoted wallet page.
+                    if(cashOffers.Where((offer,i)=>offer.MileageOnly!=ordinaryLines[i].MileagePage
+                        ||offer.Commodity!=ordinaryLines[i].Commodity || offer.Count==0
                         ||!offer.MileageOnly&&!offer.NativeFreePointOnly&&(offer.Cera==0&&offer.Gold==0||offer.Cera!=0&&offer.Gold!=0)).Any())
                         throw new InvalidDataException("Cash catalog offer differs from requested cart identity or quantity");
                     foreach(var paymentOffer in cashOffers)LocalCashPaymentRules.RequireOffer(paymentOffer);
