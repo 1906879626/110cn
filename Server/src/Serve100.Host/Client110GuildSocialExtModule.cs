@@ -1162,25 +1162,28 @@ public static class Client110GuildSocialExtModule
         }
     }
 
-    private static async ValueTask<HashSet<uint>?> ReadExistingGuildIdsSafeAsync(
+    internal static async ValueTask<IReadOnlySet<uint>?> ReadExistingGuildIdsSafeAsync(
         ILocalGuildPanelStore panelStore,
         LocalAccountSnapshot account,
         CancellationToken token)
     {
         try
         {
+            if (panelStore is ILocalGuildIdIndex index)
+                return await index.ReadExistingGuildIdsAsync(account, token);
             var ids = new HashSet<uint>();
-            for (byte page = 0; page < 10; page++)
+            for (int page = 0; page <= byte.MaxValue; page++)
             {
-                var dir = await panelStore.ReadGuildDirectoryAsync(account, new LocalGuildSearch(2, "", 0, page), token);
+                var dir = await panelStore.ReadGuildDirectoryAsync(account, new LocalGuildSearch(2, "", 0, (byte)page), token);
                 foreach (var entry in dir.Guilds)
                     ids.Add(entry.Id);
                 if (dir.Guilds.Length < LocalGuildSearch.PageSize || ids.Count >= dir.Total)
-                    break;
+                    return ids;
             }
-            return ids;
+            // A partial directory is not proof of disbandment.
+            return null;
         }
-        catch
+        catch (Exception) when (!token.IsCancellationRequested)
         {
             return null;
         }

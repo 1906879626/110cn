@@ -74,6 +74,8 @@ internal static class LocalGuildTests
         yield return("110CN B247 guild spec count includes new members with no history",()=>SpecRoster(true));
         yield return("110CN B248 guild attendance detail prefers the name after a rename",()=>AttendanceName("Previous"));
         yield return("110CN B248 guild attendance detail preserves an unchanged member",()=>AttendanceName("Cinema"));
+        yield return("110CN B249 guild ranking retains the first guild beyond page ten",()=>DirectoryRank(301));
+        yield return("110CN B249 guild ranking retains the last guild on page ten",()=>DirectoryRank(300));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -549,6 +551,19 @@ internal static class LocalGuildTests
         Check.True(player.Frames.Single().Body.SequenceEqual(Client110GuildManagePackets.AttendanceDetailAck(["Cinema"])));
     }
 
+    private static async Task DirectoryRank(uint target)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var store = new SelectedGuildStore(player.Guild, directory: Enumerable.Range(1, 301).Select(i => (uint)i).ToArray());
+        player.Store.Mutate(target, GuildNow, rec => rec.Experience = 50000);
+        player.Store.Mutate(999, GuildNow, rec => rec.Experience = 90000);
+        await WithRoster(player, store, 1499, [0, 0, 1, 0]);
+        var ack = player.Frames.Single().Body;
+        Check.Equal(target, BinaryPrimitives.ReadUInt32LittleEndian(ack.AsSpan(6)));
+        Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(ack.AsSpan(10)));
+    }
+
     private static Task Registration()
     {
         var routes=LocalGuildModule.Routes().Select(r=>r.Key).ToHashSet();
@@ -641,14 +656,20 @@ internal static class LocalGuildTests
             Check.Bytes(LocalGuildPackets.Members(view,opcode==140),frame.Body);
         }
     }
-    private sealed class SelectedGuildStore(LocalGuildSnapshot? guild, Func<Task>? onRead = null):ILocalGuildPanelStore
+    private sealed class SelectedGuildStore(LocalGuildSnapshot? guild, Func<Task>? onRead = null,
+        uint[]? directory = null):ILocalGuildPanelStore
     {
         public ValueTask<LocalGuildApplicationView> ReadApplicationsAsync(LocalAccountSnapshot account,ushort opcode,CancellationToken token)=>throw new NotSupportedException();
         public ValueTask<IPreparedGuildApplication> PrepareApplicationAsync(LocalAccountSnapshot account,LocalGuildApplicationCommand command,CancellationToken token,LocalAssetsSnapshot? expectedAssets=null)=>throw new NotSupportedException();
         public ValueTask<LocalGuildDirectoryDetail?> FindGuildDetailAsync(LocalAccountSnapshot expected,string name,CancellationToken token)
             =>throw new InvalidOperationException("This fixture only exercises membership queries");
         public ValueTask<LocalGuildDirectoryPage> ReadGuildDirectoryAsync(LocalAccountSnapshot expected,LocalGuildSearch? search,CancellationToken token)
-            =>throw new InvalidOperationException("This fixture only exercises membership queries");
+        {
+            if (directory is null || search is null) throw new InvalidOperationException("No test directory");
+            var page = directory.Skip(search.Page * LocalGuildSearch.PageSize).Take(LocalGuildSearch.PageSize)
+                .Select(id => new LocalGuildDirectoryEntry(id, "Guild" + id, "Master", 1, 1)).ToImmutableArray();
+            return ValueTask.FromResult(new LocalGuildDirectoryPage((uint)directory.Length, search.Page, page, []));
+        }
         public async ValueTask<LocalGuildSnapshot?> ReadGuildAsync(LocalAccountSnapshot expected,CancellationToken token)
         {
             if (onRead is not null) await onRead();
