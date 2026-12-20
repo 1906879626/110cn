@@ -1340,6 +1340,9 @@ public static partial class LocalClient110GrowthRules
         else
         {
             // 仅允许纯净星辰百变装备（非 Group 19 朦胧融合态）进行形态/词条变换，且穿戴中（Location==3）禁止跨部位变换以防槽位错配
+        if (source.Location == 0 && !LocalItemQuickSlots.OpenInventory(source, before)
+                || LocalFixedExpirationPolicy.IsExpired(source, now))
+            throw new InvalidDataException("MistGear source is inaccessible or expired");
             var oldOpt = source.Attributes.Epic110Options;
             if (oldOpt is null || !LocalMistGearRules.IsPureMistGear(source))
                 throw new InvalidDataException("Source equipment is not a pure MistGear item");

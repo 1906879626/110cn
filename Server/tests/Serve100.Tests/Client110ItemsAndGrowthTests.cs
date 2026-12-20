@@ -20,6 +20,9 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B307 MistGear conversion cannot spend collection on a closed row", () => MistSourceAccess(0, 1));
+        yield return ("110CN B307 MistGear conversion excludes expired gear", () => MistSourceAccess(8, 0));
+        yield return ("110CN B307 MistGear conversion debits the collection after expansion", () => MistSourceAccess(8, 1));
         yield return ("110CN B306 repeating an applied single option preserves the crystal", () => RepeatSingleChoice(1003));
         yield return ("110CN B306 changing the same slot to a new option spends one crystal", () => RepeatSingleChoice(1008));
         yield return ("110CN B305 mutated crystal cannot erase a fusion film on gear reset", () => CrystalFilm(true));
@@ -5125,6 +5128,29 @@ public static class Client110ItemsAndGrowthTests
             var rows = LocalItemRules.All(Plan().Assets);
             Check.Equal(1u, rows.Single(row => row.Slot == 65).Count);
             Check.True(rows.Single(row => row.InstanceId == target.InstanceId).Attributes.Epic110Options?.Option2 == option);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task MistSourceAccess(ushort expansion, int secondsLeft)
+    {
+        const long now = 1_750_000_000;
+        var source = MakeEquipment(0, 41, 100051112, 14, 105, new(755_039, 40005, 40006, 40007, 40008, IsMistGear: true));
+        source = source with { Attributes = source.Attributes with { ExpiresAt = now + secondsLeft } };
+        var (account, assets) = BuildTownSessionState(Guid.NewGuid(), [source]);
+        var before = assets with { BagExpansion = expansion };
+        var hero = account.Selected!;
+        hero = hero with { Gameplay = LocalCustomOptionCollectionRules.AddOptions(hero.Gameplay, 14, [40001, 40002, 40003, 40004]) };
+        account = account with { Selected = hero, Characters = [hero] };
+        LocalAssetsRules.Validate(before, account);
+        var cmd = new LocalClient110MistGearExchangeCommand(1, 41, 100051112, 0, 100051112, 10, 40001, 40002, 40003, 40004, 1);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, cmd, new CustomCollectionTestCatalog(), now, 7);
+        if (expansion == 0 || secondsLeft == 0) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var plan = Plan();
+            Check.True(LocalItemRules.All(plan.Assets).Single().InstanceId == source.InstanceId);
+            Check.True(plan.Character.Gameplay.CustomOptionCollection.Values.All(n => n == 0));
         }
         return Task.CompletedTask;
     }
