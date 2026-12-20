@@ -139,6 +139,11 @@ public static class LocalPlayerTradeRules
         var verified=policy.TradeTemplate(row.Template.TemplateId);
         bool sealedOffer=(rule?.Rule==LocalMailAttachmentRule.Sealed
             ||rule?.Rule==LocalMailAttachmentRule.TradeLimit&&row.Template.InitialSealed)&&IsSealedTradableEquipment(row);
+        if(sealedOffer&&(BinaryPrimitives.ReadInt32LittleEndian(row.Raw119.AsSpan(56,4))!=(row.Attributes.ExpiresAt??0)
+            ||row.Attributes.ExpiresAt is null&&(LocalFixedExpirationPolicy.HasActiveLifetimeRestriction(row.Template)
+                ||rule!.LifetimeRestricted&&!LocalFixedExpirationPolicy.DisableAllItemExpirations&&!LocalFixedExpirationPolicy.DisableFixedExpirations)
+            ||LocalFixedExpirationPolicy.EffectiveResourceExpiration(row.Template) is {} end&&row.Attributes.ExpiresAt>end))
+            return "封装装备的期限记录不完整或与物品资料不符。";
         if(!sealedOffer&&(row.Attributes.Binding!=0||row.Raw119[13]!=0))return "此道具当前的绑定或封装状态不支持玩家交易。";
         bool limited=row.Template.AccountAfterFirstTrade||row.Template.TradePolicy is not null||row.Attributes.TradeState is not null
             ||rule?.Rule==LocalMailAttachmentRule.TradeLimit||verified?.TradePolicy is not null;

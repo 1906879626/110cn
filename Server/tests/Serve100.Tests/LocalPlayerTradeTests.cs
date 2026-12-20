@@ -9,6 +9,8 @@ internal static partial class LocalPlayerTradeTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B335 trade sealed gear checks missing or mismatching expiry",()=>Run(()=>SealedDeadline(true)));
+        yield return ("110CN B335 trade sealed gear preserves the verified expiry and seal",()=>Run(()=>SealedDeadline(false)));
         yield return ("110CN B334 trade can fill the only matching sorted stack without unlocking it",()=>Run(()=>SortedCapacity(false)));
         yield return ("110CN B334 trade still refuses a full bag with only a security locked stack",()=>Run(()=>SortedCapacity(true)));
         yield return ("110CN B333 trade split leaves the sorting preference with the owner",()=>Run(()=>SourceSorting(true)));
@@ -465,5 +467,26 @@ internal static partial class LocalPlayerTradeTests
         var next=Move().RecipientNext;
         Check.True(LocalItemRules.Same(target with {Count=100},next.Assets!.Items.Single(x=>x.Slot==121)));
         Check.Equal(target.InstanceId,next.Character.Gameplay.PlayerTradeReceipts[proof.TradeId].Destinations.Single().InstanceId);
+    }
+    private static void SealedDeadline(bool invalid)
+    {
+        const long now=1770000000;
+        var template=new LocalItemTemplate(120,LocalItemKind.Weapon,9,64,12,1,45,1,ushort.MaxValue,new string('A',64))
+            {InitialSealed=true,PvfGiftItem=true,RelativeLifetimeSeconds=3600};
+        var grant=LocalGiftBoxRules.Grant(template,1,DateTimeOffset.FromUnixTimeSeconds(now),77);
+        var row=new LocalItemAsset(Guid.NewGuid(),template,1,0,9,grant.Attributes,grant.Raw119,[]);
+        var policy=new Policy{Rule=LocalMailAttachmentRule.Sealed,Timed=true};
+        if(invalid)
+        {
+            var missing=row with {Attributes=row.Attributes with {ExpiresAt=null},Raw119=Item(1).Raw119.SetItem(13,1)};
+            Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(missing,1,policy,now));
+            Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(row with {Raw119=missing.Raw119},1,policy,now));
+            return;
+        }
+        LocalPlayerTradeRules.RequireOffer(row,1,policy,now);
+        var seller=Participant(1,"cloud:1",0);
+        seller=seller with {Assets=LocalItemRules.WithItems(seller.Assets!,[row])};
+        var plan=LocalPlayerTradeRules.Plan(seller,Participant(2,"cloud:2",0),new(Guid.NewGuid(),[new(3,row,1)],[],0,0,now),policy);
+        Check.True(LocalItemRules.Same(row,LocalItemRules.All(plan.RecipientNext.Assets!).Single()));
     }
 }

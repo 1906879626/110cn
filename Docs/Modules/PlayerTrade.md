@@ -47,3 +47,5 @@ N2/Mode0 外观刷新也会覆盖同一个点击标志，其公共尾部状态�
 规则、协议、会话取消、Host 状态流程及独立 MySQL 原子失败回归分别见 `LocalPlayerTradeTests`、`LocalPlayerTradeProtocolTests`、`SessionCoordinationTests`、`PlayerTradeHostTests`、`SocialTransferMySqlTests`。`SocialTcpMySqlTests` 使用普通城镇Ready=false的两个独立账号和真实TCP/MySQL，核对N2先于N7、9B拒绝和取消后重邀、完整成交及双方连接存活。自动结果不等于客户端 UI 通过。
 
 成交只对转出的普通背包份额去除卖方排序锁，剩余原堆和报价快照保持原样。接收方同类堆的排序锁不会阻止合并，目标原槽和排序标志保留。道具本身的安全锁仍按原规则检查。
+
+封装装备报价对照物品原始核心与到期时间，生效期限不可缺失或超出资源上限。现有取消期限开关继续适用。
