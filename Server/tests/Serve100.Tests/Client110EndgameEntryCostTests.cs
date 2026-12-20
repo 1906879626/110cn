@@ -19,6 +19,8 @@ public static partial class Client110EndgameEntryCostTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B288 entry fatigue plan cannot cross 06:00 reset", () => AdmissionCommit(false, true));
+        yield return ("110CN B288 fatigue debit stays valid before reset", () => AdmissionCommit(false, false));
         yield return ("110CN B287 entry ticket expiring before commit preserves ticket and fatigue", () => AdmissionCommit(true, true));
         yield return ("110CN B287 entry ticket can commit just before expiry", () => AdmissionCommit(true, false));
         yield return ("110CN B197 dungeon deferred entry bag retires after a wallet change", () => EntryProjection(true, false));
@@ -1236,7 +1238,7 @@ public static partial class Client110EndgameEntryCostTests
 
     private static async Task AdmissionCommit(bool ticket, bool cross)
     {
-        var now = new DateTimeOffset(2026, 11, 28, ticket ? 12 : 5, 59, 59, TimeSpan.FromHours(8));
+        var now = new DateTimeOffset(2026, 11, ticket ? 28 : 29, ticket ? 12 : 5, 59, 59, TimeSpan.FromHours(8));
         var (account, assets) = CreateAccountAndAssets(Guid.NewGuid(), 3011, "EntryCommit", 156, []);
         var templates = new SimpleItemTemplates();
         var command = new LocalEndgameAdmissionCommand("entry:waiting", "白云溪谷", 30);
@@ -1271,5 +1273,7 @@ public static partial class Client110EndgameEntryCostTests
             Check.Equal((ushort)126, store.Account.Selected!.Gameplay.Progression.Fatigue);
         }
     }
+
+
 
 }

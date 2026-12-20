@@ -440,6 +440,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
             LocalCashFreePurchaseProof? freePurchase=null;
             (long Start,long End)? cashWindow=null;
             long? ticketExpiry=null;
+            long? fatigueDay=null;
             LocalPremiumPurchase? premiumPurchase=null;
             LocalSkillStylePurchase? skillStylePurchase=null;
             LocalCommerceStatus status;ImmutableArray<(long Mail,long Claim)> claims=[];long mailId=0;bool refreshPets=false;
@@ -1013,6 +1014,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                             return Failure(LocalCommerceStatus.Rejected,"Insufficient fatigue for endgame entry",19);
                         var charged=LocalProgressionRules.ChargeFatigue(refreshedBefore,admissionNow,entry:true,cost:effectiveFatigue);
                         chargedFatigue=checked((ushort)(refreshedBefore.Fatigue-charged.Fatigue));
+                        fatigueDay=LocalProgressionRules.DayKey(admissionNow);
                         nextCharacter=character with {Gameplay=character.Gameplay with {Progression=charged}};
                     }
                     if(admissionDebits.Count>0)
@@ -1057,7 +1059,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                 :await store.PrepareGameplayChangeAsync(account,before,nextCharacter,next,token);
             try{return new("LocalCommerce",Prepared:new Prepared(write,account,before,nextCharacter,next,status,claims,mailId,
                 commerce is LocalSystemMailCommand or LocalGoldDebitCommand or LocalEndgameAdmissionCommand?null:request,scene,refreshPets,openedBoxTemplate,giftAttachments,giftRewards,giftDebits,seriaPurchase,
-                clock??_time.GetUtcNow,catalog,consumedTicketId,chargedFatigue,cashWindow,repurchase,returnedItem,ticketExpiry));}catch{write.Dispose();throw;}
+                clock??_time.GetUtcNow,catalog,consumedTicketId,chargedFatigue,cashWindow,repurchase,returnedItem,ticketExpiry,fatigueDay));}catch{write.Dispose();throw;}
         }
         catch(LocalEntryLeaseException){return Failure(LocalCommerceStatus.LeaseLost);}
         catch(LocalEntryPersistenceException ex){return Failure(LocalCommerceStatus.PersistenceFailure,ex.Phase);}
@@ -1125,13 +1127,15 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
         private readonly LocalSeriaExchangeProof? _seria;private readonly Func<DateTimeOffset>? _clock;
         private readonly (long Start,long End)? _cashWindow;
         private readonly long? _itemDeadline;
+        private readonly long? _fatigueDay;
         public CommandEffect Success {get;}
         public Prepared(IPreparedLocalAssetsWrite write,LocalAccountSnapshot beforeAccount,LocalAssetsSnapshot before,LocalCharacter plannedCharacter,
             LocalAssetsSnapshot planned,LocalCommerceStatus status,ImmutableArray<(long Mail,long Claim)> claims,long mailId,string? request,string scene,bool refreshPets,
             uint openedBoxTemplate,ImmutableDictionary<uint,byte> giftAttachments,ImmutableArray<LocalGiftBoxReward> giftRewards,ImmutableArray<LocalAssetDebit> giftDebits,LocalSeriaExchangeProof? seria,Func<DateTimeOffset>? clock,ILocalCommerceCatalog catalog,uint consumedTicketId=0,ushort chargedFatigue=0,
-            (long Start,long End)? cashWindow=null,Client110RepurchaseLedger? repurchase=null,Client110RepurchaseEntry? returnedItem=null,long? ticketExpiry=null)
+            (long Start,long End)? cashWindow=null,Client110RepurchaseLedger? repurchase=null,Client110RepurchaseEntry? returnedItem=null,long? ticketExpiry=null,long? fatigueDay=null)
         {
             _seria=seria;_clock=clock;_cashWindow=cashWindow;
+            _fatigueDay=fatigueDay;
             _itemDeadline=returnedItem is null?ticketExpiry:LocalFixedExpirationPolicy.EffectiveDeadline(returnedItem.Sold);
             _write=write;var account=write.ProposedAccount;var assets=write.ProposedAssets;
             planned=LocalBattlePassGameplayProgress.Normalize(write,beforeAccount,before,plannedCharacter,planned);
@@ -1170,8 +1174,13 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
         }
         public CommandEffect? Commit()
         {
-            if(_itemDeadline is {} deadline&&deadline<=(_clock?.Invoke()??DateTimeOffset.UtcNow).ToUnixTimeSeconds())
-            {Dispose();return _failure;}
+            if(_itemDeadline.HasValue||_fatigueDay.HasValue)
+            {
+                var now=_clock?.Invoke()??DateTimeOffset.UtcNow;
+                if(_itemDeadline is {} deadline&&deadline<=now.ToUnixTimeSeconds()
+                    ||_fatigueDay is {} day&&LocalProgressionRules.DayKey(now)!=day)
+                {Dispose();return _failure;}
+            }
             if(_cashWindow is {} window)
             {
                 long now=(_clock?.Invoke()??DateTimeOffset.UtcNow).ToUnixTimeSeconds();
