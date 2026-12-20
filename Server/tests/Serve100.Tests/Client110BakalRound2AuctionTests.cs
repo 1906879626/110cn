@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B485 Bakal switched player cannot finish a partial card stream", () => CardsSequence(true));
+        yield return ("110CN B485 Bakal cards and preview are sent to the ready camp player", () => CardsSequence(false));
         yield return ("110CN B484 Bakal reselection stops a partial movie announcement", () => MovieSequence(true));
         yield return ("110CN B484 Bakal movie notice sequence reaches a stable recipient", () => MovieSequence(false));
         yield return ("110CN B483 Bakal movie completion cannot follow a new selection", () => MovieConfirm(true));

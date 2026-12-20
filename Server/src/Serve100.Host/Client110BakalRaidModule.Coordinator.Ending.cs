@@ -444,6 +444,9 @@ public static partial class Client110BakalRaidModule
             {
                 try
                 {
+                    var owner = EndingOwner(peer, completion);
+                    if (owner is null) return;
+                    bool Current() => EndingOwner(peer, completion) == owner;
                     bool closeMovie;
                     lock (_gate)
                         closeMovie = completion.MovieRecipients.Contains(peer.Session.Id) && !completion.MovieCloseRecipients.Contains(peer.Session.Id);
@@ -451,17 +454,24 @@ public static partial class Client110BakalRaidModule
                     {
                         await SendEndingNoticeAsync(peer, Client110BakalRaidPackets.StateNoticeOpcode, 0,
                             Client110BakalRaidPackets.State(RaidStateCleared, 0), CancellationToken.None);
+                        if (!Current()) return;
                         lock (_gate) completion.MovieCloseRecipients.Add(peer.Session.Id);
                     }
                     foreach (byte[] cardsNotice in completion.CardNotices)
+                    {
+                        if (!Current()) return;
                         await SendEndingNoticeAsync(peer, Client110BakalRaidPackets.RewardCardsNoticeOpcode, 0, cardsNotice, CancellationToken.None);
+                    }
+                    if (!Current()) return;
                     if (completion.PreparedAuction is { } auction)
                         await SendEndingNoticeAsync(peer, Client110BakalRaidPackets.BiddingItemsNoticeOpcode, 0,
                             Client110BakalRaidPackets.BiddingItems110(auction.WireItems), CancellationToken.None);
+                    if (!Current()) return;
                     await SendEndingNoticeAsync(peer, Client110BakalRaidPackets.StateNoticeOpcode, 0,
                         Client110BakalRaidPackets.State(RaidStateCardPresentation, 0), CancellationToken.None);
                     lock (_gate)
                     {
+                        if (!Current()) return;
                         completion.CardRecipients.Add(peer.Session.Id);
                         if (completion.PreparedAuction is not null)
                             completion.AuctionPreviewRecipients.Add(peer.Session.Id);

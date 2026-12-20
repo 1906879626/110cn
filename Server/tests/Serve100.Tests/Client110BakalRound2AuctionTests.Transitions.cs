@@ -148,4 +148,39 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(!changed, state.MovieRecipients.Contains(f.Anchor.Context.Session.Id));
         Check.Equal(!changed, state.MovieDueUnixSec.HasValue);
     }
+
+    private static async Task<Coord.BakalCardCompletion> EndingAtCamp(Fixture f)
+    {
+        var notices = new List<(ushort, byte[])>();
+        typeof(Coord).GetMethod("CompleteRaidAndOpenAuctionLocked", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(f.Coordinator, [f.Raid, notices, true]);
+        var completion = f.Raid.CardCompletion!;
+        completion.MovieEnded = true;
+        completion.CampReturned.UnionWith(f.Raid.Members.Select(m => m.SessionId));
+        completion.CampReady.Add(f.Anchor.Context.Session.Id);
+        await f.Anchor.Context.Session.SubmitAsync(new Seed(new LocalChannelState(LocalChannelKind.SpecialLobby,
+            Ready: true, Position: new LocalTownPoint(Packets.TownId, Packets.MainBaseAreaId, 500, 220, 0))));
+        return completion;
+    }
+
+    private static ValueTask AdvanceEnding(Fixture f)
+        => (ValueTask)typeof(Coord).GetMethod("AdvanceEndingPresentationAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(f.Coordinator, [f.Raid.WireRaidId, f.Anchor.Context])!;
+
+    private static async Task CardsSequence(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync(ending: true);
+        var state = await EndingAtCamp(f);
+        int cards = 0;
+        f.Anchor.OnSend = async frame =>
+        {
+            if (frame.Opcode == Packets.RewardCardsNoticeOpcode && ++cards == 1 && changed)
+                await Reselect(f.Anchor);
+        };
+        await AdvanceEnding(f);
+        Check.Equal(changed ? 1 : 2, cards);
+        Check.Equal(!changed, state.CardRecipients.Contains(f.Anchor.Context.Session.Id));
+        Check.Equal(!changed, state.CardsStarted);
+        Check.True(state.CardsSending.Count == 0);
+    }
 }
