@@ -284,4 +284,18 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(changed ? 24u : 54u, f.Raid.PartyTargetLocations[0]);
         Check.Equal(changed ? 0 : 1, sent);
     }
+
+    private static ValueTask<RouteResult> Support(Fixture f, uint id)
+        => f.Coordinator.HandleUseBuffAsync(Request(2071, new PacketWriter().Raw(new byte[13]).U32(id).Bytes()), f.Anchor.Context, default);
+
+    private static async Task SupportOwner(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Raid.InitialOptionsApplied = true;
+        f.Raid.ConsumableStocks[1] = 1;
+        if (changed) await SwitchCharacter(f.Anchor);
+        await Support(f, Packets.RaidBuffAddCoin);
+        Check.Equal(changed ? 1 : 0, (int)f.Raid.ConsumableStocks[1]);
+        Check.Equal(changed ? 0u : 3u, f.Raid.Parties[0].BonusReviveCoins);
+    }
 }

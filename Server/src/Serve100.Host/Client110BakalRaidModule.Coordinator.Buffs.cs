@@ -35,6 +35,7 @@ public static partial class Client110BakalRaidModule
             {
                 if (TryFindSessionRaidLocked(context.Session.Id, out var raid)
                     && raid.StateRaw == RaidStateRunning
+                    && CurrentRaidOwner(raid, context) is not null
                     && TryResolveRaidBuffCommand(req.BakalBuffOrItemId, out resolvedBuffId, out int stockIndex))
                 {
                     EnsureRaidOptionsAppliedLocked(raid);
