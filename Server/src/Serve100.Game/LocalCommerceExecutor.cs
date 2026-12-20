@@ -665,7 +665,9 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                     else npcGrant=ordinaryProduct.PvfGiftItem
                         ?LocalGiftBoxRules.Grant(ordinaryProduct,count,requestTime)
                         :PlainGrant(ordinaryProduct,count);
-                    next=LocalAssetMutations.PlanPurchase(account,before,PurchaseMaterials(before,offer,count,nowUnixSeconds,catalog.AllowsAccountCargoPurchaseMaterials),[npcGrant],new(Gold:-debit));
+                    var materials=PurchaseMaterials(before,offer,count,nowUnixSeconds,catalog.AllowsAccountCargoPurchaseMaterials);
+                    itemExpiry=materials.Select(payment=>LocalFixedExpirationPolicy.EffectiveDeadline(payment.Expected!)).Min();
+                    next=LocalAssetMutations.PlanPurchase(account,before,materials,[npcGrant],new(Gold:-debit));
                     (next,contractGrant)=LocalContractActivation.ActivateNewInventoryContracts(before,next,clock?.Invoke()??DateTimeOffset.UtcNow);
                     status=LocalCommerceStatus.Bought;break;
                 case LocalCashBuyCommand cash:

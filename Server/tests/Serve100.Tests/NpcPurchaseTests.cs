@@ -46,6 +46,8 @@ internal static partial class NpcPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B447 ordinary npc cancels the mixed payment when its material expires",()=>PaymentDeadline(true));
+        yield return ("110CN B447 ordinary npc commits both payment types while the material remains valid",()=>PaymentDeadline(false));
         yield return ("110CN B446 ordinary npc daily item freezes the next reset instead of a permanent grant",()=>ProductCalendar(true));
         yield return ("110CN B446 ordinary npc permanent item keeps an empty expiration core",()=>ProductCalendar(false));
         yield return ("110CN B445 ordinary npc cannot debit one quote but grant another item",()=>ProductBinding(true));
@@ -736,5 +738,35 @@ internal static partial class NpcPurchaseTests
         Check.Equal(expected,granted.Attributes.ExpiresAt??0);
         Check.Equal((int)expected,System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(granted.Raw119.AsSpan(56,4)));
         Check.Equal(36L,store.CurrentAssets.Gold);
+    }
+    private static async Task PaymentDeadline(bool expired)
+    {
+        await using var f=await QuestCinematicTests.Fixture.Create("ordinary-payment-expiry");
+        await f.Position(38,0,100,100);
+        var now=DateTimeOffset.FromUnixTimeSeconds(2_000_000_000);
+        var template=LocalPlayerTradeTests.Stack with {PvfGiftItem=true,RelativeLifetimeSeconds=5};
+        var grant=LocalGiftBoxRules.Grant(template,4,now);
+        var source=LocalPlayerTradeTests.Item(4) with {Template=template,Attributes=grant.Attributes,Raw119=grant.Raw119};
+        f.Assets=f.Assets with {Gold=50,Items=f.Assets.Items.Add(source)};
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(f.Account,f.Assets);
+        var offer=new LocalNpcOffer(10,7,false){Materials=[new(110,3)]};
+        var executor=new LocalCommerceExecutor(store,new MaterialShop(offer),new CommerceIntegrationTests.Items(),new FoundationExecutor(),clock:()=>now);
+        var effect=await executor.ExecuteAsync(new LocalNpcBuyCommand(2,10,1,1,2),f.Context(),default);
+        using var write=effect.Prepared;
+        Check.True(write is not null);
+        now=now.AddSeconds(expired?5:4);
+        var failure=write!.Commit();
+        if(expired)
+        {
+            Check.True(failure?.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.PersistenceFailure});
+            Check.True(LocalItemRules.SameAssets(f.Assets,store.CurrentAssets));
+        }
+        else
+        {
+            Check.True(failure is null);
+            Check.Equal(43L,store.CurrentAssets.Gold);
+            Check.Equal(1u,store.CurrentAssets.Items.Single(x=>x.InstanceId==source.InstanceId).Count);
+        }
     }
 }
