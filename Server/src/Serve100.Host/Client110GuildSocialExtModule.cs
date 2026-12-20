@@ -448,8 +448,12 @@ public static class Client110GuildSocialExtModule
                 rec =>
                 {
                     var roster = coreGuild?.Members.ToDictionary(m => m.Id);
-                    var ordered = rec.Members.Values
-                        .Where(m => roster is null || roster.ContainsKey(m.CharacterId))
+                    // A member need not have used any extension action to occupy a rank.
+                    IEnumerable<Client110GuildMemberExtState> candidates = roster is null
+                        ? rec.Members.Values
+                        : roster.Values.Select(m => rec.Members.GetValueOrDefault(m.Id)
+                            ?? new Client110GuildMemberExtState { CharacterId = m.Id, CharacterName = m.Name });
+                    var ordered = candidates
                         .OrderByDescending(m => m.WeeklyContribution)
                         .ThenByDescending(m => m.TotalContribution)
                         .ThenByDescending(m => m.GuildCoin)
@@ -467,14 +471,6 @@ public static class Client110GuildSocialExtModule
                             target = ordered[i];
                             break;
                         }
-                    }
-
-                    if (target is null && coreGuild is not null)
-                    {
-                        var coreMember = coreGuild.Members.FirstOrDefault(m =>
-                            string.Equals(m.Name, req.MemberCharName, StringComparison.Ordinal));
-                        if (coreMember is not null)
-                            rank = (uint)(ordered.Count + 1);
                     }
 
                     int weekly = target is null ? 0 : (int)Math.Min(int.MaxValue, target.WeeklyContribution);

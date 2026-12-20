@@ -66,6 +66,8 @@ internal static class LocalGuildTests
         yield return("110CN B243 guild movement during the reward lookup preserves the claim",()=>PayoutSelection(false));
         yield return("110CN B244 guild packet list does not reveal another selection history",()=>PacketPrivacy(true));
         yield return("110CN B244 guild packet list includes current guild details",()=>PacketPrivacy(false));
+        yield return("110CN B245 guild zero score peers are ranked by ID before their first action",()=>EmptyRank(3, 3));
+        yield return("110CN B245 guild positive scores precede absent extension rows",()=>EmptyRank(1, 2));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -485,6 +487,19 @@ internal static class LocalGuildTests
         var ack = player.Frames.Single().Body;
         Check.Equal(!switched, ack[0] == 1);
         Check.Equal(switched ? 7 : 59, ack.Length);
+    }
+
+    private static async Task EmptyRank(ushort peerId, uint expected)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var guild = player.Guild with { Members = player.Guild.Members.Add(new(peerId, "Peer", 0, 0, 22, 4))
+            .Add(new(4, "High", 0, 0, 22, 4)) };
+        player.Store.Mutate(7, GuildNow, rec =>
+            Client110GuildStateStore.EnsureMember(rec, 4, "High", GuildNow).WeeklyContribution = 5);
+        await Social(player, 1500, new PacketWriter().U32(7).U8(1).Block("Peer"u8).Bytes(), guild);
+        Check.Equal(expected, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Single().Body.AsSpan(1)));
+        Check.Equal(1, player.Store.Read(7, GuildNow, rec => rec.Members.Count));
     }
 
     private static Task Registration()
