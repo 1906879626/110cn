@@ -631,16 +631,7 @@ public static partial class LocalClient110GrowthRules
             LocalItemAsset effectiveMaterial = material;
             if (materialIsSeon110 && !targetIsSeon110)
             {
-                if (catalog.FindSeonUpgrade(target.Template.TemplateId) is { } upRule
-                    && catalog.PrepareEquipmentTemplate(upRule.TargetTemplateId) is { } seonTargetTemplate)
-                {
-                    effectiveTarget = ReplaceTemplatePreservingAll(target, seonTargetTemplate);
-                }
-                if (catalog.FindSeonDowngrade(material.Template.TemplateId) is { } downRule
-                    && catalog.PrepareEquipmentTemplate(downRule.SourceTemplateId) is { } baseMaterialTemplate)
-                {
-                    effectiveMaterial = ReplaceTemplatePreservingAll(material, baseMaterialTemplate);
-                }
+                (effectiveTarget, effectiveMaterial) = SwapSeonTiers(target, material, catalog);
             }
 
             bool resetMatAsSeon110 = effectiveMaterial.Template.MinimumLevel >= 110
@@ -879,31 +870,9 @@ public static partial class LocalClient110GrowthRules
         LocalItemAsset effectiveNew = newEquip;
         LocalItemAsset effectiveOld = oldWorn;
         if (oldIsSeon110 && !newIsSeon110)
-        {
-            if (catalog.FindSeonUpgrade(newEquip.Template.TemplateId) is { } upRule
-                && catalog.PrepareEquipmentTemplate(upRule.TargetTemplateId) is { } seonNewTemplate)
-            {
-                effectiveNew = ReplaceTemplatePreservingAll(newEquip, seonNewTemplate);
-            }
-            if (catalog.FindSeonDowngrade(oldWorn.Template.TemplateId) is { } downRule
-                && catalog.PrepareEquipmentTemplate(downRule.SourceTemplateId) is { } baseOldTemplate)
-            {
-                effectiveOld = ReplaceTemplatePreservingAll(oldWorn, baseOldTemplate);
-            }
-        }
+            (effectiveNew, effectiveOld) = SwapSeonTiers(newEquip, oldWorn, catalog);
         else if (newIsSeon110 && !oldIsSeon110)
-        {
-            if (catalog.FindSeonUpgrade(oldWorn.Template.TemplateId) is { } upRule
-                && catalog.PrepareEquipmentTemplate(upRule.TargetTemplateId) is { } seonOldTemplate)
-            {
-                effectiveOld = ReplaceTemplatePreservingAll(oldWorn, seonOldTemplate);
-            }
-            if (catalog.FindSeonDowngrade(newEquip.Template.TemplateId) is { } downRule
-                && catalog.PrepareEquipmentTemplate(downRule.SourceTemplateId) is { } baseNewTemplate)
-            {
-                effectiveNew = ReplaceTemplatePreservingAll(newEquip, baseNewTemplate);
-            }
-        }
+            (effectiveOld, effectiveNew) = SwapSeonTiers(oldWorn, newEquip, catalog);
 
         ulong max105Exp = catalog.MaxExp(isSeon110: false);
         byte swappedNewFlags = oldOptBase.OptionExp >= max105Exp
@@ -916,6 +885,25 @@ public static partial class LocalClient110GrowthRules
         var swappedNewOpt = newOptBase with { OptionExp = oldOptBase.OptionExp, ExtraFlags = swappedNewFlags };
         var swappedOldOpt = oldOptBase with { OptionExp = newOptBase.OptionExp, ExtraFlags = swappedOldFlags };
         return SwapCraftUpgradesWithOptions(effectiveNew, effectiveOld, swappedNewOpt, swappedOldOpt);
+    }
+
+    private static (LocalItemAsset Upgraded, LocalItemAsset Downgraded) SwapSeonTiers(
+        LocalItemAsset lower, LocalItemAsset higher, ILocalClient110GrowthCatalog catalog)
+    {
+        var up = catalog.FindSeonUpgrade(lower.Template.TemplateId);
+        var down = catalog.FindSeonDowngrade(higher.Template.TemplateId);
+        if (up is null && down is null)
+            return (lower, higher);
+        if (up is null || down is null
+            || up.SourceTemplateId != lower.Template.TemplateId || down.TargetTemplateId != higher.Template.TemplateId
+            || catalog.PrepareEquipmentTemplate(up.TargetTemplateId) is not { } promoted
+            || catalog.PrepareEquipmentTemplate(down.SourceTemplateId) is not { } demoted
+            || promoted.TemplateId != up.TargetTemplateId || demoted.TemplateId != down.SourceTemplateId
+            || promoted.MinimumLevel < 110 || demoted.MinimumLevel >= 110
+            || promoted.Kind != lower.Template.Kind || demoted.Kind != higher.Template.Kind
+            || promoted.WornSlot != lower.Template.WornSlot || demoted.WornSlot != higher.Template.WornSlot)
+            throw new InvalidDataException("Seon tier swap requires both compatible replacement templates");
+        return (ReplaceTemplatePreservingAll(lower, promoted), ReplaceTemplatePreservingAll(higher, demoted));
     }
 
     private static (LocalItemAsset Target, LocalItemAsset Material) SwapCraftUpgradesWithOptions(

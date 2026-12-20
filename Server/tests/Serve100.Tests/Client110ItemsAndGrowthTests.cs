@@ -20,6 +20,8 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B231 transfer cannot duplicate a Seon tier without the reverse rule", () => TransferBothTiers(true));
+        yield return ("110CN B231 transfer keeps exactly one Seon item with both rules", () => TransferBothTiers(false));
         yield return ("110CN B230 wear one-click change cannot equip armor above the current level", () => EquipChangeRequirement(104, false));
         yield return ("110CN B230 wear one-click change cannot equip unidentified armor", () => EquipChangeRequirement(105, true));
         yield return ("110CN B230 wear one-click change accepts armor at the minimum level", () => EquipChangeRequirement(105, false));
@@ -5013,6 +5015,24 @@ public static class Client110ItemsAndGrowthTests
             var next = Plan().Assets;
             Check.Equal(fresh.InstanceId, next.Worn.Single().InstanceId);
             Check.Equal(1u, next.Items.Single(row => row.InstanceId == ticket.InstanceId).Count);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task TransferBothTiers(bool missingReverse)
+    {
+        var catalog = new SeonTransferTestCatalog(10510001, 11010001, 10510002, 11010002, 3600002);
+        var low = MakeEquipment(0, 9, 10510001, 14, 105, new(100, 40001, 40002, 40003, 40004));
+        var high = MakeEquipment(0, 10, missingReverse ? 11019999u : 11010001u, 14, 110, new(500, 40005, 40006, 40007, 40008));
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [low, high]);
+        var request = new LocalClient110OptionGrowthCommand(1, 0, 9, low.Template.TemplateId, 10, high.Template.TemplateId, 2, 0, 1);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, catalog, 1_750_000_000, 1);
+        if (missingReverse) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var result = Plan().Assets;
+            Check.Equal(11010001u, result.Items.Single(row => row.InstanceId == low.InstanceId).Template.TemplateId);
+            Check.Equal(10510001u, result.Items.Single(row => row.InstanceId == high.InstanceId).Template.TemplateId);
         }
         return Task.CompletedTask;
     }
