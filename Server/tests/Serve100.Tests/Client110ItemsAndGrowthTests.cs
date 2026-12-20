@@ -20,6 +20,10 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B228 growth cannot consume a closed bag source", () => GrowthEndpoints(9, 41, 0));
+        yield return ("110CN B228 growth cannot upgrade an inaccessible target", () => GrowthEndpoints(41, 9, 0));
+        yield return ("110CN B228 growth cannot reset an expired transfer donor", () => GrowthEndpoints(9, 10, 0, true));
+        yield return ("110CN B228 growth accepts a source in a newly opened slot", () => GrowthEndpoints(9, 41, 8));
         yield return ("110CN C2152 Bakal weapon effect registration", WeaponEffectRegistrationFlow);
         yield return ("110CN B126 collection extraction preserves attached armor film", () => ExtractEquipment(6, 8));
         yield return ("110CN B126 collection extraction preserves attached MistGear part", () => ExtractEquipment(19, 8));
@@ -4941,5 +4945,28 @@ public static class Client110ItemsAndGrowthTests
     {
         public ValueTask<CommandEffect> ExecuteAsync(SessionCommand command, CommandContext context, CancellationToken token)
             => ValueTask.FromResult(run(command));
+    }
+
+    private static Task GrowthEndpoints(ushort targetSlot, ushort materialSlot, ushort expansion, bool expiredTransfer = false)
+    {
+        var target = MakeEquipment(0, targetSlot, 10510001, 14, 105, new(100, 1001, 1002, 1003, 1004));
+        var material = MakeEquipment(0, materialSlot, 10510002, 14, 105, new(400, 201, 202, 203, 204));
+        if (expiredTransfer)
+            material = material with { Attributes = material.Attributes with { ExpiresAt = 1_750_000_000 } };
+        var ticket = MakeStackable(65, 3600001, 2);
+        var (account, assets) = BuildTownSessionState(Guid.NewGuid(), [target, material, ticket]);
+        var before = assets with { BagExpansion = expansion };
+        var cmd = new LocalClient110OptionGrowthCommand(1, 0, targetSlot, 10510001, materialSlot, 10510002,
+            expiredTransfer ? (byte)2 : (byte)0, expiredTransfer ? (ushort)0 : (ushort)65, 0);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, cmd, new StubGrowthCatalog(), 1_750_000_000, 1);
+        if (expansion == 0) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var next = Plan().Assets;
+            Check.Equal(500UL, next.Items.Single(row => row.InstanceId == target.InstanceId).Attributes.Epic110Options!.OptionExp);
+            Check.True(next.Items.All(row => row.InstanceId != material.InstanceId));
+            Check.Equal(1u, next.Items.Single(row => row.InstanceId == ticket.InstanceId).Count);
+        }
+        return Task.CompletedTask;
     }
 }

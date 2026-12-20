@@ -536,8 +536,11 @@ public static partial class LocalClient110GrowthRules
         RequireGrowthEquipment(material, cmd.MaterialItemId);
         if (catalog.InspectEquipment(target.Template.TemplateId) is { OnlyGrowthMaterial: true })
             throw new InvalidDataException("Only-growth material equipment cannot be used as growth target");
-        if (target.InstanceId == material.InstanceId || material.Attributes.Locked)
-            throw new InvalidDataException("Option growth material equipment is locked or identical to target");
+        if (target.InstanceId == material.InstanceId || target.Attributes.Locked || material.Attributes.Locked
+            || target.Location == 0 && !LocalItemQuickSlots.OpenInventory(target, before)
+            || !LocalItemQuickSlots.OpenInventory(material, before)
+            || LocalFixedExpirationPolicy.IsExpired(target, now) || LocalFixedExpirationPolicy.IsExpired(material, now))
+            throw new InvalidDataException("Option growth requires distinct, accessible and usable equipment");
 
         bool isTransfer = cmd.GrowType == 2;
         bool isPerfect = isTransfer || cmd.IsPerfectOrTransfer != 0;
