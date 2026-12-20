@@ -312,6 +312,7 @@ public static class Client110GuildSocialExtModule
                 return new("Client110GuildJoinedRankingRejected", ex.Message);
             }
 
+            var original = context.Session.Snapshot;
             if (!TryCaptureCharacter(context, out var account, out var character)
                 || character.Gameplay.Guild is not { Id: > 0 } membership)
             {
@@ -328,6 +329,13 @@ public static class Client110GuildSocialExtModule
             if (guilds is ILocalGuildPanelStore panelStore
                 && await ReadExistingGuildIdsSafeAsync(panelStore, account, token) is { } live)
                 ranking = FilterRanking(ranking, live);
+            if (!Client110GuildRuntimeBridge.SameMember(original, context.Session)
+                || guilds is not null && (coreGuild is null || !coreGuild.Members.Any(m => m.Id == character.Id)))
+            {
+                await SendAckAsync(context, packet.Opcode, packet.Sequence,
+                    Client110GuildSocialExtPackets.JoinedGuildRankingFailed(0), token);
+                return new("Client110GuildJoinedRankingNoGuild");
+            }
             uint myRank = FindGuildRank(ranking, membership.Id);
 
             await SendAckAsync(context, Client110GuildSocialExtPackets.JoinedGuildRankingOpcode, packet.Sequence,

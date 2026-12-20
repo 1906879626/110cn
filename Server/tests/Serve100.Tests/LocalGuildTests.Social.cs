@@ -27,6 +27,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B458 guild spec query follows an ordinary position save", () => SpecDisclosure(false));
         yield return ("110CN B459 guild missing live roster cannot authorize cached member scores", () => RankHistory(true));
         yield return ("110CN B459 guild current member score uses live roster", () => RankHistory(false));
+        yield return ("110CN B460 guild joined ranking cannot cross a transfer", () => RankTransfer(true));
+        yield return ("110CN B460 guild joined ranking survives movement", () => RankTransfer(false));
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -160,6 +162,18 @@ internal static partial class LocalGuildTests
             Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", GuildNow).TotalContribution = 12345);
         await WithRoster(player, new SelectedGuildStore(changed ? null : player.Guild), 1500,
             new PacketWriter().U32(0).U8(1).Block("Cinema"u8).Bytes());
+        Check.Equal(!changed, player.Frames.Single().Body[0] == 1);
+    }
+
+    private static async Task RankTransfer(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var actor = player.Account.Selected!;
+        var next = changed ? actor with { Gameplay = actor.Gameplay with { Guild = new(9, "Other", 4, 1) } } : actor with { X = 37 };
+        var store = new SelectedGuildStore(player.Guild,
+            () => player.Select(player.Account with { Selected = next, Characters = [next] }), [7, 9]);
+        await WithRoster(player, store, 1498, [0, 0]);
         Check.Equal(!changed, player.Frames.Single().Body[0] == 1);
     }
 }
