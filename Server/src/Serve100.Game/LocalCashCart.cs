@@ -202,6 +202,14 @@ public static class LocalCashCartRules
                 }
             }
         }
+        // A valid checkout must not become a paid delivery of expired goods
+        // while the persistence owner is preparing the transaction.
+        foreach(var grant in cashGrants)
+        {
+            var row=new LocalItemAsset(Guid.Empty,grant.Template,grant.Count,0,grant.Template.FirstBagSlot,
+                grant.Attributes,grant.Raw119,grant.Detail);
+            if(LocalFixedExpirationPolicy.EffectiveDeadline(row) is {} expires)validUntil=Math.Min(validUntil,expires);
+        }
         var avatarLines=cashLines.Where(row=>!row.Ordinary).ToImmutableArray();
         var avatarOffers=avatarLines.Select(row=>
         {

@@ -61,6 +61,8 @@ internal static class CashCouponPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B348 cash purchased item expiring at commit leaves wallet intact",()=>ProductDeadline(true));
+        yield return ("110CN B348 cash purchased item remains deliverable before its deadline",()=>ProductDeadline(false));
         yield return ("110CN B347 cash timed bonus carries acquisition deadline and initial trade state",()=>CheckoutBonus(true));
         yield return ("110CN B347 cash plain bonus remains part of the original price",()=>CheckoutBonus(false));
         yield return("110CN B6 trade checkout cannot debit a coupon expiring before commit",()=>CouponExpiry(false,1));
@@ -215,6 +217,28 @@ internal static class CashCouponPurchaseTests
         Check.Equal(timed?2000003600:0,BinaryPrimitives.ReadInt32LittleEndian(bonus.Raw119.AsSpan(56,4)));
         Check.Equal(timed?0:-1,bonus.Attributes.TradeState?.Completed??-1);
         return Task.CompletedTask;
+    }
+    private static async Task ProductDeadline(bool expired)
+    {
+        await using var f=await QuestCinematicTests.Fixture.Create("cash-product-deadline");
+        var funded=LocalAssetMutations.PlanChange(f.Account,f.Assets,[],[],new(Cera:50));
+        using(var seed=await f.AssetsStore.PrepareGameplayChangeAsync(f.Account,f.Assets,f.Account.Selected!,funded,default))
+        {seed.Commit();f.Account=seed.ProposedAccount;f.Assets=seed.ProposedAssets;}
+        var now=DateTimeOffset.FromUnixTimeSeconds(2000000000);
+        var templates=new BonusTemplates(Template(Reward) with {RelativeLifetimeSeconds=60});
+        var executor=new LocalCommerceExecutor(f.AssetsStore,new Catalog(),templates,new FoundationExecutor(),clock:()=>now);
+        var pending=await executor.ExecuteAsync(Command(73,Line(Original,0,0)),f.Context(),default);
+        using(var prepared=pending.Prepared)
+        {
+            Check.True(prepared is not null);
+            now=now.AddSeconds(expired?60:59);
+            var failure=prepared!.Commit();
+            if(expired)Check.True(failure?.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.PersistenceFailure});
+            else Check.True(failure is null);
+        }
+        await f.Reconnect(Guid.NewGuid());
+        Check.Equal(expired?50L:39L,f.Assets.Cera);
+        Check.Equal(expired?0:1,f.Assets.Items.Count(i=>i.Template.TemplateId==Reward));
     }
 }
 
