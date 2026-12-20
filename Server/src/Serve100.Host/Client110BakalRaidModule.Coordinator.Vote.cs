@@ -26,7 +26,7 @@ public static partial class Client110BakalRaidModule
                     && raid.StateRaw is RaidStateRunning or RaidStateStandbyVote)
                 {
                     var member = raid.FindMember(context.Session.Id);
-                    if (member is not null)
+                    if (member is not null && RaidMemberOwner(context, member) is not null)
                     {
                         memberSessions = raid.Members.Select(m => m.SessionId).ToList();
 

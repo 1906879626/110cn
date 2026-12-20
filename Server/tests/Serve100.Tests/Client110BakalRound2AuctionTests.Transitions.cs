@@ -385,4 +385,14 @@ public static partial class Client110BakalRound2AuctionTests
         if (changed) member.RemainingPotionCount--;
         Check.Equal(!changed, valid!());
     }
+
+    private static async Task VoteSelection(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        if (changed) await SwitchCharacter(f.Anchor);
+        var body = new PacketWriter().Raw(new byte[13]).U8(0).U32(0).Bytes();
+        await f.Coordinator.HandleVoteAsync(Request(2088, body), f.Anchor.Context, default);
+        Check.Equal(!changed, f.Raid.ActiveVote is not null);
+        Check.Equal(changed ? 0u : 1u, f.Raid.NextVoteId);
+    }
 }

@@ -76,7 +76,11 @@ public static partial class Client110BakalRaidTests
         {
             var session = players[i].Context.Session;
             ushort characterId = checked((ushort)(1002 + i));
-            raid.Members.Add(new Coordinator.BakalMemberRecord(session.Id, $"vote:{i}", characterId,
+            var original = session.Snapshot.Get<LocalAccountSnapshot>()!;
+            var actor = original.Selected! with { Id = characterId, Name = $"V{i}" };
+            var voter = original with { Account = $"cloud:{characterId}", Selected = actor, Characters = [actor] };
+            await session.SubmitAsync(new SeedStateCommand(voter));
+            raid.Members.Add(new Coordinator.BakalMemberRecord(session.Id, voter.Account, characterId,
                 $"V{i}", "V"u8.ToArray(), 0, 0, 110, (byte)(1 + (i + 1) / 4), (byte)((i + 1) % 4)));
             sessions.Add(session.Id, raid.WireRaidId);
         }

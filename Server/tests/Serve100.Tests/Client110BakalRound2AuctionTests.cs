@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B499 Bakal switched leader cannot launch surrender", () => VoteSelection(true));
+        yield return ("110CN B499 Bakal active leader can launch surrender", () => VoteSelection(false));
         yield return ("110CN B498 Bakal queued refill expires after the next potion use", () => PotionProjection(true));
         yield return ("110CN B498 Bakal queued refill is current while the count matches", () => PotionProjection(false));
         yield return ("110CN B497 Bakal combat report retains held damage contribution", () => HeldReport(true));
