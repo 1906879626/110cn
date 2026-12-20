@@ -204,7 +204,7 @@ public static class LocalTitleBookRules
             if (LocalFixedExpirationPolicy.IsExpired(item, nowUnix))
                 throw new InvalidDataException("Expired title cannot be equipped");
             if (character.Level < item.Template.MinimumLevel
-                || (character.Job <= 15 ? (item.Template.UsableJobs & (1 << character.Job)) == 0 : item.Template.UsableJobs == 0))
+                || !LocalItemRules.PermitsJob(item.Template, character.Job))
                 throw new InvalidDataException("Character does not meet title wear requirements");
 
             var existingWorn = rows.SingleOrDefault(r => r.Location == 3 && r.Slot == TitleWearSlot);

@@ -11,6 +11,9 @@ internal static partial class Client110ActiveEventsFixTests
 {
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B281 title book rejects foreign class on archer", () => TitleJob(1, false, false));
+        yield return ("110CN B281 title book accepts archer-only permission", () => TitleJob(0, true, true));
+        yield return ("110CN B281 title book allows universal title", () => TitleJob(ushort.MaxValue, false, true));
         yield return ("110CN N108 embeds BattlePass 2520 and expiry EventParam alongside 2413", BattlePassN108Encoding);
         yield return ("110CN Return op=5 target=201 and non-reward activity reports outside town", ReturnWindow201AndNonTownReport);
         yield return ("110CN Rune random box accepts 9999 three-way split and prepares 490026329", RuneBox9999AndActual490026329);
@@ -1745,4 +1748,33 @@ internal static partial class Client110ActiveEventsFixTests
         public ValueTask<CommandEffect> ExecuteAsync(SessionCommand command, CommandContext context, CancellationToken token)
             => ValueTask.FromResult(new CommandEffect("Stub"));
     }
+
+    private static LocalItemAsset BookTitle()
+    {
+        var template = new LocalItemTemplate(490001, LocalItemKind.Equipment, 9, 64, 13, 1, 35, 1, ushort.MaxValue, new('A', 64))
+            { WornSlotIsNative = true };
+        return new(Guid.NewGuid(), template, 1, 0, 9, new(12345, 35), [..new byte[119]], []);
+    }
+
+    private static (LocalAccountSnapshot Account, LocalAssetsSnapshot Assets) InBook(LocalItemAsset item, byte job = 0)
+    {
+        var (account, assets) = MakeTownAccountAndAssets(Guid.NewGuid(), "cloud:9101", 103, "TitleHero", "TitleAdv", []);
+        var hero = account.Selected!;
+        hero = hero with { Job = job, Gameplay = hero.Gameplay with { TitleBook = new([new(0, 2, item)]) } };
+        return (account with { Selected = hero, Characters = [hero] }, assets);
+    }
+
+    private static readonly LocalTitleBookGetCommand EquipTitle = new(3, 13, 490001, 0, 2);
+
+    private static Task TitleJob(ushort mask, bool archer, bool allowed)
+    {
+        var item = BookTitle();
+        var (account, assets) = InBook(item with { Template = item.Template with { UsableJobs = mask, ArcherPermitted = archer } }, 16);
+        if (allowed)
+            Check.Equal(item.InstanceId, LocalTitleBookRules.PlanGet(account, assets, EquipTitle, 1).NextAssets.Worn.Single().InstanceId);
+        else
+            Check.Throws<InvalidDataException>(() => LocalTitleBookRules.PlanGet(account, assets, EquipTitle, 1));
+        return Task.CompletedTask;
+    }
+
 }
