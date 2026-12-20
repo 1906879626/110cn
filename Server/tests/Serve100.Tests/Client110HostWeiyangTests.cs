@@ -27,6 +27,8 @@ public static class Client110HostWeiyangTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B354 party funding accepts a pledge up to the exact current balance", () => FundingRegistration(false));
+        yield return ("110CN B354 party funding requires the current wallet before accepting a positive amount", () => FundingRegistration(true));
         yield return ("110CN B182 Weiyang compass spends one traded fragment", () => TradedFragment(false));
         yield return ("110CN B182 Weiyang compass preserves a locked traded fragment", () => TradedFragment(true));
         yield return ("110CN Weiyang packets encode 188B N13(47/48) with slot 200 & +0x78/+0x80 preserved, 188B N14 update/clear, 189B N1927 preview & 1B clear",
@@ -1107,6 +1109,31 @@ public static class Client110HostWeiyangTests
 
             throw new InvalidOperationException("Unhandled synthetic command: " + command.GetType().Name);
         }
+    }
+
+    private static async Task FundingRegistration(bool staleWallet)
+    {
+        await using var world = new LocalPartyWorld();
+        var channel = new LocalChannelState(LocalChannelKind.SpecialLobby, true, new LocalTownPoint(126, 2, 600, 300, 5))
+            { SpecialChannelId = 69, SelectionGeneration = 1, RelaxedClient110Admission = true };
+        await using var leader = await SessionHarness.CreateAsync(LocalEntryPhase.Selected, channel, channelId: 69);
+        await using var payer = await SessionHarness.CreateAsync(LocalEntryPhase.Selected, channel, channelId: 69);
+        var account = payer.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+        var character = account.Selected! with { Id = 2, Name = "队员2" };
+        var assets = payer.Session.Snapshot.Get<LocalAssetsSnapshot>()! with { CharacterId = 2, Gold = 100 };
+        await payer.PublishAsync(account with { Account = "cloud:2", Selected = character, Characters = [character] },
+            staleWallet ? assets with { Epoch = assets.Epoch + 1 } : assets);
+        var host = LocalPartyModule.CaptureScope(leader.Session, 69, ready: false)!;
+        var member = LocalPartyModule.CaptureScope(payer.Session, 69, ready: false)!;
+        Check.True((await world.InviteAsync(host, member, 1)).Accepted);
+        var roster = (await world.AnswerAsync(member, host.Character, true)).Roster!;
+        var routes = new RouteRegistry(LocalWeiyangModule.Routes([], includeClient110Funding: true, parties: world));
+        Check.True(routes.TryGet(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 1891), out var handler));
+        byte[] body = BuildCompassFunding110Body(100);
+        var packet = new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, 1891, 1, false, body, body);
+        var result = await handler!.HandleAsync(packet, payer.Context, default);
+        Check.Equal(staleWallet ? "LocalWeiyangRejected" : "LocalWeiyangCompassFunding", result.Outcome);
+        Check.Equal(staleWallet ? 0 : 100, world.SnapshotWeiyangFunding(roster.Generation).GetValueOrDefault(payer.Session.Id));
     }
 
     private sealed class SessionHarness : IAsyncDisposable

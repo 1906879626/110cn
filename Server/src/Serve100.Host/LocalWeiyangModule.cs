@@ -290,9 +290,8 @@ public static class LocalWeiyangModule
             :LocalPartyModule.CaptureScope(context.Session,context.ChannelId,ready:false) is {} identity?parties.For(identity):null;
         bool isFundingPayer=roster is not null&&roster.Leader!=context.Session.Id;
         if(isFundingPayer&&request.FundingPrice>0
-            &&context.Session.Snapshot.Get<LocalAssetsSnapshot>() is {} assets
-            &&assets.BelongsTo(account)
-            &&assets.Gold<request.FundingPrice)
+            &&(context.Session.Snapshot.Get<LocalAssetsSnapshot>() is not {} assets
+               ||!assets.BelongsTo(account)||assets.Gold<request.FundingPrice))
         {
             await context.RecordResultAsync("LocalWeiyangRejected",System.Text.Json.JsonSerializer.Serialize(new {packet.Opcode,Reason="Insufficient gold for compass funding",UI="NOT_OBSERVED"}));
             await Ack(context,packet,LocalWeiyangPackets.Rejected(),token);
