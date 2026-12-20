@@ -515,6 +515,7 @@ public static class Client110GuildSocialExtModule
                 return new("Client110GuildHongbaoListRejected", ex.Message);
             }
 
+            var original = context.Session.Snapshot;
             if (!TryCaptureCharacter(context, out var account, out var character)
                 || character.Gameplay.Guild is not { Id: > 0 } membership)
             {
@@ -528,6 +529,14 @@ public static class Client110GuildSocialExtModule
             long unixNow = now.ToUnixTimeSeconds();
             uint todayKey = Client110GuildRules.CurrentDayKey(now);
             var coreGuild = await ReadCoreGuildSafeAsync(guilds, account, membership.Id, token);
+
+            if (!Client110GuildRuntimeBridge.SameMember(original, context.Session)
+                || guilds is not null && (coreGuild is null || !coreGuild.Members.Any(m => m.Id == character.Id)))
+            {
+                await SendAckAsync(context, Client110GuildSocialExtPackets.HongbaoListOpcode, packet.Sequence,
+                    Client110GuildSocialExtPackets.HongbaoListFailed(0), token);
+                return new("Client110GuildHongbaoListNoGuild");
+            }
 
             var (rows, remainTake, todayTaken, todayGiven) = extStore.Read(
                 membership.Id,

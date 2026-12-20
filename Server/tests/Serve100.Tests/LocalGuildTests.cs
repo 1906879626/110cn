@@ -64,6 +64,8 @@ internal static class LocalGuildTests
         yield return("110CN B242 guild current member can issue a packet and collect the tier",()=>PayoutRoster(true));
         yield return("110CN B243 guild selection changed during the reward lookup blocks the old write",()=>PayoutSelection(true));
         yield return("110CN B243 guild movement during the reward lookup preserves the claim",()=>PayoutSelection(false));
+        yield return("110CN B244 guild packet list does not reveal another selection history",()=>PacketPrivacy(true));
+        yield return("110CN B244 guild packet list includes current guild details",()=>PacketPrivacy(false));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -472,6 +474,17 @@ internal static class LocalGuildTests
         await player.Select();
         await WithRoster(player, store, 1297, GiftRequest());
         Check.Equal(switched ? 0 : 1, player.Store.Read(7, GuildNow, rec => rec.Hongbaos.Count));
+    }
+
+    private static async Task PacketPrivacy(bool switched)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        SeedHongbao(player);
+        await WithRoster(player, SwitchingRoster(player, switched), 1294, []);
+        var ack = player.Frames.Single().Body;
+        Check.Equal(!switched, ack[0] == 1);
+        Check.Equal(switched ? 7 : 59, ack.Length);
     }
 
     private static Task Registration()
