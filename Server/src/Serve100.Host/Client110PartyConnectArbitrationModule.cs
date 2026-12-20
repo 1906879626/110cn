@@ -739,18 +739,18 @@ public sealed class Client110PartyConnectArbitrationModule(
             bool Current() => target.Session.Snapshot.Active
                 && TryResolveGroup(target, out var live, out _) && live.Key == groupKey;
             if (!Current()) continue;
-            if (target.TrySendBatch is { } queue)
-            {
-                queue([item.Frame], Current);
-                continue;
-            }
             try
             {
-                await target.SendAsync(item.Frame, CancellationToken.None).ConfigureAwait(false);
+                if (target.TrySendBatch is { } queue)
+                    queue([item.Frame], Current);
+                else
+                    await target.SendAsync(item.Frame, CancellationToken.None).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) { }
-            catch (ObjectDisposedException) { }
-            catch (InvalidOperationException) { }
+            catch (Exception error) when (error is IOException or OperationCanceledException
+                or InvalidOperationException or System.Net.Sockets.SocketException)
+            {
+                // This peer disconnected after arbitration. Deliver the other slots independently.
+            }
         }
     }
 

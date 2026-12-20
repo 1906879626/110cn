@@ -30,6 +30,8 @@ public static class Client110HostPartyTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B375 party arbitration two healthy queues each receive both notices once", () => ArbitrationDelivery(false));
+        yield return ("110CN B375 party arbitration a closed output queue cannot swallow decisions for a live member", () => ArbitrationDelivery(true));
         yield return ("110CN B374 party arbitration keeps confirmed direct paths through a leadership transfer", () => RepeatedArbitration(false));
         yield return ("110CN B374 party arbitration does not reuse a settled path after same session readmission", () => RepeatedArbitration(true));
         yield return ("110CN B373 party arbitration revalidates queued decisions when a teammate edits the title without changing endpoints", () => QueuedArbitration("rename"));
@@ -1991,6 +1993,20 @@ public static class Client110HostPartyTests
         Check.Equal(!rejoin, inherited);
         Check.Equal(1, f.Sent[0].Count(p => p.Opcode == 2381));
         Check.Equal(rejoin ? 1 : 0, f.Sent[0].Count(p => p.Opcode == 2380));
+    }
+
+    private static async Task ArbitrationDelivery(bool disconnect)
+    {
+        await using var f = await PartyHostFixture.CreateAsync(true);
+        await FormPartyAsync(f);
+        var arbitration = new Client110PartyConnectArbitrationModule(f.World, settleDelay: TimeSpan.FromSeconds(5));
+        f.ClearFrames();
+        if (disconnect)
+            f.Contexts[1] = f.Contexts[1] with { TrySendBatch = (_, _) => throw new IOException("Queue closed") };
+        await arbitration.HandleConnectReportAsync(ClientPacket(2115, BuildConnectReport2115(1, 1, 2), 41), f.Contexts[0], default);
+        await arbitration.HandleConnectReportAsync(ClientPacket(2115, BuildConnectReport2115(1, 0, 2), 42), f.Contexts[1], default);
+        Check.True(f.Sent[0].Select(p => p.Opcode).SequenceEqual(new ushort[] { 2380, 2381 }));
+        Check.Equal(disconnect ? 0 : 2, f.Sent[1].Count);
     }
 
     private static async Task PartyConnectArbitrationDirectFastRelayFallbackAndMixedParty()
