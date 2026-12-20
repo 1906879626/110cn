@@ -493,6 +493,8 @@ public static partial class LocalClient110GrowthRules
         if (target.Location == 0 && !LocalItemQuickSlots.OpenInventory(target, before)
             || donor.Location == 0 && !LocalItemQuickSlots.OpenInventory(donor, before) && !LocalSharedMaterialRules.IsShared(donor))
             throw new InvalidDataException("Fusion target or material slot is not open");
+        if (LocalFixedExpirationPolicy.IsExpired(target, now) || LocalFixedExpirationPolicy.IsExpired(donor, now))
+            throw new InvalidDataException("Fusion target or donor has expired");
         if (target.Attributes.Amalgamation is not null || donor.Attributes.Amalgamation is not null)
             throw new InvalidDataException("Fusion target and material must both be unfused");
         if (target.Template.Kind is not (LocalItemKind.Weapon or LocalItemKind.Equipment) || target.Count != 1)
