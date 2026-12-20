@@ -90,7 +90,10 @@ public static class LocalRubyTreasure
                 ||proof.Hash is not {Length:64}||!proof.Hash.All(Uri.IsHexDigit)||!(legacy?LegacyBody([..body],proof.Slots):Body([..body],proof.Slots))||selected.Any(slot=>slot<0||slot>=slots.Count||slots[slot]==uint.MaxValue)
                 ||!selected.Select(slot=>slots[slot]).SequenceEqual(proof.Items))throw new InvalidDataException("Ruby claim differs from its earned boxes");
             var expected=proof.Items.GroupBy(id=>id).ToDictionary(group=>group.Key,group=>(uint)group.Count());
-            if(receipt.Grants.Any(grant=>grant.InstanceId==Guid.Empty||grant.Location!=0)||receipt.Grants.GroupBy(grant=>grant.TemplateId)
+            if(receipt.Grants.IsDefaultOrEmpty||receipt.Grants.Any(grant=>grant is null||grant.InstanceId==Guid.Empty||grant.Location!=0||grant.Granted==0)
+                ||receipt.Grants.Select(grant=>grant.InstanceId).Distinct().Count()!=receipt.Grants.Length
+                ||receipt.Grants.Select(grant=>grant.Slot).Distinct().Count()!=receipt.Grants.Length
+                ||receipt.Grants.GroupBy(grant=>grant.TemplateId)
                 .Any(group=>!expected.TryGetValue(group.Key,out uint count)||group.Sum(grant=>(long)grant.Granted)!=count)
                 ||expected.Keys.Any(id=>!receipt.Grants.Any(grant=>grant.TemplateId==id)))throw new InvalidDataException("Ruby claim lacks complete committed grants");
             foreach(int slot in selected)slots[slot]=uint.MaxValue;

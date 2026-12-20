@@ -45,6 +45,8 @@ internal static class RubyExtensionTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B265 Ruby a repeated grant cannot consume two earned boxes",()=>ClaimStacks(true));
+        yield return ("110CN B265 Ruby distinct receipt stacks can deliver two boxes",()=>ClaimStacks(false));
         yield return ("110CN B264 Ruby unearned hidden invitation is refused before combat",()=>RubyInvitation(false));
         yield return ("110CN B264 Ruby a committed invitation permits hidden re-entry",()=>RubyInvitation(true));
         yield return ("110CN B263 Ruby jump cannot bypass the fifth-floor checkpoint",()=>RubyCheckpoint(6,false));
@@ -58,6 +60,23 @@ internal static class RubyExtensionTests
         yield return("Ruby treasure native1875 payload and1738 list preserve independent bounds and sentinels",Wire);
         yield return("Ruby composition materials quality and native result list use independent exact vectors",CompoundWire);
     }
+    private static Task ClaimStacks(bool duplicate)
+    {
+        var assets=RubyHistory(10);
+        var view=LocalRubyTreasure.Read(assets,RubyTime);
+        var body=Selection(0,1).ToImmutableArray();
+        var proof=new LocalRubyTreasureClaim(LocalRubyTreasure.Policy,view.Week,Convert.ToBase64String(body.AsSpan()),
+            [0,1],view.Boxes,new('A',64)){View=view};
+        var key=LocalRubyTreasure.ClaimKey(view,body);
+        var grant=new LocalAssetGrantResult(Guid.NewGuid(),view.Boxes[0],0,65,1);
+        var second=duplicate?grant:grant with {InstanceId=Guid.NewGuid(),Slot=66};
+        var receipt=new LocalRewardReceipt(key,JsonSerializer.Serialize(proof),"claimed"){Revision=21,Grants=[grant,second]};
+        assets=assets with {Revision=21,Receipts=assets.Receipts.Add(key,receipt)};
+        if(duplicate)Check.Throws<InvalidDataException>(()=>LocalRubyTreasure.Read(assets,RubyTime));
+        else Check.Equal((byte)2,LocalRubyTreasure.Read(assets,RubyTime).Claimed);
+        return Task.CompletedTask;
+    }
+
     private static Task RubyInvitation(bool earned)
     {
         var assets=RubyHistory(6,clear=>clear.Floor==6&&earned?clear with {Advance=clear.Advance! with {Next=100000640}}:clear);
