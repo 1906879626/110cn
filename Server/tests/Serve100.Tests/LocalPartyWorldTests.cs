@@ -7,6 +7,9 @@ internal static class LocalPartyWorldTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B372 party application from an unrelated identity can fill a free slot", () => RepeatedMember(false, false));
+        yield return ("110CN B372 party application rejects a second active session for the same character", () => RepeatedMember(false, true));
+        yield return ("110CN B372 party invitation rejects a second active session for a teammate account", () => RepeatedMember(true, false));
         yield return ("110CN B353 party funding preserves another participant through a new admission", () => FundingSelection(false));
         yield return ("110CN B353 party funding does not follow a reselected member through implicit pruning", () => FundingSelection(true));
         yield return ("110CN B352 party funding checks a regular title edit", () => FundingBeneficiary("rename"));
@@ -93,6 +96,21 @@ internal static class LocalPartyWorldTests
         if(reselect)await member.Change((a,c)=>(a,c with {SelectionGeneration=2}));
         await Join(world,leader,reselect?member:newcomer);
         Check.Equal(reselect?0:750,world.SnapshotWeiyangFunding(original.Generation).GetValueOrDefault(member.Session.Id));
+    }
+
+    private static async Task RepeatedMember(bool sameAccount,bool sameCharacter)
+    {
+        await using var world=new LocalPartyWorld();await using var leader=await Player.Ready(1);
+        await using var member=await Player.Ready(2);await using var candidate=await Player.Ready(sameCharacter?2:3);
+        var original=await Join(world,leader,member);
+        if(sameAccount||sameCharacter)
+            await candidate.Change((a,c)=>(a with {Account=sameAccount?member.Identity.Account:"cloud:3"},c));
+        var result=sameAccount?await world.InviteAsync(leader.Identity,candidate.Identity,1)
+            :await world.InviteAsync(candidate.Identity,leader.Identity,1);
+        Check.Equal(!sameAccount&&!sameCharacter,result.Accepted);
+        Check.True(ReferenceEquals(original,world.For(leader.Identity)));
+        if(result.Accepted)Check.True((await world.AnswerAsync(leader.Identity,candidate.Identity.Character,true)).Accepted);
+        else Check.True(world.InvitationFor(candidate.Session) is null&&world.InvitationFor(leader.Session) is null);
     }
 
     private static async Task ScopeUnion()

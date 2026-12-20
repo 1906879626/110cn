@@ -530,6 +530,8 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
             if(toParty is not null&&toParty.Leader!=to.Session.Id)return "An application must target the current leader";
             var party=fromParty??toParty;
             if(party is null&&(from.RaidChannel is not (0 or 69)||from.SemiRaidType==5))return "Create the qualified raid mode before recruiting members";
+            if(party is not null&&party.Members.Any(m=>SamePlayer(m.Identity,fromParty is null?from:to)))
+                return "Cannot invite the same player";
             if(party is not null&&(!party.Settings.MatchesScope(from)||!party.Settings.MatchesScope(to)))
                 return "A participant does not belong to the prepared party mode";
             return party is not null&&party.Members.Length>=party.Settings.Capacity?"The party is full":null;
