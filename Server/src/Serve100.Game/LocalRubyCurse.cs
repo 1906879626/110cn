@@ -22,7 +22,7 @@ public static class LocalRubyCurse
     public static readonly ImmutableArray<uint> Ids=[..Enumerable.Range(9700,50).Select(id=>(uint)id),..Enumerable.Range(100000630,10).Select(id=>(uint)id)];
     public static bool Supported(uint id)=>id is >=9700 and <=9749 or >=100000630 and <=100000650;
     public static byte Floor(uint id)=>checked((byte)(Ids.IndexOf(id)+1));
-    public static bool Allowed(LocalCharacter character)=>character.Gameplay.Initialized&&character.Level>=100;
+    public static bool Allowed(LocalCharacter? character)=>character is {Gameplay.Initialized:true,Level:>=100};
     public static string EntryKey(Guid run)=>$"ruby-entry:{run:N}";
     public static string ClearKey(long week,byte floor)=>$"ruby-clear:{week}:{floor}";
     public static string ClearKey(LocalRubyEntry entry)=>LocalRubyRoutes.Hidden(entry.Dungeon)?$"ruby-hidden-clear:{entry.Week}:{entry.Floor}":ClearKey(entry.Week,entry.Floor);

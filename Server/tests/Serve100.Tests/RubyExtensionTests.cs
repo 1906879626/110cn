@@ -44,9 +44,36 @@ internal static class RubyExtensionTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B261 Ruby retired choice rejects treasure queries",()=>RetiredRuby(false));
+        yield return ("110CN B261 Ruby retired choice rejects compound queries",()=>RetiredRuby(true));
+        yield return ("110CN B261 Ruby initialized level 100 remains eligible",RubyEligible);
         yield return("Ruby treasure native1875 payload and1738 list preserve independent bounds and sentinels",Wire);
         yield return("Ruby composition materials quality and native result list use independent exact vectors",CompoundWire);
     }
+    private static async Task RetiredRuby(bool compound)
+    {
+        var owner=Guid.NewGuid();
+        var account=new LocalAccountSnapshot(LocalAccountSnapshot.LocalAccount,owner,1,LocalEntryPhase.CharacterList,[],null);
+        var executor=new LocalRubyTreasureExecutor(null!,new Catalog(),new Templates(),null!,new FoundationExecutor());
+        var data=new byte[24];
+        Array.Fill(data,byte.MaxValue,4,20);
+        SessionCommand request=compound?new LocalRubyCompoundCommand([],data.ToImmutableArray())
+            :new LocalRubyTreasureCommand([],Selection().ToImmutableArray());
+        var state=ImmutableDictionary<Type,IModuleState>.Empty.Add(typeof(LocalAccountSnapshot),account);
+        var effect=await executor.ExecuteAsync(request,new(owner,new(true,0,null,state)),default);
+        Check.True(effect.Prepared is null);
+        if(compound)Check.Equal(LocalRubyCompoundStatus.Rejected,((LocalRubyCompoundOutcome)effect.Outcome!).Result);
+        else Check.Equal(LocalRubyTreasureStatus.Rejected,((LocalRubyTreasureOutcome)effect.Outcome!).Result);
+    }
+    private static Task RubyEligible()
+    {
+        var actor=new LocalCharacter(23,0,"Ruby",0,100,1,1,new(ImmutableDictionary<string,long>.Empty),42,0,640,200,5,0,new('A',64))
+            {Gameplay=LocalGameplayProfile.Empty with {Initialized=true}};
+        Check.True(LocalRubyCurse.Allowed(actor));
+        Check.True(!LocalRubyCurse.Allowed(actor with {Level=99}));
+        return Task.CompletedTask;
+    }
+
     internal static IEnumerable<(string,Func<Task>)> MySqlCases()
     {
         yield return("Ruby jumps hidden returns and earned boxes share real SQL rollback replay cold persistence and weekly allowance",LocalDungeonSettlementTests.RubyExtensions);
