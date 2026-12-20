@@ -602,7 +602,9 @@ public static partial class LocalClient110GrowthRules
             bool sameTemplate = target.Template.TemplateId == material.Template.TemplateId;
             double rate = (isPerfect || sameTemplate || isOnlyGrowthMaterial) ? 1.0 : 0.3;
             ulong added = Math.Max(1UL, (ulong)Math.Round(matBaseExp * rate));
-            newExp = targetOpt.OptionExp >= maxExp ? maxExp : Math.Min(maxExp, checked(targetOpt.OptionExp + added));
+            if (targetOpt.OptionExp >= maxExp)
+                throw new InvalidDataException("Equipment option growth is already at the experience cap");
+            newExp = targetOpt.OptionExp + Math.Min(added, maxExp - targetOpt.OptionExp);
         }
 
         byte nextFlags = targetOpt.ExtraFlags;

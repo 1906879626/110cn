@@ -20,6 +20,8 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B313 max growth equipment keeps its material and ticket", () => GrowthAtCap(0));
+        yield return ("110CN B313 growth one point below cap still completes", () => GrowthAtCap(1));
         yield return ("110CN B312 repeating dictionary transfer cannot spend the next copy", () => TransmitRepeated(40001));
         yield return ("110CN B312 dictionary transfer replaces the previous selection once", () => TransmitRepeated(40005));
         yield return ("110CN B311 transfer never invents a missing donor option by pool index", () => TransmitSparse(0));
@@ -5270,6 +5272,26 @@ public static class Client110ItemsAndGrowthTests
             Check.Equal(50_000L, plan.Assets.Gold);
             Check.True(plan.Assets.Items.Single().Attributes.Epic110Options?.Option0 == selected);
             Check.True(plan.Character.Gameplay.CustomOptionCollection.Values.Single() == 1);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task GrowthAtCap(ulong missing)
+    {
+        var catalog = new StubGrowthCatalog();
+        ulong max = catalog.MaxExp(true);
+        var target = MakeEquipment(0, 9, 10510001, 14, 110, new(max - missing, 1001, 1002, 1003, 1004));
+        var donor = MakeEquipment(0, 10, 10510002, 14, 105, new(100, 201, 202, 203, 204));
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [target, donor, MakeStackable(65, 3600001, 2)]);
+        var request = new LocalClient110OptionGrowthCommand(1, 0, 9, 10510001, 10, 10510002, 0, 65, 0);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, catalog, 1_750_000_000, 1);
+        if (missing == 0) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var rows = LocalItemRules.All(Plan().Assets);
+            Check.True(rows.Single(row => row.Slot == 9).Attributes.Epic110Options?.OptionExp == max);
+            Check.Equal(1u, rows.Single(row => row.Slot == 65).Count);
+            Check.False(rows.Any(row => row.InstanceId == donor.InstanceId));
         }
         return Task.CompletedTask;
     }
