@@ -1819,7 +1819,8 @@ public sealed class LocalQuestsExecutor(ILocalAssetsStore store,ILocalQuestCatal
                 var shared=q.Client110Verified&&(!q.Required.IsEmpty||!q.Collisions.IsEmpty)
                     ?LocalAccountQuestRules.CollectClearedIds(account,quests):null;
                 character=LocalQuestsRules.Accept(selected,before,q,quests,towns,advanceTownRange:!inDungeon,acceptedAt:now,accountCleared:shared);
-                if(!ReferenceEquals(character,selected))next=LocalQuestAcceptanceItems.Plan(account,before,character,q,items);
+                if(!ReferenceEquals(character,selected)&&!selected.Gameplay.Quests.Active.ContainsKey(q.Id))
+                    next=LocalQuestAcceptanceItems.Plan(account,before,character,q,items);
                 if(inDungeon&&!mainlineAcceptance&&!raidAccept&&q.DungeonCinematicTarget is null&&!ReferenceEquals(character,selected))character=LocalQuestsRules.ApplyClearedRoomToNewChild(account,character,before,q,quests,run!);
                 status=LocalGameplayStatus.Accepted;
             }

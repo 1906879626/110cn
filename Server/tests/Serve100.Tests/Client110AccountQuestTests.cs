@@ -147,6 +147,8 @@ internal static class Client110AccountQuestTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B297 rebind quest supply objective without granting twice", () => AcceptSupply(true));
+        yield return ("110CN B297 fresh acceptance grants missing quest supply", () => AcceptSupply(false));
         yield return ("110CN B296 account prerequisite permits visible follow-up before legacy refresh", () => SharedDependency(true, false));
         yield return ("110CN B296 missing shared prerequisite still blocks acceptance", () => SharedDependency(false, false));
         yield return ("110CN B296 unsynced shared collision blocks acceptance", () => SharedDependency(true, true));
@@ -604,6 +606,32 @@ internal static class Client110AccountQuestTests
             Check.True(!store.Account.Selected.Gameplay.Quests.Cleared.ContainsKey(first.Id));
         }
         else Check.Equal(account, store.Account);
+    }
+
+    private static async Task AcceptSupply(bool rebind)
+    {
+        var (account, assets) = QuestOwner();
+        var supply = new LocalItemTemplate(490000001, LocalItemKind.Stackable, 177, 232, ushort.MaxValue, 20, 0, 1, ushort.MaxValue, new('E', 64));
+        var q = LocalQuestCatalog.Parse(21650, GuideShoesText, retainUnsupportedEligibility: true, isClient110: true) with
+        {
+            AccountShared = false, Kind = LocalQuestKind.Seeking, Materials = [new(supply.TemplateId, 1)],
+            AcceptItems = [new(supply.TemplateId, 1)]
+        };
+        if (rebind)
+        {
+            var hero = account.Selected!;
+            var old = LocalQuestState.Empty with { Active = LocalQuestState.Empty.Active.Add(q.Id, new(new('B', 64), [1], [])) };
+            hero = hero with { Gameplay = hero.Gameplay with { Quests = old } };
+            account = account with { Selected = hero, Characters = [hero] };
+        }
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(account, assets);
+        var executor = new LocalQuestsExecutor(store, new Catalog([q]), new StableProgression(), _ => supply, new FoundationExecutor());
+        var effect = await executor.ExecuteAsync(new LocalQuestAcceptCommand(q.Id), QuestContext(account, assets), default);
+        using var write = effect.Prepared ?? throw new InvalidOperationException((effect.Outcome as LocalGameplayOutcome)?.Reason);
+        Check.True(write.Commit() is null);
+        Check.Equal(q.Hash, store.Account.Selected!.Gameplay.Quests.Active[q.Id].ObjectiveHash);
+        Check.Equal(rebind ? 0 : 1, store.CurrentAssets.Items.Length);
     }
 
 }
