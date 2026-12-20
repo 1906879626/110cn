@@ -20,6 +20,8 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B232 clone transformer refuses expired source before consuming ticket", () => TransformDeadline(1_750_000_000));
+        yield return ("110CN B232 clone transformer preserves active avatar identity and consumes one ticket", () => TransformDeadline(1_750_000_001));
         yield return ("110CN B231 transfer cannot duplicate a Seon tier without the reverse rule", () => TransferBothTiers(true));
         yield return ("110CN B231 transfer keeps exactly one Seon item with both rules", () => TransferBothTiers(false));
         yield return ("110CN B230 wear one-click change cannot equip armor above the current level", () => EquipChangeRequirement(104, false));
@@ -5033,6 +5035,30 @@ public static class Client110ItemsAndGrowthTests
             var result = Plan().Assets;
             Check.Equal(11010001u, result.Items.Single(row => row.InstanceId == low.InstanceId).Template.TemplateId);
             Check.Equal(10510001u, result.Items.Single(row => row.InstanceId == high.InstanceId).Template.TemplateId);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task TransformDeadline(long deadline)
+    {
+        var avatar = SpecialAssetsTests.Asset(LocalSpecialItemKind.Avatar, 0, 50000001);
+        avatar = avatar with
+        {
+            Template = avatar.Template with { WornSlot = 8 },
+            Attributes = avatar.Attributes with { ExpiresAt = deadline }
+        };
+        var ticket = MakeStackable(65, 3600005, 2);
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [ticket], [avatar]);
+        var request = new LocalClient110WeaponCloneTransformCommand(1, 1, 65, 3600005, 2, 0, 0, 50000001);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, new StubGrowthCatalog(), 1_750_000_000, 1);
+        if (deadline == 1_750_000_000) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var result = Plan();
+            var changed = result.Character.Gameplay.SpecialAssets.Items.Single();
+            Check.Equal(50000101u, changed.Template.TemplateId);
+            Check.True(changed.InstanceId == avatar.InstanceId && changed.Avatar == avatar.Avatar);
+            Check.Equal(1u, result.Assets.Items.Single().Count);
         }
         return Task.CompletedTask;
     }

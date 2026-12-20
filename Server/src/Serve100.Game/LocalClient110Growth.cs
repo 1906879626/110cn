@@ -1416,8 +1416,8 @@ public static partial class LocalClient110GrowthRules
             ?? throw new InvalidDataException("Target clone avatar is absent from avatar bag");
         if (cmd.SourceAvatarTemplateId != 0 && avatar.Template.TemplateId != cmd.SourceAvatarTemplateId)
             throw new InvalidDataException("Source clone avatar template mismatch");
-        if (avatar.Attributes.Locked)
-            throw new InvalidDataException("Source clone avatar is locked");
+        if (avatar.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(avatar, now))
+            throw new InvalidDataException("Source clone avatar is locked or expired");
 
         var resolved = (cmd.IsSkin
             ? catalog.ResolveSkinCloneTarget(character.Job, avatar.Template.TemplateId, cmd.TransformMode, cmd.SelectedTargetTemplateId, seed)
