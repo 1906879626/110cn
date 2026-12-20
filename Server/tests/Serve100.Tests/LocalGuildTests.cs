@@ -60,6 +60,8 @@ internal static class LocalGuildTests
         yield return("110CN B180 guild one-time reward fills exact coin room",()=>SpecCapacity(100));
         yield return("110CN B241 guild replayed take leaves the other packet untouched",()=>RepeatTake(false));
         yield return("110CN B241 guild two separate takes claim different packets",()=>RepeatTake(true));
+        yield return("110CN B242 guild former officer cannot issue a packet or collect the tier",()=>PayoutRoster(false));
+        yield return("110CN B242 guild current member can issue a packet and collect the tier",()=>PayoutRoster(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -434,6 +436,19 @@ internal static class LocalGuildTests
         await player.Chat("/抢红包", 6);
         Check.Equal(fresh ? 2 : 1, player.Store.Read(7, GuildNow, rec => rec.Hongbaos.Sum(h => h.Takers.Count)));
         Check.Equal(fresh ? 2 : 1, player.Frames.Count(f => f.Opcode == 1298));
+    }
+
+    private static byte[] GiftRequest() => new PacketWriter().Raw(new byte[13]).U32(490013000).U8(5).Bytes();
+
+    private static async Task PayoutRoster(bool present)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var guild = present ? player.Guild : player.Guild with { Members = [new(3, "Peer", 0, 0, 22, 1)] };
+        await Social(player, 1297, GiftRequest(), guild);
+        await Social(player, 1299, [0, 0], guild);
+        Check.Equal(present ? 1 : 0, player.Store.Read(7, GuildNow, rec => rec.Hongbaos.Count));
+        Check.Equal(present ? 100u : 0u, player.Store.Read(7, GuildNow, rec => rec.Members.GetValueOrDefault((ushort)2)?.GuildCoin ?? 0));
     }
 
     private static Task Registration()

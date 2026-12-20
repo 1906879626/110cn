@@ -621,6 +621,13 @@ public static class Client110GuildSocialExtModule
             long unixNow = now.ToUnixTimeSeconds();
             var coreGuild = await ReadCoreGuildSafeAsync(guilds, account, membership.Id, token);
 
+            if (guilds is not null && (coreGuild is null || !coreGuild.Members.Any(m => m.Id == character.Id)))
+            {
+                await SendAckAsync(context, Client110GuildSocialExtPackets.GiveHongbaoOpcode, packet.Sequence,
+                    Client110GuildSocialExtPackets.GiveHongbaoFailed(0x22), token);
+                return new("Client110GuildGiveHongbaoNoGuild");
+            }
+
             var (innerResult, hongbaoId, remainGiveCount) = extStore.Mutate(
                 membership.Id,
                 now,
@@ -770,6 +777,13 @@ public static class Client110GuildSocialExtModule
 
             DateTimeOffset now = clock();
             var coreGuild = await ReadCoreGuildSafeAsync(guilds, account, membership.Id, token);
+
+            if (guilds is not null && (coreGuild is null || !coreGuild.Members.Any(m => m.Id == character.Id)))
+            {
+                await SendAckAsync(context, Client110GuildSocialExtPackets.SpecRewardOpcode, packet.Sequence,
+                    Client110GuildSocialExtPackets.SpecRewardFailed(0x12), token);
+                return new("Client110GuildSpecRewardNoGuild");
+            }
 
             var (claimed, coinReward, newCoinBalance, specItems, newbyItems) = extStore.Mutate(
                 membership.Id,
