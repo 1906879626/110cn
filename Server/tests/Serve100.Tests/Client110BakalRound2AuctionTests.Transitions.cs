@@ -206,4 +206,16 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(changed, ReferenceEquals(state, f.Raid.CardCompletion));
         Check.Equal(!changed, f.Raid.Auction is not null);
     }
+
+    private static async Task OpenRecipients(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync(ending: true);
+        await ReadyForOpening(f);
+        Func<bool>? current = null;
+        f.Anchor.Context = f.Anchor.Context with { TrySendBatch = (_, guard) => { current = guard; return true; } };
+        await OpenAfterCards(f);
+        Check.True(current is not null && current());
+        if (changed) await Reselect(f.Anchor);
+        Check.Equal(!changed, current!());
+    }
 }

@@ -138,7 +138,7 @@ public static partial class Client110BakalRaidModule
             await AdvanceEndingPresentationAsync(wireRaidId, reference);
 
             List<(ushort Opcode, byte[] Body)> outbound = [];
-            List<(RouteContext Peer, byte[][] Frames)> auctionRecipients = [];
+            List<(RouteContext Peer, byte[][] Frames, Func<bool> Current)> auctionRecipients = [];
             RouteContext anchor;
             string[] flipDeliveryKeys;
             HashSet<(string Account, ushort CharacterId)> rewardOwners;
@@ -198,7 +198,18 @@ public static partial class Client110BakalRaidModule
                 foreach (RouteContext peer in ready)
                 {
                     byte[][] peerFrames = completion.AuctionPreviewRecipients.Contains(peer.Session.Id) ? frames : framesWithPreview;
-                    auctionRecipients.Add((peer, peerFrames));
+                    var selection = CurrentRaidOwner(raid, peer);
+                    var member = raid.FindMember(peer.Session.Id);
+                    var opened = raid.Auction;
+                    bool Current()
+                    {
+                        lock (_gate)
+                            return selection is not null && TryFindSessionRaidLocked(peer.Session.Id, out var active)
+                                && ReferenceEquals(active, raid) && ReferenceEquals(active.Auction, opened)
+                                && ReferenceEquals(active.FindMember(peer.Session.Id), member)
+                                && active.StateRaw == RaidStateCleared && CurrentRaidOwner(active, peer) == selection;
+                    }
+                    auctionRecipients.Add((peer, peerFrames, Current));
                 }
             }
 
@@ -206,14 +217,17 @@ public static partial class Client110BakalRaidModule
             {
                 await Task.WhenAll(auctionRecipients.Select(async recipient =>
                 {
-                    var (peer, frames) = recipient;
+                    var (peer, frames, current) = recipient;
                     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
                     try
                     {
-                        if (peer.TrySendBatchChunked(frames, () => peer.Session.Snapshot.Active))
+                        if (!current() || peer.TrySendBatchChunked(frames, current))
                             return;
                         foreach (byte[] frame in frames)
+                        {
+                            if (!current()) return;
                             await peer.SendAsync(frame, deadline.Token);
+                        }
                     }
                     catch (Exception error)
                     {

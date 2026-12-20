@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B487 Bakal queued auction opening expires after reselection", () => OpenRecipients(true));
+        yield return ("110CN B487 Bakal opening batch stays current for the same member", () => OpenRecipients(false));
         yield return ("110CN B486 Bakal stale camp readiness cannot start a timed auction", () => OpenReadiness(true));
         yield return ("110CN B486 Bakal ready recipient starts the prepared auction", () => OpenReadiness(false));
         yield return ("110CN B485 Bakal switched player cannot finish a partial card stream", () => CardsSequence(true));
