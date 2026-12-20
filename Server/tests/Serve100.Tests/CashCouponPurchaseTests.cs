@@ -61,6 +61,8 @@ internal static class CashCouponPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B347 cash timed bonus carries acquisition deadline and initial trade state",()=>CheckoutBonus(true));
+        yield return ("110CN B347 cash plain bonus remains part of the original price",()=>CheckoutBonus(false));
         yield return("110CN B6 trade checkout cannot debit a coupon expiring before commit",()=>CouponExpiry(false,1));
         yield return("110CN B6 trade checkout cannot partially debit an expired coupon stack",()=>CouponExpiry(false,2));
         yield return("CERA cart fills the consumed coupon bag slot before empty quick slots",CheckoutBagSlot);
@@ -188,6 +190,31 @@ internal static class CashCouponPurchaseTests
             Check.Throws<InvalidDataException>(()=>Debit(before,[Line()],[unsafeOffer]));
         Check.Throws<InvalidDataException>(()=>Debit(before with {Owner=Guid.NewGuid()},[Line()],[Offer()]));
         Check.Equal(3u,source.Count);Check.Equal(50L,before.Cera);return Task.CompletedTask;
+    }
+    private sealed class BonusTemplates(LocalItemTemplate bonus):ILocalItemTemplates
+    {
+        public LocalItemTemplate? Get(uint id)=>id==bonus.TemplateId?bonus:Template(id);
+    }
+
+    private static Task CheckoutBonus(bool timed)
+    {
+        const uint sku=CashFreeWeeklyPurchaseTests.Sku;
+        var buyer=CashOwlPurchaseTests.Character;
+        var account=new LocalAccountSnapshot("local",Guid.NewGuid(),1,LocalEntryPhase.TownReady,[buyer],buyer){Cera=18};
+        var before=new LocalAssetsSnapshot(account.OwnerGuid,1,buyer.Id,0,[]){Cera=18};
+        var now=DateTimeOffset.FromUnixTimeSeconds(2000000000);
+        var catalog=new CashFreeWeeklyPurchaseTests.OfferOverride(new Catalog())
+            {Forged=new(sku,Reward,1,11){BonusItems=[new(Filler,1)]}};
+        var extra=Template(Filler);
+        if(timed)extra=extra with {RelativeLifetimeSeconds=3600,TradePolicy=new(1,false,extra.ResourceHash)};
+        var plan=LocalCashCartRules.Plan(account,before,[new(sku,0,255,0)],now,catalog,new BonusTemplates(extra),null);
+        Check.Equal(7L,plan.Assets.Cera);
+        Check.Equal(2,plan.Assets.Items.Length);
+        var bonus=plan.Assets.Items.Single(i=>i.Template.TemplateId==Filler);
+        Check.Equal(timed?2000003600L:0L,bonus.Attributes.ExpiresAt??0);
+        Check.Equal(timed?2000003600:0,BinaryPrimitives.ReadInt32LittleEndian(bonus.Raw119.AsSpan(56,4)));
+        Check.Equal(timed?0:-1,bonus.Attributes.TradeState?.Completed??-1);
+        return Task.CompletedTask;
     }
 }
 

@@ -31,7 +31,12 @@ public static class LocalCashCartRules
         }
         LocalItemTemplate Template(uint id)=>templates.Get(id)??throw new InvalidDataException("Cash item template is unavailable");
         LocalAssetGrant Grant(uint id,uint count)
-        {var t=Template(id);return new(t,count,new(t.Kind==LocalItemKind.Stackable?0u:Seed(),t.MaximumDurability));}
+        {
+            var t=Template(id);
+            uint? quality=t.Kind==LocalItemKind.Stackable?null:Seed();
+            return t.PvfGiftItem?LocalGiftBoxRules.Grant(t,count,purchaseTime,quality)
+                :new(t,count,new(quality??0,t.MaximumDurability));
+        }
         var ordinaryLines=cashLines.Where(row=>row.Ordinary).ToImmutableArray();
         var cashOffers=ordinaryLines.Select(row=>catalog.ResolveCash(character,row.Commodity,row.CouponTemplate)).ToImmutableArray();
         if(cashLines.Select(row=>row.MileagePage).Distinct().Count()!=1
