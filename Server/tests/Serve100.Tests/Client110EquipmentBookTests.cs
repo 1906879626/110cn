@@ -16,6 +16,8 @@ public static class Client110EquipmentBookTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B302 separating expired weapon cannot generate a new scent", () => SeparateDeadline(0));
+        yield return ("110CN B302 separation returns one scent from an active weapon", () => SeparateDeadline(1));
         yield return ("110CN B301 fusion rejects expired receiver before charging", () => FusionDeadline(true, false));
         yield return ("110CN B301 fusion cannot preserve expired scent as a film", () => FusionDeadline(false, true));
         yield return ("110CN B301 fusion accepts live receiver and scent at last second", () => FusionDeadline(false, false));
@@ -1449,6 +1451,31 @@ public static class Client110EquipmentBookTests
             Check.True(after.Gold == 0 && LocalItemRules.All(after).Single(row => row.Slot == 121).Count == 1);
             Check.True(LocalItemRules.All(after).Single(row => row.InstanceId == target.InstanceId)
                 .Attributes.Amalgamation?.SourceTemplateId == scent);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task SeparateDeadline(int secondsLeft)
+    {
+        const long now = 1_700_000_000;
+        const uint scent = LocalAmalgamationCore.ScentTemplateId;
+        var target = MakeEquip(101001101, 0, 9, LocalItemKind.Weapon, 12, 100,
+            fusion: new LocalAmalgamationState(scent), bakalOpt0: 3, bakalOpt1: 4);
+        target = target with { Attributes = target.Attributes with { ExpiresAt = now + secondsLeft } };
+        var account = ReadyAccount();
+        var before = MakeAssets(account, 20, target);
+        LocalAssetsRules.Validate(before, account);
+        var catalog = new FakeGrowthCatalog();
+        catalog.Templates[scent] = StackTemplate(scent);
+        catalog.FusionRecipes[scent] = new(1, scent, 100, 100, [4, 6], false, true, false, 0, [], 20, []);
+        var request = new LocalClient110SeparationCommand(1, 9, 101001101, 0, 0);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, catalog, now, 2);
+        if (secondsLeft == 0) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var after = Plan().Assets;
+            Check.True(after.Gold == 0 && LocalItemRules.All(after).Single(row => row.Template.TemplateId == scent).Count == 1);
+            Check.True(LocalItemRules.All(after).Single(row => row.InstanceId == target.InstanceId).Attributes.Amalgamation is null);
         }
         return Task.CompletedTask;
     }

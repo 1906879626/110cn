@@ -632,6 +632,8 @@ public static partial class LocalClient110GrowthRules
             throw NativeError(214, "Separation target equipment is locked");
         if (target.Location == 0 && !LocalItemQuickSlots.OpenInventory(target, before))
             throw new InvalidDataException("Separation target slot is not open");
+        if (LocalFixedExpirationPolicy.IsExpired(target, now))
+            throw new InvalidDataException("Separation target has expired");
         var fusion = target.Attributes.Amalgamation
             ?? throw new InvalidDataException("Target equipment has no fusion to separate");
 
