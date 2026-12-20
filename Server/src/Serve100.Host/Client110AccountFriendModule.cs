@@ -290,6 +290,11 @@ public sealed class Client110AccountFriendModule(
         }
     }
 
+    private static Client110AccountFriendRequestEntry[] FindRequests(
+        IEnumerable<Client110AccountFriendRequestEntry> requests, string name, long now)
+        => requests.Where(r => r.ExpireAtUnix > now && string.Equals(r.AdventureName, name, StringComparison.OrdinalIgnoreCase))
+            .Take(2).ToArray();
+
     private sealed class AcceptHandler(Client110AccountFriendModule module) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
@@ -309,11 +314,11 @@ public sealed class Client110AccountFriendModule(
 
             long now = 0;
             var selfBefore = await module.store.ReadAsync(account.Account, token);
-            var matchedReq = selfBefore.IncomingRequests.FirstOrDefault(r =>
-                string.Equals(r.AdventureName, req.TargetAdventureName, StringComparison.OrdinalIgnoreCase));
+            var matches = FindRequests(selfBefore.IncomingRequests, req.TargetAdventureName, module.NowUnix());
+            var matchedReq = matches.Length == 1 ? matches[0] : null;
             string? requesterAccount = matchedReq?.PeerAccount;
             string requesterAdv = matchedReq?.AdventureName ?? req.TargetAdventureName;
-            if (string.IsNullOrEmpty(requesterAccount))
+            if (matches.Length == 0)
             {
                 var resolved = await module.ResolveTargetAsync(context, req.TargetAdventureName, token);
                 requesterAccount = resolved?.Account;
@@ -425,9 +430,9 @@ public sealed class Client110AccountFriendModule(
 
             long now = 0;
             var selfBefore = await module.store.ReadAsync(account.Account, token);
-            var matched = req.ActionType == 4
-                ? selfBefore.IncomingRequests.FirstOrDefault(r => string.Equals(r.AdventureName, req.TargetAdventureName, StringComparison.OrdinalIgnoreCase))
-                : selfBefore.OutgoingRequests.FirstOrDefault(r => string.Equals(r.AdventureName, req.TargetAdventureName, StringComparison.OrdinalIgnoreCase));
+            var matches = FindRequests(req.ActionType == 4 ? selfBefore.IncomingRequests : selfBefore.OutgoingRequests,
+                req.TargetAdventureName, module.NowUnix());
+            var matched = matches.Length == 1 ? matches[0] : null;
             if (matched is null)
             {
                 await SendAckAsync(context, packet.Opcode, packet.Sequence, Client110AccountFriendPackets.RejectedAck(21), token);

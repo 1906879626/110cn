@@ -11,6 +11,9 @@ internal static partial class Client110FriendTests
 {
     public static IEnumerable<(string Name, Func<Task> Run)> Cases()
     {
+        yield return ("110CN B364 social acceptance with a single named request still connects both accounts", () => RequestAlias(true, null));
+        yield return ("110CN B364 social acceptance ignores an expired request shadowing the live name", () => RequestAlias(true, true));
+        yield return ("110CN B364 social refusal preserves two active requests with the same visible name", () => RequestAlias(false, false));
         yield return ("110CN B363 social unique names still resolve without case sensitivity", () => AliasCollision(false));
         yield return ("110CN B363 social ambiguous adventure name cannot delete the first account", () => AliasCollision(true));
         yield return ("110CN B362 social memo edit still applies after an unrelated group change", () => MemoRace(false));
@@ -148,6 +151,36 @@ internal static partial class Client110FriendTests
         Check.Equal(collide ? "first" : "new", edit.Next.Friends[0].Memo);
         Check.Equal(second, edit.Next.Friends[1]);
         return Task.CompletedTask;
+    }
+
+    private static async Task RequestAlias(bool accept, bool? expired)
+    {
+        var store = new InMemoryClient110AccountFriendStore();
+        await using var session = new GameSession(16, new SeedExecutor());
+        var login = new LocalAccountSnapshot("cloud:904", session.Id, 1, LocalEntryPhase.Authenticated, [], null);
+        await session.SubmitAsync(new Seed(login, new LocalAssetsSnapshot(session.Id, 1, 0, 0, [])));
+        var writer = new Client110AccountFriendWriter(login, static () => true);
+        const long now = 1764800000;
+        if (expired.HasValue)
+            await store.MutateSingleAsync(writer, a => a with
+                { IncomingRequests = [new("cloud:906", "BETA", "earlier", 0, "", expired.Value ? now : now + 60)] }, default);
+        await store.MutatePairAsync(writer, "cloud:905", (a, b) =>
+        {
+            var request = Client110AccountFriendRules.AddRequest(b, a, "cloud:905", "Beta", login.Account, "Alpha", "ok", 1, "", now - 1);
+            return (request.Target, request.Sender);
+        }, default);
+        var sender = Context(session, out var frames);
+        ushort opcode = accept ? (ushort)1432 : (ushort)1434;
+        var handler = new Client110AccountFriendModule(store, () => DateTimeOffset.FromUnixTimeSeconds(now))
+            .Routes().Single(r => r.Key.Opcode == opcode).Value;
+        var input = accept ? new PacketWriter().Block("beta"u8).U8(2).Block("memo"u8)
+            : new PacketWriter().U8(4).Block("beta"u8);
+        await handler.HandleAsync(Packet(opcode, input.Bytes()), sender, default);
+        var state = await store.ReadAsync(login.Account, default);
+        Check.Equal(accept ? 1 : 0, state.Friends.Length);
+        Check.Equal(accept ? 0 : 2, state.IncomingRequests.Length);
+        Check.Equal(accept ? 1 : 0, (await store.ReadAsync("cloud:905", default)).Friends.Length);
+        Check.Equal(accept ? (byte)1 : (byte)0, frames.First().Body[0]);
     }
 
     private static async Task FriendLookupRace(ushort replacementId)
