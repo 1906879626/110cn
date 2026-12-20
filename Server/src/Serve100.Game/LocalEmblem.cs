@@ -250,7 +250,8 @@ public static class LocalEquipmentSocketRules
         if(target.Template.Kind!=LocalItemKind.Equipment||!LocalItemQuickSlots.OpenInventory(target,before)
             ||target.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(target,now)||target.Raw119.Length!=119)
             throw new InvalidDataException("Equipment socket requires a matching unlocked equipment in the main bag");
-        if(target.Raw119[60]!=0)throw new InvalidDataException("Equipment already has an opened emblem socket");
+        if(target.Raw119.AsSpan(BlockOffset,BlockSize).IndexOfAnyExcept((byte)0)>=0)
+            throw new InvalidDataException("Equipment socket block is already open or contains existing data");
         var types=catalog.EquipmentSocketTypes(target.Template.WornSlot);
         if(types.Length is <1 or >2)throw new InvalidDataException("Equipment worn slot declares no native emblem socket");
         var material=inventory.SingleOrDefault(x=>x.Location==0&&x.Slot==request.MaterialSlot)

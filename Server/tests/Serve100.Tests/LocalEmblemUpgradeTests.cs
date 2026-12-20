@@ -195,6 +195,28 @@ internal static class LocalEmblemUpgradeTests
         }
         return Task.CompletedTask;
     }
+
+    internal static Task OpenSocketBlock(int stored, LocalItemAsset? supplied=null, bool usable=true)
+    {
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var raw=new byte[119];
+        BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(61),stored);
+        var target=new LocalItemAsset(Guid.NewGuid(),TargetTemplate,1,0,9,new(700001,50),raw.ToImmutableArray(),[]);
+        var device=supplied??new LocalItemAsset(Guid.NewGuid(),DeviceTemplate,1,0,65,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var bag=empty with {Items=[target,device]};
+        LocalAssetsRules.Validate(bag,account);
+        LocalEquipmentSocketPlan Open()=>LocalEquipmentSocketRules.Plan(account,bag,new(1,9,0,65),new SocketCatalog(),1900000000);
+        if(stored!=0||!usable)Check.Throws<InvalidDataException>(()=>Open());
+        else
+        {
+            var plan=Open();
+            LocalEquipmentSocketRules.ValidatePlan(account,bag,plan);
+            var opened=plan.Assets.Items.Single(x=>x.InstanceId==target.InstanceId);
+            Check.Equal((byte)1,opened.Raw119[60]);
+            Check.Equal(-1,BinaryPrimitives.ReadInt32LittleEndian(opened.Raw119.AsSpan(61,4)));
+            if(device.Count==1)Check.Equal(1,plan.Assets.Items.Length);
+            else Check.True(LocalItemRules.Same(device with {Count=device.Count-1},plan.Assets.Items.Single(x=>x.InstanceId==device.InstanceId)));
+        }
+        return Task.CompletedTask;
+    }
 }
-
-

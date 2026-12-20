@@ -18,6 +18,8 @@ internal static class AvatarEmblemTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B407 opening a socket does not erase an orphan emblem", () => LocalEmblemUpgradeTests.OpenSocketBlock(2500032));
+        yield return ("110CN B407 a blank socket block opens with its original device", () => LocalEmblemUpgradeTests.OpenSocketBlock(0));
         yield return("Emblem 201/907/908 native packets reject padding and mismatched colors",Packets);
         yield return("Emblem replacement debits one shared stack across occupied equipment and avatar sockets",ReplaceSockets);
         yield return("110CN C907 resolves equipment by wire list, slot and template",ReplaceWornEquipmentSockets);
@@ -317,4 +319,6 @@ internal static class AvatarEmblemTests
             rows.Single(row=>row.InstanceId==wornCopy.InstanceId).Raw119.AsSpan(61,4)));
         Check.True(rows.All(row=>row.InstanceId!=source.InstanceId));
     }
+
+
 }
