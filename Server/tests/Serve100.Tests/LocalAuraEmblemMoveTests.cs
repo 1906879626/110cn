@@ -12,6 +12,8 @@ internal static partial class LocalAuraEmblemMoveTests
     private const string Hash="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B425 identical aura sockets do not destroy the material aura and ticket", () => SameLayout(true));
+        yield return ("110CN B425 a single changed aura emblem transfers to the original destination", () => SameLayout(false));
         yield return ("110CN B160 aura transfer accepts a ticket bound by the last trade", ()=>TradeTicket(1));
         yield return ("110CN B160 aura transfer keeps the initial ticket debit", ()=>TradeTicket(0));
         yield return ("110CN B160 aura transfer rejects an invalid trade count", ()=>TradeTicket(2));
@@ -239,6 +241,30 @@ internal static partial class LocalAuraEmblemMoveTests
             Check.Equal(2500000,BinaryPrimitives.ReadInt32LittleEndian(target.Avatar!.Sockets.AsSpan(2,4)));
             Check.Equal(1u,plan.Assets.Items.Single().Count);
             Check.Equal(state,plan.Assets.Items.Single().Attributes.TradeState);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task SameLayout(bool identical)
+    {
+        var (account, assets, catalog, request) = Seed();
+        var hero = account.Selected!;
+        var source = hero.Gameplay.SpecialAssets.Items.Single(x => x.Slot == 2);
+        var destination = Aura(401590071, 3, identical ? 2500000 : 2500001, -1);
+        hero = hero with { Gameplay = hero.Gameplay with { SpecialAssets = new([source, destination]) } };
+        account = account with { Selected = hero, Characters = [hero] };
+        LocalAuraEmblemMovePlan Apply() => LocalAuraEmblemMoveRules.Plan(account, assets, request, catalog,
+            new LocalDamageFontTests.Towns(), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        if (identical) Check.Throws<InvalidDataException>(() => Apply());
+        else
+        {
+            var plan = Apply();
+            LocalAuraEmblemMoveRules.ValidatePlan(account, assets, plan);
+            var changed = plan.Character.Gameplay.SpecialAssets.Items.Single();
+            Check.Equal(destination.InstanceId, changed.InstanceId);
+            Check.Equal(destination.Avatar!.DetailId, changed.Avatar!.DetailId);
+            Check.True(source.Avatar!.Sockets.SequenceEqual(changed.Avatar.Sockets));
+            Check.Equal(1u, plan.Assets.Items.Single().Count);
         }
         return Task.CompletedTask;
     }

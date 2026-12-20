@@ -84,6 +84,8 @@ public static class LocalAuraEmblemMoveRules
             BinaryPrimitives.WriteInt32LittleEndian(layout.AsSpan(i*6+2,4),id);
         }
         if(!hasEmblem)throw new InvalidDataException("Material aura has no embedded emblem");
+        if (layout.AsSpan().SequenceEqual(destination.Avatar.Sockets.AsSpan()))
+            throw new InvalidDataException("Aura transfer would leave every destination socket unchanged");
         var changed=destination with {Avatar=destination.Avatar with {Sockets=layout.ToImmutableArray()}};
         var character=c with {Gameplay=c.Gameplay with {SpecialAssets=c.Gameplay.SpecialAssets with {Items=c.Gameplay.SpecialAssets.Items
             .Where(x=>x.InstanceId!=source.InstanceId).Select(x=>x.InstanceId==destination.InstanceId?changed:x).ToImmutableArray()}}};
