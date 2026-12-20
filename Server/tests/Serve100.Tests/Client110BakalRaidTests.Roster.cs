@@ -163,4 +163,18 @@ public static partial class Client110BakalRaidTests
         Check.Equal(!changed, raid.IsHard);
         Check.Equal((byte)(changed ? 0 : 1), reply.Single(x => x.Opcode == 662).Body[0]);
     }
+
+    private static async Task CountdownRoster385(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        leader.PartyIndex = 1;
+        if (changed) raid.StartRaid(1000, 3600, startInPreparingState: true);
+        await a.SendAsync(661, RosterOrder(0, leader.CharacterId, 0), 2);
+        Check.Equal((byte)(changed ? 1 : 0), leader.PartyIndex);
+    }
 }
