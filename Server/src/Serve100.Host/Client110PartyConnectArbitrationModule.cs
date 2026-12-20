@@ -211,7 +211,7 @@ public sealed class Client110PartyConnectArbitrationModule(
                 state.GroupKey, logReason, state.Members.Length, logDirectPairs, logRelayMask, logElapsedMs);
         }
 
-        await DispatchOutgoingAsync(outgoing);
+        await DispatchOutgoingAsync(state.GroupKey, outgoing);
         return new("Client110PartyConnectRecorded", $"kind={report.Kind}; slot={report.Slot}; path={report.PathBit}");
     }
 
@@ -314,7 +314,7 @@ public sealed class Client110PartyConnectArbitrationModule(
             "Client110PartyConnectArbitrated Group={Group} Reason=TimeoutFallback Members={Members} DirectPairs={DirectPairs} RelayMask=0x{RelayMask:X2} ElapsedMs={ElapsedMs}",
             state.GroupKey, state.Members.Length, logDirectPairs, logRelayMask, logElapsedMs);
 
-        await DispatchOutgoingAsync(outgoing).ConfigureAwait(false);
+        await DispatchOutgoingAsync(state.GroupKey, outgoing).ConfigureAwait(false);
     }
 
     private bool TryResolveGroup(RouteContext context, out PartyConnectGroup group, out byte senderSlot)
@@ -375,7 +375,7 @@ public sealed class Client110PartyConnectArbitrationModule(
         {
             var identity = LocalPartyModule.CaptureScope(context.Session, context.ChannelId, ready: false);
             var roster = identity is null ? null : parties.For(identity);
-            if (roster is not null && roster.Members.Length >= 2)
+            if (roster is not null && roster.Members.Length >= 2 && roster.Members.All(m => m.Identity.IsCurrent(false)))
             {
                 var members = roster.Members
                     .Where(m => m.Slot < Client110PartyPackets.ConnectSlotCapacity)
@@ -727,16 +727,19 @@ public sealed class Client110PartyConnectArbitrationModule(
     private static byte[] EncodeNotice(ushort opcode, byte[] body)
         => PacketCodec.EncodeGame(PacketDirection.ServerToClient, 0, opcode, 0, body);
 
-    private static async Task DispatchOutgoingAsync(List<OutgoingNotice> outgoing)
+    private async Task DispatchOutgoingAsync(string groupKey, List<OutgoingNotice> outgoing)
     {
         foreach (var item in outgoing)
         {
             var target = item.Target;
-            if (!target.Session.Snapshot.Active)
-                continue;
+            // Slot decisions have no membership IDs on the wire. Check the original
+            // arbitration group both here and when the outbound queue starts writing.
+            bool Current() => target.Session.Snapshot.Active
+                && TryResolveGroup(target, out var live, out _) && live.Key == groupKey;
+            if (!Current()) continue;
             if (target.TrySendBatch is { } queue)
             {
-                queue([item.Frame], () => target.Session.Snapshot.Active);
+                queue([item.Frame], Current);
                 continue;
             }
             try

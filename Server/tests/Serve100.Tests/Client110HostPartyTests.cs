@@ -30,6 +30,9 @@ public static class Client110HostPartyTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B373 party arbitration revalidates queued decisions when a teammate edits the title without changing endpoints", () => QueuedArbitration("rename"));
+        yield return ("110CN B373 party arbitration revalidates queued decisions when a teammate registers a different endpoint", () => QueuedArbitration("endpoint"));
+        yield return ("110CN B373 party arbitration revalidates queued decisions when a teammate leaves before the queue writes", () => QueuedArbitration("leave"));
         yield return ("110CN B371 party queued network registration survives asset revisions", () => DelayedRegistration(false));
         yield return ("110CN B371 party queued network registration cannot bind to a later login", () => DelayedRegistration(true));
         yield return ("110CN B31 party C10 delayed application cannot become a solo invitation", () => DelayedApplication(false, ApplicationRace.Left));
@@ -1929,6 +1932,33 @@ public static class Client110HostPartyTests
         BinaryPrimitives.WriteUInt16LittleEndian(body.AsSpan(17, 2), slot);
         BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(19, 4), pathBit);
         return body;
+    }
+
+    private static async Task QueuedArbitration(string change)
+    {
+        await using var f = await PartyHostFixture.CreateAsync(true);
+        await FormPartyAsync(f);
+        var leader = f.Players[0].Identity;
+        var member = f.Players[1].Identity;
+        var coordination = new Client110PartyConnectArbitrationModule(f.World, settleDelay: TimeSpan.FromSeconds(5));
+        var pending = new List<Func<bool>>();
+        f.Contexts[0] = f.Contexts[0] with
+        {
+            TrySendBatch = (frames, guard) =>
+            {
+                if (PacketCodec.Decode(frames[0], TransportKind.Game, PacketDirection.ServerToClient).Opcode is 2380 or 2381)
+                    pending.Add(guard);
+                return true;
+            }
+        };
+        await coordination.HandleConnectReportAsync(ClientPacket(2115, BuildConnectReport2115(1, 1, 2), 41), f.Contexts[0], default);
+        await coordination.HandleConnectReportAsync(ClientPacket(2115, BuildConnectReport2115(1, 0, 2), 42), f.Contexts[1], default);
+        Check.Equal(2, pending.Count);
+        Check.True(pending.All(isCurrent => isCurrent()));
+        if (change == "endpoint") await f.SendAsync(1, 2, BuildUdpRegister(11129), 43);
+        else if (change == "leave") Check.True((await f.World.LeaveAsync(member)).Accepted);
+        else Check.True((await f.World.SetAsync(leader, f.World.For(leader)!.Settings with { TitleBytes = [65] })).Accepted);
+        Check.True(pending.All(isCurrent => isCurrent() == (change == "rename")));
     }
 
     private static async Task PartyConnectArbitrationDirectFastRelayFallbackAndMixedParty()
