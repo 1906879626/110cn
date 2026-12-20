@@ -647,7 +647,11 @@ public static class Client110GuildSocialExtModule
                         return (0x168u, 0u, 0u);
 
                     uint newId = rec.NextHongbaoId == 0 ? 1u : rec.NextHongbaoId;
-                    rec.NextHongbaoId = newId + 1;
+                    // Older snapshots may have a counter that trails their active gifts.
+                    var activeIds = rec.Hongbaos.Select(h => h.HongbaoId).ToHashSet();
+                    while (activeIds.Contains(newId))
+                        newId = newId == uint.MaxValue ? 1u : newId + 1;
+                    rec.NextHongbaoId = newId == uint.MaxValue ? 1u : newId + 1;
 
                     var entry = new Client110GuildHongbaoEntry
                     {

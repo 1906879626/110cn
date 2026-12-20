@@ -1,0 +1,27 @@
+using System.Buffers.Binary;
+using Serve100.Game;
+using Serve100.Host;
+using Serve100.Protocol;
+
+namespace Serve100.Tests;
+
+internal static partial class LocalGuildTests
+{
+    private static IEnumerable<(string, Func<Task>)> GuildSocialCases()
+    {
+        yield return ("110CN B451 guild occupied gift ID is skipped", () => PacketIdAdvance(true));
+        yield return ("110CN B451 guild available gift ID stays sequential", () => PacketIdAdvance(false));
+    }
+
+    private static async Task PacketIdAdvance(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        SeedHongbao(player);
+        player.Store.Mutate(7, GuildNow, rec => rec.NextHongbaoId = changed ? 15u : 16u);
+        await Social(player, 1297, GiftRequest());
+        var ids = player.Store.Read(7, GuildNow, rec => rec.Hongbaos.Select(h => h.HongbaoId).ToArray());
+        Check.True(ids.SequenceEqual(new uint[] { 15, 16 }));
+        Check.Equal(17u, player.Store.Read(7, GuildNow, rec => rec.NextHongbaoId));
+    }
+}
