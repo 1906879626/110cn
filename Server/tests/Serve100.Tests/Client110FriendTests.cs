@@ -11,6 +11,9 @@ internal static partial class Client110FriendTests
 {
     public static IEnumerable<(string Name, Func<Task> Run)> Cases()
     {
+        yield return ("110CN B365 social invitation can use a selected character as the public name", () => FriendPublicName(1431, true));
+        yield return ("110CN B365 social acceptance without a selected avatar uses the public request name", () => FriendPublicName(1432, false));
+        yield return ("110CN B365 social invitation never discloses an account key from character selection", () => FriendPublicName(1431, false));
         yield return ("110CN B364 social acceptance with a single named request still connects both accounts", () => RequestAlias(true, null));
         yield return ("110CN B364 social acceptance ignores an expired request shadowing the live name", () => RequestAlias(true, true));
         yield return ("110CN B364 social refusal preserves two active requests with the same visible name", () => RequestAlias(false, false));
@@ -181,6 +184,40 @@ internal static partial class Client110FriendTests
         Check.Equal(accept ? 0 : 2, state.IncomingRequests.Length);
         Check.Equal(accept ? 1 : 0, (await store.ReadAsync("cloud:905", default)).Friends.Length);
         Check.Equal(accept ? (byte)1 : (byte)0, frames.First().Body[0]);
+    }
+
+    private static async Task FriendPublicName(ushort opcode, bool selected)
+    {
+        var store = new InMemoryClient110AccountFriendStore();
+        await using var session = new GameSession(16, new SeedExecutor());
+        const string peer = "cloud:905";
+        var actor = Character(53, "Alpha");
+        var login = new LocalAccountSnapshot("cloud:904", session.Id, 1,
+            selected ? LocalEntryPhase.TownReady : LocalEntryPhase.CharacterList, [actor], selected ? actor : null);
+        await session.SubmitAsync(new Seed(login, new LocalAssetsSnapshot(session.Id, 1, 53, 1, [])));
+        store.RegisterAdventureName(peer, "Beta");
+        const long now = 1764800000;
+        if (opcode == 1432)
+            await store.MutatePairAsync(new(login, static () => true), peer, (a, b) =>
+            {
+                var request = Client110AccountFriendRules.AddRequest(b, a, peer, "Beta", login.Account, "Alpha", "hi", 1, "", now);
+                return (request.Target, request.Sender);
+            }, default);
+        var sender = Context(session, out var frames);
+        var handler = new Client110AccountFriendModule(store, () => DateTimeOffset.FromUnixTimeSeconds(now))
+            .Routes().Single(r => r.Key.Opcode == opcode).Value;
+        var input = new PacketWriter().Block("beta"u8);
+        if (opcode == 1431) input.Block("hello"u8);
+        await handler.HandleAsync(Packet(opcode, input.U8(0).Block([]).Bytes()), sender, default);
+        var remote = await store.ReadAsync(peer, default);
+        if (opcode == 1432) Check.Equal("Alpha", remote.Friends.Single().AdventureName);
+        else if (selected) Check.Equal("Alpha", remote.IncomingRequests.Single().AdventureName);
+        else
+        {
+            Check.True(remote.IncomingRequests.IsEmpty);
+            Check.True((await store.ReadAsync(login.Account, default)).OutgoingRequests.IsEmpty);
+            Check.Equal((byte)0, frames.Single().Body[0]);
+        }
     }
 
     private static async Task FriendLookupRace(ushort replacementId)

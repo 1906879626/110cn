@@ -246,9 +246,13 @@ public sealed class Client110AccountFriendModule(
                 return new("Client110AccountFriendAddRejected", "unauthenticated");
             }
             context = BindReplies(context, account);
-            string senderAdv = string.IsNullOrWhiteSpace(account.Adventure.Name)
-                ? account.Selected?.Name ?? account.Account
-                : account.Adventure.Name!;
+            string? senderAdv = string.IsNullOrWhiteSpace(account.Adventure.Name)
+                ? account.Selected?.Name : account.Adventure.Name;
+            if (string.IsNullOrWhiteSpace(senderAdv))
+            {
+                await SendAckAsync(context, packet.Opcode, packet.Sequence, Client110AccountFriendPackets.RejectedAck(3), token);
+                return new("Client110AccountFriendAddRejected", "missing_public_name");
+            }
 
             var resolved = await module.ResolveTargetAsync(context, req.TargetAdventureName, token);
             if (resolved is not { } target)
@@ -308,9 +312,8 @@ public sealed class Client110AccountFriendModule(
             }
             context = BindReplies(context, account);
 
-            string selfAdv = string.IsNullOrWhiteSpace(account.Adventure.Name)
-                ? account.Selected?.Name ?? account.Account
-                : account.Adventure.Name!;
+            string? selfAdv = string.IsNullOrWhiteSpace(account.Adventure.Name)
+                ? account.Selected?.Name : account.Adventure.Name;
 
             long now = 0;
             var selfBefore = await module.store.ReadAsync(account.Account, token);
@@ -338,8 +341,15 @@ public sealed class Client110AccountFriendModule(
                 (a, b) =>
                 {
                     now = module.NowUnix();
+                    // The request already records the public name the other player used.
+                    var publicName = selfAdv ?? b.OutgoingRequests.FirstOrDefault(r => r.PeerAccount == account.Account)?.AdventureName;
+                    if (string.IsNullOrWhiteSpace(publicName))
+                    {
+                        err = 21;
+                        return (a, b);
+                    }
                     var (na, nb, e) = Client110AccountFriendRules.Accept(
-                        a, b, account.Account, selfAdv, requesterAccount, requesterAdv,
+                        a, b, account.Account, publicName, requesterAccount, requesterAdv,
                         req.GroupIndex, req.Memo, now, matchedReq);
                     err = e;
                     return (na, nb);
