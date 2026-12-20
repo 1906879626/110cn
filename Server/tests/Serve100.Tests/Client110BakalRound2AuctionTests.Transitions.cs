@@ -369,4 +369,20 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(changed ? 1003u : 0u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(216)));
         Check.Equal(changed ? 87uL : 0uL, System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(body.AsSpan(228)));
     }
+
+    private static async Task PotionProjection(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var member = f.Raid.Members[1];
+        member.RemainingPotionCount = 10;
+        Func<bool>? valid = null;
+        var peer = f.Peer.Context with { TrySendBatch = (_, check) => { valid = check; return true; } };
+        var sender = f.Anchor.Context with { FindOnlinePeer = id => id == member.SessionId ? peer : null };
+        var counts = new (Guid, uint)[] { (member.SessionId, 10) };
+        await (ValueTask)typeof(Coord).GetMethod("SyncPartyPotionCountsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(f.Coordinator, [sender, (ushort)7, counts, CancellationToken.None])!;
+        Check.True(valid is not null && valid());
+        if (changed) member.RemainingPotionCount--;
+        Check.Equal(!changed, valid!());
+    }
 }

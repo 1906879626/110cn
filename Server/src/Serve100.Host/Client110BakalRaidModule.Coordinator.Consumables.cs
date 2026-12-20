@@ -250,6 +250,25 @@ public static partial class Client110BakalRaidModule
             for (int i = 0; i < snapshots.Count; i++)
             {
                 var (sid, remaining) = snapshots[i];
+                var recipient = ResolveOnlineMemberContext(sender, sid);
+                if (recipient is null) continue;
+                Func<bool> current;
+                lock (_gate)
+                {
+                    if (!TryFindSessionRaidLocked(sid, out var raid)
+                        || raid.FindMember(sid) is not { } member
+                        || RaidMemberOwner(recipient, member) is not { } owner)
+                        continue;
+                    uint epoch = raid.RunEpoch;
+                    current = () =>
+                    {
+                        lock (_gate)
+                            return TryFindSessionRaidLocked(sid, out var live) && ReferenceEquals(live, raid)
+                                && live.RunEpoch == epoch && ReferenceEquals(live.FindMember(sid), member)
+                                && member.RemainingPotionCount == remaining && RaidMemberOwner(recipient, member) == owner;
+                    };
+                }
+                if (!current()) continue;
                 byte[] body = Client110BakalRaidPackets.BakalRemainingPotionCountN2299(remaining);
                 if (sid == sender.Session.Id)
                 {
@@ -257,8 +276,7 @@ public static partial class Client110BakalRaidModule
                 }
                 else
                 {
-                    var peer = sender.OnlinePeer(sid);
-                    if (peer is not null && peer.Session.Snapshot.Active && peer.TrySendBatch is not null)
+                    if (recipient.TrySendBatch is not null)
                     {
                         byte[] frame = PacketCodec.EncodeGame(
                             PacketDirection.ServerToClient,
@@ -266,7 +284,7 @@ public static partial class Client110BakalRaidModule
                             Client110BakalRaidPackets.PotionLimitNoticeOpcode,
                             0,
                             body);
-                        peer.TrySendBatchChunked([frame], () => peer.Session.Snapshot.Active);
+                        recipient.TrySendBatchChunked([frame], current);
                     }
                 }
             }
