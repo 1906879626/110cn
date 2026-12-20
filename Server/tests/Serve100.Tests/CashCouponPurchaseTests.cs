@@ -61,6 +61,8 @@ internal static class CashCouponPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B437 coupon redemption reads the explicit archer qualification",()=>ArcherCoupon(true));
+        yield return ("110CN B437 coupon redemption still excludes an archer outside the approved jobs",()=>ArcherCoupon(false));
         yield return ("110CN B348 cash purchased item expiring at commit leaves wallet intact",()=>ProductDeadline(true));
         yield return ("110CN B348 cash purchased item remains deliverable before its deadline",()=>ProductDeadline(false));
         yield return ("110CN B347 cash timed bonus carries acquisition deadline and initial trade state",()=>CheckoutBonus(true));
@@ -239,6 +241,27 @@ internal static class CashCouponPurchaseTests
         await f.Reconnect(Guid.NewGuid());
         Check.Equal(expired?50L:39L,f.Assets.Cera);
         Check.Equal(expired?0:1,f.Assets.Items.Count(i=>i.Template.TemplateId==Reward));
+    }
+    private static Task ArcherCoupon(bool allow)
+    {
+        var now=DateTimeOffset.FromUnixTimeSeconds(2000000000);
+        var coupon=Template(Coupon) with {UsableJobs=2,ArcherPermitted=allow};
+        var item=Asset(coupon,2,65,now);
+        var user=LocalPlayerTradeTests.Participant(1,"local",100,item);
+        var archer=user.Account.Selected! with {Job=16};
+        var account=user.Account with {Selected=archer,Characters=[archer]};
+        var offer=Offer() with {RequiredCouponTemplates=[coupon]};
+        var before=user.Assets!;
+        LocalAssetDebit Debit()=>LocalCashCouponRules.Debits(account,before,[Line()],[offer],now).Single();
+        if(allow)
+        {
+            var debit=Debit();
+            Check.Equal(item.InstanceId,debit.InstanceId);
+            Check.Equal(1u,debit.Count);
+        }
+        else Check.Throws<InvalidDataException>(()=>Debit());
+        Check.Equal(2u,before.Items.Single().Count);
+        return Task.CompletedTask;
     }
 }
 

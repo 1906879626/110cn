@@ -90,5 +90,5 @@ public static class LocalCashCouponRules
             && UsableCore(source)&&source.Detail.IsEmpty
             && !LocalFixedExpirationPolicy.IsExpired(source,usedAt)
             && (LocalFixedExpirationPolicy.EffectiveResourceExpiration(template) is not {} end||end>usedAt)
-            && buyer.Level>=template.MinimumLevel&&LocalItemRules.PermitsJob(template.UsableJobs,buyer.Job);
+            && buyer.Level>=template.MinimumLevel&&LocalItemRules.PermitsJob(template,buyer.Job);
 }
