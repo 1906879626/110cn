@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B484 Bakal reselection stops a partial movie announcement", () => MovieSequence(true));
+        yield return ("110CN B484 Bakal movie notice sequence reaches a stable recipient", () => MovieSequence(false));
         yield return ("110CN B483 Bakal movie completion cannot follow a new selection", () => MovieConfirm(true));
         yield return ("110CN B483 Bakal movie completion advances the original screening", () => MovieConfirm(false));
         yield return ("110CN B482 Bakal old card ACK cannot advance a replacement round", () => CardRound(true));

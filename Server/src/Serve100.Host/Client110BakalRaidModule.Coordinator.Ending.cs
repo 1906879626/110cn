@@ -105,6 +105,13 @@ public static partial class Client110BakalRaidModule
             await PublishEndingPresentationAsync(wireRaidId, reference, 0);
         }
 
+        private LocalCommerceOwnerScope? EndingOwner(RouteContext peer, BakalCardCompletion completion)
+        {
+            lock (_gate)
+                return TryFindSessionRaidLocked(peer.Session.Id, out var raid) && ReferenceEquals(raid.CardCompletion, completion)
+                    ? CurrentRaidOwner(raid, peer) : null;
+        }
+
         private bool IsCurrentEndingRecipient(RouteContext peer, BakalCardCompletion completion)
         {
             lock (_gate)
@@ -230,13 +237,19 @@ public static partial class Client110BakalRaidModule
 
         private async ValueTask PublishEndingMovieToMemberAsync(uint wireRaidId, BakalCardCompletion completion, RouteContext peer)
         {
+            var owner = EndingOwner(peer, completion);
+            if (owner is null) return;
             try
             {
                 foreach (var (opcode, body) in completion.MovieNotices)
+                {
+                    if (EndingOwner(peer, completion) != owner) return;
                     await SendEndingNoticeAsync(peer, opcode, 0, body, CancellationToken.None);
+                }
                 long due;
                 lock (_gate)
                 {
+                    if (EndingOwner(peer, completion) != owner) return;
                     completion.MovieRecipients.Add(peer.Session.Id);
                     completion.MovieDueUnixSec ??= _clock.GetUtcNow().ToUnixTimeSeconds() + Math.Max(1u, _options.EndingMovieSeconds);
                     due = completion.MovieDueUnixSec.Value;

@@ -135,4 +135,17 @@ public static partial class Client110BakalRound2AuctionTests
         await f.Coordinator.HandleEndingMovieAsync(Request(651, [1]), f.Anchor.Context, default);
         Check.Equal(!changed, state.MovieFinishRequested);
     }
+
+    private static async Task MovieSequence(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var state = PendingCard(f);
+        int count = 0;
+        f.Anchor.OnSend = async _ => { if (++count == 1 && changed) await Reselect(f.Anchor); };
+        await (ValueTask)typeof(Coord).GetMethod("PublishEndingMovieToMemberAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(f.Coordinator, [f.Raid.WireRaidId, state, f.Anchor.Context])!;
+        Check.Equal(changed ? 1 : state.MovieNotices.Count, count);
+        Check.Equal(!changed, state.MovieRecipients.Contains(f.Anchor.Context.Session.Id));
+        Check.Equal(!changed, state.MovieDueUnixSec.HasValue);
+    }
 }
