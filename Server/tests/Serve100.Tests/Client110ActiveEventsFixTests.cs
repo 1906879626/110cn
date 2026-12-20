@@ -11,6 +11,8 @@ internal static partial class Client110ActiveEventsFixTests
 {
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B282 unidentified title cannot bypass wear restriction", () => HiddenTitle(true));
+        yield return ("110CN B282 unidentified title can return to inventory", () => HiddenTitle(false));
         yield return ("110CN B281 title book rejects foreign class on archer", () => TitleJob(1, false, false));
         yield return ("110CN B281 title book accepts archer-only permission", () => TitleJob(0, true, true));
         yield return ("110CN B281 title book allows universal title", () => TitleJob(ushort.MaxValue, false, true));
@@ -1774,6 +1776,18 @@ internal static partial class Client110ActiveEventsFixTests
             Check.Equal(item.InstanceId, LocalTitleBookRules.PlanGet(account, assets, EquipTitle, 1).NextAssets.Worn.Single().InstanceId);
         else
             Check.Throws<InvalidDataException>(() => LocalTitleBookRules.PlanGet(account, assets, EquipTitle, 1));
+        return Task.CompletedTask;
+    }
+
+    private static Task HiddenTitle(bool equip)
+    {
+        var item = BookTitle();
+        item = item with { Attributes = item.Attributes with { AmplificationType = 0x80 }, Raw119 = item.Raw119.SetItem(19, 0x80) };
+        var (account, assets) = InBook(item);
+        if (equip)
+            Check.Throws<InvalidDataException>(() => LocalTitleBookRules.PlanGet(account, assets, EquipTitle, 1));
+        else
+            Check.Equal(item, LocalTitleBookRules.PlanGet(account, assets, EquipTitle with { DstContainerType = 0, DstSlot = 9 }, 1).NextAssets.Items.Single());
         return Task.CompletedTask;
     }
 
