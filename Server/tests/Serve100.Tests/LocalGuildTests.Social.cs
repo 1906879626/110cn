@@ -29,6 +29,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B459 guild current member score uses live roster", () => RankHistory(false));
         yield return ("110CN B460 guild joined ranking cannot cross a transfer", () => RankTransfer(true));
         yield return ("110CN B460 guild joined ranking survives movement", () => RankTransfer(false));
+        yield return ("110CN B461 guild leaderboard uses the core emblem when unset", () => RankMark(true));
+        yield return ("110CN B461 guild custom emblem still takes priority", () => RankMark(false));
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -175,5 +177,15 @@ internal static partial class LocalGuildTests
             () => player.Select(player.Account with { Selected = next, Characters = [next] }), [7, 9]);
         await WithRoster(player, store, 1498, [0, 0]);
         Check.Equal(!changed, player.Frames.Single().Body[0] == 1);
+    }
+
+    private static async Task RankMark(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec => rec.Mark32 = changed ? 0u : 1234u);
+        var store = new SelectedGuildStore(player.Guild with { Mark = 9 }, directory: [7]);
+        await WithRoster(player, store, 1499, [0, 0, 1, 0]);
+        Check.Equal(changed ? 9u : 1234u, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Single().Body.AsSpan(22)));
     }
 }

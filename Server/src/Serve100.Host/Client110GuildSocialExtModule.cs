@@ -920,7 +920,8 @@ public static class Client110GuildSocialExtModule
                 string masterName = !string.IsNullOrEmpty(rec.CachedMasterName)
                     ? rec.CachedMasterName
                     : (rec.Members.Values.FirstOrDefault()?.CharacterName ?? "");
-                uint markPacked = rec.Mark32 != 0 ? rec.Mark32 : 1u;
+                uint markPacked = rec.Mark32 != 0 ? rec.Mark32
+                    : current?.Id == rec.GuildId && current.Mark != 0 ? current.Mark : 1u;
                 ushort memberCount = Math.Max((ushort)1, Math.Max(rec.CachedMemberCount, (ushort)Math.Min(ushort.MaxValue, rec.Members.Count)));
 
                 raw.Add(new GuildRankRow(
