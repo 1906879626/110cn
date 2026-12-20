@@ -956,9 +956,7 @@ public static class Client110GuildSocialExtModule
         Client110GuildRecord rec,
         LocalGuildSnapshot? coreGuild)
     {
-        int memberCount = Math.Max(
-            Math.Max((int)rec.CachedMemberCount, rec.Members.Count),
-            coreGuild?.Members.Length ?? 0);
+        int memberCount = coreGuild?.Members.Length ?? Math.Max((int)rec.CachedMemberCount, rec.Members.Count);
         byte guardianLevel = Client110GuildStateStore.GuardianLevel(rec);
         var (guildClass, guildLevel) = Client110GuildRules.ComputeGuildClassAndLevel(guardianLevel, rec.Experience);
         int combinedLevel = guildClass * 10 + guildLevel;

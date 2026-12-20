@@ -70,6 +70,8 @@ internal static class LocalGuildTests
         yield return("110CN B245 guild positive scores precede absent extension rows",()=>EmptyRank(1, 2));
         yield return("110CN B246 guild member lookup follows the character name key",()=>NameLookup("cINema"));
         yield return("110CN B246 guild exact member name still resolves",()=>NameLookup("Cinema"));
+        yield return("110CN B247 guild spec count excludes departed members retained for history",()=>SpecRoster(false));
+        yield return("110CN B247 guild spec count includes new members with no history",()=>SpecRoster(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -513,6 +515,23 @@ internal static class LocalGuildTests
         Check.Equal("Ace", player.Store.Read(7, GuildNow, rec => rec.Members.GetValueOrDefault((ushort)2)?.CustomTitle ?? ""));
         await Social(player, 1500, new PacketWriter().U32(7).U8(1).Block(name).Bytes(), player.Guild);
         Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Last().Body.AsSpan(1)));
+    }
+
+    private static async Task SpecRoster(bool joined)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec =>
+        {
+            Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", GuildNow);
+            return Client110GuildStateStore.EnsureMember(rec, 3, "Departed", GuildNow);
+        });
+        var guild = player.Guild;
+        if (joined) guild = guild with { Members = guild.Members.Add(new(4, "New", 0, 0, 22, 4)) };
+        await Social(player, 1300, [], guild);
+        var notice = player.Frames.Single(f => f.Opcode == 1242);
+        Check.Equal((ushort) (joined ? 2 : 1), BinaryPrimitives.ReadUInt16LittleEndian(notice.Body.AsSpan(2)));
+        Check.Equal(2, player.Store.Read(7, GuildNow, rec => rec.Members.Count));
     }
 
     private static Task Registration()
