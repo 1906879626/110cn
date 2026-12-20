@@ -285,7 +285,15 @@ internal static class Client110GuildRuntimeBridge
             {
                 try
                 {
-                    await Client110GuildManageModule.BroadcastMemberOfflineAsync(context, guildId, charName, extStore, token);
+                    bool OnlineAgain(RouteContext peer)
+                    {
+                        var state = peer.Session.Snapshot;
+                        return state.Active && state.Get<LocalAccountSnapshot>() is { Selected: { } selected } account
+                            && LocalEntryRules.Owns(account, peer.Session.Id) && selected.Gameplay.Guild?.Id == guildId
+                            && selected.Id == beforeSelected!.Id;
+                    }
+                    await Client110GuildManageModule.BroadcastMemberOfflineAsync(context, guildId, charName, extStore, token,
+                        () => !OnlineAgain(context) && !(context.OnlinePeers?.Invoke() ?? []).Any(OnlineAgain));
                 }
                 catch
                 {

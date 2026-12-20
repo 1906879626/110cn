@@ -180,7 +180,8 @@ public static class Client110GuildManageModule
         uint guildId,
         string charName,
         Client110GuildStateStore extStore,
-        CancellationToken token)
+        CancellationToken token,
+        Func<bool>? stillOffline = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(extStore);
@@ -199,7 +200,7 @@ public static class Client110GuildManageModule
                 serverId: serverId),
             sequence: 0);
 
-        await BroadcastToGuildPeersAsync(context, guildId, [logoutNotice], includeSelf: false, token);
+        await BroadcastToGuildPeersAsync(context, guildId, [logoutNotice], includeSelf: false, token, stillOffline);
     }
 
     /// <summary>

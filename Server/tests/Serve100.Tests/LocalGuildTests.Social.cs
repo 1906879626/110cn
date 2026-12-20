@@ -43,6 +43,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B466 guild same day attendance is credited once", () => LateAttendance(false));
         yield return ("110CN B467 guild queued login expires after returning to character list", () => QueuedLogin(true));
         yield return ("110CN B467 guild queued login survives ordinary movement", () => QueuedLogin(false));
+        yield return ("110CN B468 guild reconnected member suppresses a queued logout", () => QueuedLogout(true));
+        yield return ("110CN B468 guild another character does not cancel the logout", () => QueuedLogout(false));
     }
 
     private static void ChangeAfterFirstFrame(GuildClient player, bool switchActor)
@@ -297,6 +299,30 @@ internal static partial class LocalGuildTests
         Check.True(guards.Single()());
         await player.Select(changed ? player.Account with { Phase = LocalEntryPhase.CharacterList, Selected = null }
             : player.Account with { Selected = player.Account.Selected! with { X = 99 } });
+        Check.Equal(!changed, guards.Single()());
+    }
+
+    private static async Task QueuedLogout(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        await using var peer = new GuildClient();
+        await SelectPeer(peer);
+        var guards = new List<Func<bool>>();
+        peer.Context = peer.Context with { TrySendProjection = (_, guard, _) => { guards.Add(guard); return true; } };
+        var builder = new RouteTableBuilder();
+        builder.AddUnique(RouteTableBuilder.GameKey(7), new InnerRoute(
+            () => player.Select(player.Account with { Phase = LocalEntryPhase.CharacterList, Selected = null }), "Returned"), "Roster");
+        Client110GuildRuntimeBridge.Apply(builder, player.Store, null);
+        await builder.Build().Single(r => r.Key.Opcode == 7).Value.HandleAsync(LocalGuildGrowthHostTests.Packet(7, 1, []),
+            player.Context with { OnlinePeers = () => [peer.Context] }, default);
+        Check.True(guards.Single()());
+        if (changed) await player.Select();
+        else
+        {
+            var next = player.Account.Selected! with { Id = 4, Name = "Other" };
+            await player.Select(player.Account with { Selected = next, Characters = [next] });
+        }
         Check.Equal(!changed, guards.Single()());
     }
 }
