@@ -20,6 +20,9 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B309 fixed option coat cannot be rerolled from a common pool", () => CrystalEquipmentKind(100090737));
+        yield return ("110CN B309 resonance material cannot be converted with a crystal", () => CrystalEquipmentKind(100051162));
+        yield return ("110CN B309 custom gear still receives a four option roll", () => CrystalEquipmentKind(10510001));
         yield return ("110CN B308 packed list cannot wrap to inventory", () => PackedCrystal(324, 256, 0));
         yield return ("110CN B308 packed mask cannot truncate to unlocked", () => PackedCrystal(325, 0, 16));
         yield return ("110CN B308 packed mask rejects a high word before spending", () => PackedCrystal(342, 0, 257));
@@ -5186,5 +5189,22 @@ public static class Client110ItemsAndGrowthTests
             Check.Equal(1u, rows.Single(r => r.InstanceId == crystal.InstanceId).Count);
             Check.True(rows.Single(r => r.InstanceId == target.InstanceId).Attributes.Epic110Options?.Option0 == 1001);
         }
+    }
+
+    private static Task CrystalEquipmentKind(uint template)
+    {
+        var target = MakeEquipment(0, 9, template, 14, 105, new(123));
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [target, MakeStackable(65, 3600003, 2)]);
+        var cmd = new LocalClient110OptionLotteryCommand(1, 0, 9, template, 0, 65);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, cmd, new StubGrowthCatalog(), 1_750_000_000, 1);
+        if (template != 10510001) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var after = LocalItemRules.All(Plan().Assets);
+            Check.Equal(1u, after.Single(row => row.Slot == 65).Count);
+            Check.True(after.Single(row => row.Slot == 9).Attributes.Epic110Options
+                is { OptionExp: 123, Option0: > 0, Option1: > 0, Option2: > 0, Option3: > 0 });
+        }
+        return Task.CompletedTask;
     }
 }

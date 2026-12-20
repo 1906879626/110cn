@@ -1006,6 +1006,9 @@ public static partial class LocalClient110GrowthRules
         if (target.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(target, now)
             || target.Location == 0 && !LocalItemQuickSlots.OpenInventory(target, before))
             throw new InvalidDataException("Option lottery target is locked, expired or inaccessible");
+        if (!cmd.IsLevelReroll && !cmd.IsEquipmentLottery)
+            RequireCustomOptionTemplate(target, catalog);
+
         // 定位要消耗的次元晶体
         var requiredKind = cmd.IsEquipmentLottery
             ? Client110GrowthItemKind.EquipmentLotteryCrystal
@@ -1595,6 +1598,14 @@ public static partial class LocalClient110GrowthRules
             cmd, now, seed, nextCharacter, before,
             new LocalClient110GrowthResult(ResultFlag: 1),
             catalog);
+    }
+
+    private static void RequireCustomOptionTemplate(LocalItemAsset item, ILocalClient110GrowthCatalog catalog)
+    {
+        uint id = item.Template.TemplateId;
+        if (catalog.InspectEquipment(id) is { OnlyGrowthMaterial: true } or { HasFixedOptions: true }
+            || catalog.HasCollectionCatalog && !catalog.IsCustomEpic(id) && !LocalMistGearRules.IsPureMistGear(item))
+            throw new InvalidDataException("Equipment does not support custom options");
     }
 
     private static void RequireGrowthEquipment(LocalItemAsset row, uint expectedTemplateId)
