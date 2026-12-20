@@ -20,6 +20,8 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B312 repeating dictionary transfer cannot spend the next copy", () => TransmitRepeated(40001));
+        yield return ("110CN B312 dictionary transfer replaces the previous selection once", () => TransmitRepeated(40005));
         yield return ("110CN B311 transfer never invents a missing donor option by pool index", () => TransmitSparse(0));
         yield return ("110CN B311 transfer uses the actual donor option in a sparse item", () => TransmitSparse(40008));
         yield return ("110CN B310 fixed epic cannot receive a custom option", () => TransmitTemplate(true, false, false));
@@ -5248,6 +5250,26 @@ public static class Client110ItemsAndGrowthTests
             var result = Plan().Assets;
             Check.Equal(50_000L, result.Gold);
             Check.True(result.Items.Single().Attributes.Epic110Options?.Option0 == selected);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task TransmitRepeated(ushort selected)
+    {
+        var target = MakeEquipment(0, 9, 100051112, 14, 105, new(100, 40001, 40002, 40003, 40004, TransferredMask: 1));
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [target]);
+        var hero = account.Selected!;
+        hero = hero with { Gameplay = LocalCustomOptionCollectionRules.AddOptions(hero.Gameplay, 14, [selected, selected]) };
+        account = account with { Selected = hero, Characters = [hero] };
+        var request = new LocalClient110OptionTransmitCommand(1, 0, 9, 100051112, 0, 0, 0, 0, 0, selected);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, new CustomCollectionTestCatalog(), 1_750_000_000, 2);
+        if (selected == 40001) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var plan = Plan();
+            Check.Equal(50_000L, plan.Assets.Gold);
+            Check.True(plan.Assets.Items.Single().Attributes.Epic110Options?.Option0 == selected);
+            Check.True(plan.Character.Gameplay.CustomOptionCollection.Values.Single() == 1);
         }
         return Task.CompletedTask;
     }

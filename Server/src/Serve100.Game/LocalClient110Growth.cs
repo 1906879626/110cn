@@ -752,6 +752,9 @@ public static partial class LocalClient110GrowthRules
         }
 
         var targetOpt = ResolveEffectiveOptions(target, catalog) ?? new LocalEpic110OptionState();
+        if ((targetOpt.TransferredMask & (1 << cmd.TargetOptionSlot)) != 0
+            && targetOpt.GetOption(cmd.TargetOptionSlot) == incomingOptionId)
+            throw new InvalidDataException("Option was already transmitted to this slot");
         // 禁止重复同一自定义词条出现在其他槽位
         for (int i = 0; i < 4; i++)
         {
