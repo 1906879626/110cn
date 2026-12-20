@@ -2187,11 +2187,22 @@ public static partial class Client110BakalRaidModule
             CancellationToken token, bool endingCampConfirmed = false)
         {
             List<byte[]> frames = [];
+            Func<bool> current;
             lock (_gate)
             {
                 if (!TryFindSessionRaidLocked(context.Session.Id, out var raid) || raid.WireRaidId != wireRaidId
-                    || raid.Auction is not { Closed: false } auction)
+                    || raid.Auction is not { Closed: false } auction
+                    || raid.FindMember(context.Session.Id) is not { } member
+                    || AuctionOwner(context, member) is not { } owner)
                     return;
+                current = () =>
+                {
+                    lock (_gate)
+                        return TryFindSessionRaidLocked(context.Session.Id, out var live)
+                            && ReferenceEquals(live.Auction, auction)
+                            && ReferenceEquals(live.FindMember(context.Session.Id), member)
+                            && AuctionOwner(context, member) == owner;
+                };
                 if (raid.PendingEndingAuctionSessions.Contains(context.Session.Id)
                     && (!endingCampConfirmed
                         || context.Session.Snapshot.Get<LocalDungeonState>() is { Phase: LocalDungeonPhase.Loading or LocalDungeonPhase.Ready }
@@ -2231,7 +2242,7 @@ public static partial class Client110BakalRaidModule
                 }
 
                 if (context.TrySendBatch is not null
-                    && context.TrySendBatchChunked(frames, () => context.Session.Snapshot.Active))
+                    && context.TrySendBatchChunked(frames, current))
                 {
                     raid.PendingEndingAuctionSessions.Remove(context.Session.Id);
                     return;
@@ -2243,9 +2254,12 @@ public static partial class Client110BakalRaidModule
             }
 
             foreach (byte[] frame in frames)
+            {
+                if (!current()) return;
                 await context.SendAsync(frame, token);
+            }
             lock (_gate)
-                if (_raidsByWireId.TryGetValue(wireRaidId, out var raid))
+                if (current() && _raidsByWireId.TryGetValue(wireRaidId, out var raid))
                     raid.PendingEndingAuctionSessions.Remove(context.Session.Id);
         }
 

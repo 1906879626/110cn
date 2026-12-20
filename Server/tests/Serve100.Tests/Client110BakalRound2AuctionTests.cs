@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B478 Bakal auction replay expires on reselection", () => ReplaySelection(true));
+        yield return ("110CN B478 Bakal auction replay remains valid for the original selection", () => ReplaySelection(false));
         yield return ("110CN B477 Bakal pending camp replay cannot bid blind", () => PendingAuction(true));
         yield return ("110CN B477 Bakal bid follows a completed camp replay", () => PendingAuction(false));
         yield return ("110CN B476 Bakal stale wallet cannot raise the price", () => AuctionWallet(true));

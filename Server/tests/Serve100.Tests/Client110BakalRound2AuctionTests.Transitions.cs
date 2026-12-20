@@ -44,4 +44,20 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(changed ? "Client110BakalBidRejected" : "Client110BakalBidAccepted", outcome.Outcome);
         Check.Equal(changed, auction.LotDueUtcMs == due);
     }
+
+    private static ValueTask Replay(Fixture f, RouteContext context)
+        => (ValueTask)typeof(Coord).GetMethod("ReplayAuctionIfOpenAsync", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(f.Coordinator, [f.Raid.WireRaidId, context, (ushort)7, CancellationToken.None, true])!;
+
+    private static async Task ReplaySelection(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Clear();
+        Func<bool>? guard = null;
+        var peer = f.Anchor.Context with { TrySendBatch = (_, current) => { guard = current; return true; } };
+        await Replay(f, peer);
+        Check.True(guard is not null && guard());
+        if (changed) await Reselect(f.Anchor);
+        Check.Equal(!changed, guard!());
+    }
 }
