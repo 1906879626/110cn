@@ -535,6 +535,9 @@ public static partial class LocalClient110GrowthRules
 
         RequireGrowthEquipment(target, cmd.TargetItemId);
         RequireGrowthEquipment(material, cmd.MaterialItemId);
+        if (catalog.InspectEquipment(target.Template.TemplateId) is { HasGrowthOptions: false }
+            || catalog.InspectEquipment(material.Template.TemplateId) is { HasGrowthOptions: false })
+            throw new InvalidDataException("Both items must support option growth");
         if (catalog.InspectEquipment(target.Template.TemplateId) is { OnlyGrowthMaterial: true })
             throw new InvalidDataException("Only-growth material equipment cannot be used as growth target");
         if (target.InstanceId == material.InstanceId || target.Attributes.Locked || material.Attributes.Locked

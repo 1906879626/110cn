@@ -20,6 +20,9 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B316 ordinary armor cannot become a growth target", () => GrowthOrdinary(100, 10510002));
+        yield return ("110CN B316 ordinary armor cannot grant default growth experience", () => GrowthOrdinary(10510001, 100));
+        yield return ("110CN B316 growth enabled equipment retains old save fallback", () => GrowthOrdinary(10510001, 10510002));
         yield return ("110CN B315 level reroll cannot charge for level 75 twice", () => LevelRollLimit(75));
         yield return ("110CN B315 capped option level retains crystal", () => LevelRollLimit(80));
         yield return ("110CN B315 last legal reroll reaches 80", () => LevelRollLimit(79));
@@ -3772,6 +3775,7 @@ public static class Client110ItemsAndGrowthTests
 
         public Client110GrowthEquipmentMeta? InspectEquipment(uint templateId) => templateId switch
         {
+            100u => new(false),
             100090737u => new(true, false, 7, 8, 44036, 40003),          // 双面星云皮大衣 (105 固定史诗)
             100051162u => new(true, true, 39997, 39998, 39999, 40000),   // 共鸣灵力上衣 (105 仅材料)
             101031118u => new(true, false, 505, 506, 40012, 40022),      // 神:吞噬本源巨剑 (110 仙界史诗)
@@ -5342,6 +5346,24 @@ public static class Client110ItemsAndGrowthTests
         {
             var rows = LocalItemRules.All(Plan().Assets);
             Check.Equal(catalog.ExpForLevel(level + 1), rows.Single(row => row.Slot == 9).Attributes.Epic110Options!.OptionExp);
+            Check.Equal(1u, rows.Single(row => row.Slot == 65).Count);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task GrowthOrdinary(uint targetId, uint donorId)
+    {
+        var target = MakeEquipment(0, 9, targetId, 14, 105);
+        var donor = MakeEquipment(0, 10, donorId, 14, 105);
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [target, donor, MakeStackable(65, 3600001, 2)]);
+        var request = new LocalClient110OptionGrowthCommand(1, 0, 9, targetId, 10, donorId, 0, 65, 0);
+        var catalog = new StubGrowthCatalog();
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, catalog, 1_750_000_000, 1);
+        if (targetId == 100 || donorId == 100) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var rows = LocalItemRules.All(Plan().Assets);
+            Check.True(rows.Single(row => row.Slot == 9).Attributes.Epic110Options?.OptionExp > 0);
             Check.Equal(1u, rows.Single(row => row.Slot == 65).Count);
         }
         return Task.CompletedTask;
