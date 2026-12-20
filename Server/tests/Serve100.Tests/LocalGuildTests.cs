@@ -72,6 +72,8 @@ internal static class LocalGuildTests
         yield return("110CN B246 guild exact member name still resolves",()=>NameLookup("Cinema"));
         yield return("110CN B247 guild spec count excludes departed members retained for history",()=>SpecRoster(false));
         yield return("110CN B247 guild spec count includes new members with no history",()=>SpecRoster(true));
+        yield return("110CN B248 guild attendance detail prefers the name after a rename",()=>AttendanceName("Previous"));
+        yield return("110CN B248 guild attendance detail preserves an unchanged member",()=>AttendanceName("Cinema"));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -532,6 +534,19 @@ internal static class LocalGuildTests
         var notice = player.Frames.Single(f => f.Opcode == 1242);
         Check.Equal((ushort) (joined ? 2 : 1), BinaryPrimitives.ReadUInt16LittleEndian(notice.Body.AsSpan(2)));
         Check.Equal(2, player.Store.Read(7, GuildNow, rec => rec.Members.Count));
+    }
+
+    private static async Task AttendanceName(string oldName)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec =>
+        {
+            Client110GuildStateStore.EnsureMember(rec, 2, oldName, GuildNow);
+            return rec.TodayAttendedMembers.Add(2);
+        });
+        await Manage(player, player.Guild, 738, []);
+        Check.True(player.Frames.Single().Body.SequenceEqual(Client110GuildManagePackets.AttendanceDetailAck(["Cinema"])));
     }
 
     private static Task Registration()

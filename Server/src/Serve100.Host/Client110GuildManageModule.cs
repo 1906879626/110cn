@@ -635,15 +635,10 @@ public static class Client110GuildManageModule
                 foreach (ushort charId in rec.TodayAttendedMembers)
                 {
                     string? charName = null;
-                    if (rec.Members.TryGetValue(charId, out var extMember)
-                        && !string.IsNullOrWhiteSpace(extMember.CharacterName))
-                    {
-                        charName = extMember.CharacterName;
-                    }
-                    else if (coreGuild is not null)
-                    {
+                    if (coreGuild is not null)
                         charName = coreGuild.Members.FirstOrDefault(m => m.Id == charId)?.Name;
-                    }
+                    if (string.IsNullOrWhiteSpace(charName) && rec.Members.TryGetValue(charId, out var extMember))
+                        charName = extMember.CharacterName;
 
                     if (!string.IsNullOrWhiteSpace(charName))
                         list.Add(charName);
