@@ -33,6 +33,8 @@ internal static class EquipmentRepairTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B226 repair all ignores inaccessible damaged armor without blocking an open slot", ()=>RepairScope(false));
+        yield return ("110CN B226 repair all charges both items once the bag has been expanded", ()=>RepairScope(true));
         yield return("Equipment repair independent native23 fields and scalar-float cost rounding",WireAndCost);
         yield return("Equipment repair preserves crafted mythology variants and rejects corrupted tails",MythologyRepair);
         yield return("110CN B48 craft C23 wear-bound gear can be repaired in a mixed batch without resetting the binding",WearBoundRepair);
@@ -257,6 +259,23 @@ internal static class EquipmentRepairTests
         Check.Equal(1680,definition!.RepairPrice);Check.Equal(3,definition.Grade);Check.Equal((ushort)45,definition.MaximumDurability);
         Check.Equal(0.08415f,definition.CostRate);Check.Equal(113u,LocalEquipmentRepairRules.Cost(definition,0));
         Check.True(definition.SupportsCrafted,"Actual native100 upgrade and amplify repair multipliers must all be1 before permitting crafted repairs");
+        return Task.CompletedTask;
+    }
+
+    private static Task RepairScope(bool expanded)
+    {
+        var (account,assets)=AvatarServiceTestSeed.Empty();
+        var armor=new LocalItemAsset(Guid.NewGuid(),Template(30),1,0,9,new(123456,10),new byte[119].ToImmutableArray(),[]);
+        var extra=armor with {InstanceId=Guid.NewGuid(),Slot=41};
+        var before=assets with {Items=[armor,extra],Gold=500,BagExpansion=expanded?(ushort)8:(ushort)0};
+        var catalog=new Catalog(account.Selected!.Town);
+        var request=new LocalEquipmentRepairCommand(1,0,ushort.MaxValue,ushort.MaxValue,0,0);
+        var after=LocalEquipmentRepairRules.Plan(account,before,request,catalog);
+        Check.Equal(before.Gold-(expanded?134:67),after.Gold);
+        Check.Equal((ushort)50,after.Items.Single(x=>x.InstanceId==armor.InstanceId).Attributes.Durability);
+        Check.Equal(expanded?(ushort)50:(ushort)10,after.Items.Single(x=>x.InstanceId==extra.InstanceId).Attributes.Durability);
+        Check.Equal(expanded?2:1,LocalEquipmentRepairRules.ValidateTransition(account,before,account.Selected!,after,catalog).Count);
+        if(!expanded)Check.Throws<InvalidDataException>(()=>LocalEquipmentRepairRules.Plan(account,before,request with {Slot=41},catalog));
         return Task.CompletedTask;
     }
 }
