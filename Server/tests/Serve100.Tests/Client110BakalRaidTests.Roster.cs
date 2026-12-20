@@ -528,4 +528,26 @@ public static partial class Client110BakalRaidTests
         Check.Equal(raid.FindMemberByUid(1003)!.SessionId, raid.LeaderSessionId);
         Check.Equal(!changed, raid.PendingApplicants.ContainsKey(1002));
     }
+
+    private static async Task RaidIndex400(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        await using var b = await CreateHarnessAsync(82, 152, 2, options, coordinator);
+        await RosterSelect(b, 1002, 1);
+        var peers = new BakalRosterPeers();
+        var captain = peers.Connect(a);
+        var other = peers.Connect(b);
+
+        if (changed)
+            typeof(Coordinator).GetField("_nextRaidIndex", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic)!.SetValue(coordinator, (ushort)1);
+        await b.SendAsync(656, BuildC656(8, "Next"), 4);
+        Check.True(ReferenceEquals(raid, GetLifecycleRaid(coordinator, a)));
+        Check.Equal(raid.WireRaidId + 1, coordinator.TryGetRaidId(other.Session.Id));
+    }
 }

@@ -113,6 +113,19 @@ public static partial class Client110BakalRaidModule
             return 0;
         }
 
+        private uint AllocateRaidIdLocked(byte channel, byte serverGroup)
+        {
+            for (int attempt = 0; attempt < ushort.MaxValue; attempt++)
+            {
+                ushort index = _nextRaidIndex;
+                _nextRaidIndex = index == ushort.MaxValue ? (ushort)1 : (ushort)(index + 1);
+                uint candidate = LocalRaidPackets.ComposeId(index, channel, serverGroup);
+                if (!_raidsByWireId.ContainsKey(candidate))
+                    return candidate;
+            }
+            return 0;
+        }
+
         public async ValueTask<RouteResult> HandleCreateAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
             var req = Client110BakalRaidPackets.ReadCreate110(packet.Body);
@@ -147,10 +160,13 @@ public static partial class Client110BakalRaidModule
             {
                 departedCompletionRaidId = DetachFromClearedRaidLocked(context.Session.Id);
 
-                if (_sessionToRaidId.ContainsKey(context.Session.Id))
+                byte serverGroup = context.Client110Bridge
+                    ? (byte)Client110ChannelDirectoryPackets.DefaultServerGroup
+                    : (byte)0;
+                wireRaidId = _sessionToRaidId.ContainsKey(context.Session.Id)
+                    ? 0 : AllocateRaidIdLocked(SafeChannelByte(context.ChannelId), serverGroup);
+                if (wireRaidId == 0)
                 {
-                    // 已在团内时先拒绝重复建团
-                    wireRaidId = 0;
                     n578Created = [];
                     n577List = [];
                     n585Costs = [];
@@ -158,14 +174,6 @@ public static partial class Client110BakalRaidModule
                 }
                 else
                 {
-                    ushort index = _nextRaidIndex++;
-                    if (_nextRaidIndex == 0) _nextRaidIndex = 1;
-                    byte ch = SafeChannelByte(context.ChannelId);
-                    byte serverGroup = context.Client110Bridge
-                        ? (byte)Client110ChannelDirectoryPackets.DefaultServerGroup
-                        : (byte)0;
-                    wireRaidId = LocalRaidPackets.ComposeId(index, ch, serverGroup);
-
                     bool isHard = req.IsBakalHard;
                     byte[] title = req.TitleBytes.Length > 0
                         ? req.TitleBytes
@@ -199,7 +207,7 @@ public static partial class Client110BakalRaidModule
                         _options.MonsterBuffCatalog);
 
                     ClearPendingEntriesForSessionLocked(context.Session.Id);
-                    _raidsByWireId[wireRaidId] = raid;
+                    _raidsByWireId.Add(wireRaidId, raid);
                     _sessionToRaidId[context.Session.Id] = wireRaidId;
 
                     var meta = BuildMetadata110(raid);
@@ -215,7 +223,7 @@ public static partial class Client110BakalRaidModule
             if (wireRaidId == 0)
             {
                 await SendAckAsync(context, packet, Client110BakalRaidPackets.AckRejected(4), token);
-                return new("BakalRaidCreateRejected", "Session already in a Bakal raid");
+                return new("BakalRaidCreateRejected", "Session already in a Bakal raid or no raid ID available");
             }
 
             // 严格遵循原生下发顺序：N578(Created) -> ACK656 -> N577(List) -> N585(Costs)；招募期不提前下发 N9 小队。

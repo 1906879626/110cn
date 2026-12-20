@@ -22,6 +22,8 @@ public static partial class Client110BakalRaidTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B400 RaidIndex wrap leaves the active roster intact", () => RaidIndex400(true));
+        yield return ("110CN B400 Normal allocation advances sequentially", () => RaidIndex400(false));
         yield return ("110CN B399 LeadershipChange invalidates the previous leaders invitations", () => LeadershipChange399(true));
         yield return ("110CN B399 Incoming applications stay with the raid", () => LeadershipChange399(false));
         yield return ("110CN B398 JoinedRoster removes stale initial roster after leaving", () => JoinedRoster398(true));
