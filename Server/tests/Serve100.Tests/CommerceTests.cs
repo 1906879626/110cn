@@ -17,6 +17,8 @@ internal static partial class CommerceTests
         (id==490709586?"2030-04-14":"2030-12-09")+" 06:00:00`\n";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B430 mail claim rolls back the entire transfer when a pending item expires",()=>MailWindow(-5,0));
+        yield return ("110CN B430 mail claim commits item and gold together just before expiry",()=>MailWindow(-5,-1));
         yield return ("110CN B429 mail claim uses the frozen command clock when the attachment has expired",()=>MailWindow(0,0));
         yield return ("110CN B429 mail claim keeps the item at the last unexpired command second",()=>MailWindow(-1,-1));
         yield return ("110CN B349 sale abandons the mixed batch at the earliest source expiry",()=>SaleWindow(true));

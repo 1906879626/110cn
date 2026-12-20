@@ -918,6 +918,9 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                     }
                 case LocalMailClaimCommand claim:
                     var transferPlan=LocalMailboxRules.ClaimIntoInventory(account,before,claim.Ids,checked((uint)nowUnixSeconds));var claimPlan=transferPlan.Claim;
+                    // Only transfers created by this claim can constrain this commit.
+                    itemExpiry=claimPlan.Claims.Where(c=>claimPlan.Mailbox.ClaimTransfers.ContainsKey(c.Claim))
+                        .Select(c=>LocalFixedExpirationPolicy.EffectiveDeadline(claimPlan.Mailbox.ClaimTransfers[c.Claim].Source)).Min();
                     next=transferPlan.Assets;
                     (next,contractGrant)=LocalContractActivation.ActivateNewInventoryContracts(before,next,requestTime);
                     nextCharacter=character with {Gameplay=character.Gameplay with {Mailbox=claimPlan.Mailbox}};claims=claimPlan.Claims;status=LocalCommerceStatus.MailClaimed;break;
