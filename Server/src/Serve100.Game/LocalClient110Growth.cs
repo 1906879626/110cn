@@ -1153,7 +1153,7 @@ public static partial class LocalClient110GrowthRules
                     throw new InvalidDataException("Selected option ID is not valid for target equipment");
                 for (int i = 0; i < 4; i++)
                 {
-                    if (i != cmd.SingleChangeSlot && currentOpt.GetOption(i) == cmd.SingleChangeOptionId)
+                    if (currentOpt.GetOption(i) == cmd.SingleChangeOptionId)
                         throw new InvalidDataException("Equipment already contains selected option");
                 }
                 nextOpt = currentOpt.WithOption(cmd.SingleChangeSlot, cmd.SingleChangeOptionId);

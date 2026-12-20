@@ -20,6 +20,8 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B306 repeating an applied single option preserves the crystal", () => RepeatSingleChoice(1003));
+        yield return ("110CN B306 changing the same slot to a new option spends one crystal", () => RepeatSingleChoice(1008));
         yield return ("110CN B305 mutated crystal cannot erase a fusion film on gear reset", () => CrystalFilm(true));
         yield return ("110CN B305 mutated crystal transforms bare custom gear", () => CrystalFilm(false));
         yield return ("110CN B304 crystal reroll cannot write a locked item", () => CrystalTarget(true, 8, 1));
@@ -5106,6 +5108,23 @@ public static class Client110ItemsAndGrowthTests
             Check.Equal(1u, rows.Single(row => row.Slot == 65).Count);
             var updated = rows.Single(row => row.InstanceId == target.InstanceId);
             Check.True(updated.Template.TemplateId != 100051112 && updated.Attributes.Epic110Options?.OptionExp == 123);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task RepeatSingleChoice(ushort option)
+    {
+        var target = MakeEquipment(0, 9, 10510001, 14, 105, new(123, 1001, 1002, 1003, 1004));
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [target, MakeStackable(65, 3600003, 2)]);
+        var cmd = new LocalClient110OptionLotteryCommand(1, 0, 9, 10510001, 0, 65,
+            SingleChangeSlot: 2, SingleChangeOptionId: option);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, cmd, new StubGrowthCatalog(), 1_750_000_000, 1);
+        if (option == 1003) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var rows = LocalItemRules.All(Plan().Assets);
+            Check.Equal(1u, rows.Single(row => row.Slot == 65).Count);
+            Check.True(rows.Single(row => row.InstanceId == target.InstanceId).Attributes.Epic110Options?.Option2 == option);
         }
         return Task.CompletedTask;
     }
