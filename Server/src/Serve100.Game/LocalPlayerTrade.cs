@@ -238,7 +238,10 @@ public static class LocalPlayerTradeRules
                 var template=row.Template with {TradePolicy=verified!.TradePolicy};
                 transferable=row with {Template=template,Attributes=row.Attributes with {TradeState=LocalItemTradeRules.NewState(template)}};
             }
+            // Sorting is a preference of the source bag. Preserve its residual
+            // stack and receipt, but never transfer that preference to the peer.
             var advanced=LocalItemTradeRules.AdvanceTransfer(transferable);
+            if(advanced.Location==0)advanced=LocalInventorySortRules.WithoutBagSortLock(advanced);
             // 小晶块（固定共享材料槽 363..374）必须直接落位或合并到对应的固定共享槽，严禁落入普通材料格。
             if(LocalSharedMaterialRules.TrySlot(advanced.Template.TemplateId,out ushort sharedSlot))
             {

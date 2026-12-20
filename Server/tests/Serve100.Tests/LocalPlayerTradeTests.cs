@@ -9,6 +9,8 @@ internal static partial class LocalPlayerTradeTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B333 trade split leaves the sorting preference with the owner",()=>Run(()=>SourceSorting(true)));
+        yield return ("110CN B333 trade plain whole stack retains its UID",()=>Run(()=>SourceSorting(false)));
         yield return("110CN B87 trade final plan rejects an unopened sender stack",()=>Run(()=>ClosedOffer(false)));
         yield return("110CN B87 trade final plan rejects an unopened counteroffer",()=>Run(()=>ClosedOffer(true)));
         yield return("110CN B18 trade auction-only offers are refused in the quote and bilateral plan",()=>Run(AuctionOnlyOffer));
@@ -431,5 +433,21 @@ internal static partial class LocalPlayerTradeTests
         Check.Equal(1,received.Attributes.TradeState!.Completed);
         Check.Equal(epic110,received.Attributes.Epic110Options);
         Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(received,1,policy,1770000000));
+    }
+    private static void SourceSorting(bool split)
+    {
+        var source=Item(5);
+        if(split)source=source with {Raw119=source.Raw119.SetItem(96,1)};
+        var owner=Participant(1,"cloud:1",0,source);
+        var peer=Participant(2,"cloud:2",0);
+        uint quantity=split?2u:5u;
+        var proof=new LocalPlayerTradeProof(Guid.NewGuid(),[new(3,source,quantity)],[],0,0,1770000000);
+        var plan=LocalPlayerTradeRules.Plan(owner,peer,proof,new Policy());
+        var target=plan.RecipientNext.Assets!.Items.Single();
+        Check.Equal(quantity,target.Count);
+        Check.Equal((byte)0,target.Raw119[96]);
+        Check.Equal(split?Guid.Empty:source.InstanceId,target.InstanceId);
+        if(split)Check.True(LocalItemRules.Same(source with {Count=3},plan.SenderNext.Assets!.Items.Single()));
+        proof.Validate(plan,new Policy());
     }
 }
