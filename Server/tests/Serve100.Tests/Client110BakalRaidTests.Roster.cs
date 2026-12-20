@@ -191,4 +191,27 @@ public static partial class Client110BakalRaidTests
         await a.SendAsync(2088, BuildLifecycleVote((byte)(changed ? 255 : 1), 0), 2);
         Check.Equal(changed ? Client110BakalRaidModule.RaidStateRunning : Client110BakalRaidModule.RaidStateRecruiting, raid.StateRaw);
     }
+
+    private static async Task VoteChoice387(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        leader.PartyIndex = 1;
+        raid.Members.Add(RosterMember(1020, 1, 1));
+        raid.Members.Add(RosterMember(1021, 1, 2));
+        raid.Members.Add(RosterMember(1022, 1, 3));
+        raid.StartRaid(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 3600);
+
+        var vote = new Coordinator.BakalVoteSession(7);
+        foreach (var member in raid.Members) vote.MemberStates[member.CharacterId] = 0;
+        vote.MemberStates[1020] = 1;
+        raid.ActiveVote = vote;
+        var frames = await a.SendAsync(2088, BuildLifecycleVote((byte)(changed ? 3 : 2), 7), 2);
+        Check.Equal(changed ? 0u : 2u, vote.MemberStates[leader.CharacterId]);
+        Check.Equal(!changed, frames.Any(p => p.Opcode == Client110BakalRaidPackets.VoteUpdateNoticeOpcode));
+    }
 }

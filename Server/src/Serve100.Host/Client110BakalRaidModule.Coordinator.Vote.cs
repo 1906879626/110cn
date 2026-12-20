@@ -58,6 +58,7 @@ public static partial class Client110BakalRaidModule
                         }
                         // The electorate and its denominator remain the same through disconnect/rejoin.
                         else if (raid.ActiveVote is { } active && active.VoteId == req.VoteId
+                            && req.ActionOrChoice is 1 or 2
                             && active.MemberStates.ContainsKey(member.CharacterId))
                         {
                             // 成员表决：1=同意(绿), 2=拒绝(红)
