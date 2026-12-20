@@ -2020,7 +2020,11 @@ public sealed class LocalQuestsExecutor(ILocalAssetsStore store,ILocalQuestCatal
                 {
                     // Use the final reward level and the preceding joint claim's balance.
                     // Overflow is discarded only for quest gold; other asset limits still reject atomically.
-                    uint gold=LocalQuestsRules.GoldReward(character,next,claim.Gold);
+                    if(next.Gold<claim.Quest.GoldRequirement)
+                        throw new InvalidDataException("Quest gold requirement is not met");
+                    // The mandatory hand-in and award share one wallet write. Only the net balance consumes capacity.
+                    var afterFee=claim.Quest.GoldRequirement==0?next:next with {Gold=next.Gold-claim.Quest.GoldRequirement};
+                    uint gold=LocalQuestsRules.GoldReward(character,afterFee,claim.Gold);
                     string result=JsonSerializer.Serialize(new LocalQuestCompletionReceipt(claim.Quest.Id,claim.Quest.Hash,
                         claim.Quest.Id==id?experience:claim.Award,character.Level,character.Gameplay.Progression.Sp,character.Gameplay.Progression.GrowType,claim.Grants)
                         {AdventureCredit=claim.Credit,ExpertJob=claim.Quest.ExpertJobAward==0?null:character.Gameplay.ExpertJob,QuestionAnswer=claim.Quest.Kind==LocalQuestKind.Question?LocalQuestQuestions.RequireAnswered(selected,claim.Quest):null,

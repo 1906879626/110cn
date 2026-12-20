@@ -147,6 +147,9 @@ internal static class Client110AccountQuestTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B300 quest award uses room freed by hand-in gold", () => HandInReward(100, 75));
+        yield return ("110CN B300 quest overflow discards only the net excess", () => HandInReward(50, 75));
+        yield return ("110CN B300 quest with no fee still observes the cap", () => HandInReward(0, 75));
         yield return ("110CN B299 shared completion rejects stale reward objective", () => SharedReceipt(1));
         yield return ("110CN B299 shared completion requires accepted objective", () => SharedReceipt(2));
         yield return ("110CN B299 shared completion accepts matching receipt", () => SharedReceipt(0));
@@ -673,6 +676,29 @@ internal static class Client110AccountQuestTests
         else
             Check.Throws<InvalidDataException>(() => LocalAccountQuestRules.ValidateCompletionPlan(account, assets, plan));
         return Task.CompletedTask;
+    }
+
+    private static async Task HandInReward(uint cost, uint award)
+    {
+        var (account, assets) = QuestOwner();
+        var q = LocalQuestCatalog.Parse(21650, GuideShoesText, retainUnsupportedEligibility: true, isClient110: true)
+            with { AccountShared = false, GoldRequirement = cost, GoldAward = award, Rewards = [], RewardRows = [] };
+        var hero = account.Selected!;
+        var active = LocalQuestState.Empty with { Active = LocalQuestState.Empty.Active.Add(q.Id, new(q.Hash, [0], [], NpcMet: true)) };
+        hero = hero with { Gameplay = hero.Gameplay with { Quests = active } };
+        account = account with { Selected = hero, Characters = [hero] };
+        assets = assets with { Gold = uint.MaxValue };
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(account, assets);
+        var executor = new LocalQuestsExecutor(store, new Catalog([q]), new StableProgression(), _ => null, new FoundationExecutor());
+        var effect = await executor.ExecuteAsync(new LocalQuestCompleteCommand(q.Id), QuestContext(account, assets), default);
+        using var write = effect.Prepared ?? throw new InvalidOperationException((effect.Outcome as LocalGameplayOutcome)?.Reason);
+        Check.True(write.Commit() is null);
+        uint credited = Math.Min(cost, award);
+        Check.Equal(assets.Gold - cost + credited, store.CurrentAssets.Gold);
+        var receipt = JsonSerializer.Deserialize<LocalQuestCompletionReceipt>(store.CurrentAssets.Receipts["quest:" + q.Id].Result)!;
+        Check.Equal(credited, receipt.GoldAward);
+        Check.Equal(award - credited, receipt.DiscardedGoldAward);
     }
 
 }
