@@ -22,6 +22,8 @@ public static partial class Client110BakalRaidTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B378 TransferSlot first arrival takes the empty host slot", () => TransferSlot378(true));
+        yield return ("110CN B378 Team already hosting a player keeps slot zero", () => TransferSlot378(false));
         yield return ("110CN B377 UnknownOrder cannot move the current member", () => UnknownOrder377(true));
         yield return ("110CN B377 Encoded action two still selects yellow", () => UnknownOrder377(false));
         yield return ("110CN B376 MissingMember keeps the leader in reserve", () => MissingMember376(true));

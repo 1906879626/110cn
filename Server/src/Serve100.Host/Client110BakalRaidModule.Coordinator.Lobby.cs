@@ -1123,8 +1123,9 @@ public static partial class Client110BakalRaidModule
                                 }
                                 else if (party != oldParty)
                                 {
-                                    target.PartyIndex = party;
+                                    // Allocate before changing teams so the old physical slot is not counted in the destination.
                                     target.PartySlot = party == 0 ? (byte)0 : raid.AllocatePartySlot(party, nowUnixSec: _clock.GetUtcNow().ToUnixTimeSeconds());
+                                    target.PartyIndex = party;
                                     if (oldParty is >= 1 and <= 3)
                                         raid.ReindexPartySlots(oldParty);
                                     if (party is >= 1 and <= 3)
