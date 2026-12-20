@@ -249,8 +249,11 @@ public static class LocalPlayerMailRules
                 bool sealedFiniteAdvanced=false;
                 if(sealedEquipment&&(row.Template.AccountAfterFirstTrade||row.Template.TradePolicy is not null||row.Attributes.TradeState is not null))
                 {
-                    var sealedPolicy=policy.TradeTemplate(input.TemplateId)?.TradePolicy??row.Template.TradePolicy;
-                    if(sealedPolicy is null)
+                    var verifiedSealed=policy.TradeTemplate(input.TemplateId);
+                    var sealedPolicy=verifiedSealed?.TradePolicy??row.Template.TradePolicy;
+                    if(sealedPolicy is null||verifiedSealed is not null&&(verifiedSealed.TradePolicy!=sealedPolicy
+                        ||!LocalItemRules.SameBoxSourceTemplate(row.Template.TradePolicy is null
+                            ?row.Template with {TradePolicy=sealedPolicy}:row.Template,verifiedSealed)))
                         sealedEquipment=false;
                     else
                     {

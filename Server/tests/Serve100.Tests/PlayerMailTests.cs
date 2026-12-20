@@ -11,6 +11,8 @@ internal static partial class PlayerMailTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B337 mail rejects stale sealed transfer policy even before the first trade",()=>SealedPolicy(true));
+        yield return ("110CN B337 mail advances the verified sealed transfer exactly once",()=>SealedPolicy(false));
         yield return ("110CN B336 mail keeps wear bound gear with its actual character",()=>WearBinding(true));
         yield return ("110CN B336 mail distinguishes ordinary account binding from wear binding",()=>WearBinding(false));
         yield return("110CN B40 mail merges consumables before retaining the remainder in the first free quick slot",QuickSlotRemainder);
@@ -620,6 +622,28 @@ internal static partial class PlayerMailTests
         LocalPlayerMailPlan SendItem()=>LocalPlayerMailRules.Plan(f.Account,f.Assets,f.Request,policy,1770000000,Guid.NewGuid());
         if(worn)Check.Throws<LocalPlayerMailRejectedException>(()=>SendItem());
         else Check.True(LocalItemRules.Same(row,SendItem().Recipient.Gameplay.Mailbox.Mails.Single().Attachments.Single().Asset));
+        return Task.CompletedTask;
+    }
+    private static Task SealedPolicy(bool changed)
+    {
+        const long now=1770000000;
+        var template=Weapon with {InitialSealed=true,PvfGiftItem=true,TradePolicy=new(1,false,Weapon.ResourceHash)};
+        var grant=LocalGiftBoxRules.Grant(template,1,DateTimeOffset.FromUnixTimeSeconds(now),77);
+        var row=new LocalItemAsset(Guid.NewGuid(),template,1,0,9,grant.Attributes,grant.Raw119,[]);
+        var f=MailSource(row);
+        var peer=f.Account.Characters[1];
+        var other=f.Account with {Account="other",OwnerGuid=Guid.NewGuid(),Characters=[peer],Selected=peer};
+        var policy=new LocalPlayerTradeTests.Policy{Rule=LocalMailAttachmentRule.TradeLimit,AllowClient110ExtendedMail=true,
+            Prepared=changed?template with {TradePolicy=new(2,false,template.ResourceHash)}:template};
+        LocalPlayerMailPlan SendItem()=>LocalPlayerMailRules.PlanToRecipient(f.Account,f.Assets,other,peer.Id,f.Request,policy,now,Guid.NewGuid());
+        if(changed)Check.Throws<LocalPlayerMailRejectedException>(()=>SendItem());
+        else
+        {
+            var sent=SendItem().Recipient.Gameplay.Mailbox.Mails.Single().Attachments.Single().Asset;
+            Check.Equal(1,sent.Attributes.TradeState!.Completed);
+            Check.Equal((byte)1,sent.Attributes.Binding);
+            Check.Equal(row.InstanceId,sent.InstanceId);
+        }
         return Task.CompletedTask;
     }
 }
