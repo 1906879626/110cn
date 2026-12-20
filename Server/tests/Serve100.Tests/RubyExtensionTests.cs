@@ -45,6 +45,8 @@ internal static class RubyExtensionTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B264 Ruby unearned hidden invitation is refused before combat",()=>RubyInvitation(false));
+        yield return ("110CN B264 Ruby a committed invitation permits hidden re-entry",()=>RubyInvitation(true));
         yield return ("110CN B263 Ruby jump cannot bypass the fifth-floor checkpoint",()=>RubyCheckpoint(6,false));
         yield return ("110CN B263 Ruby a completed checkpoint requires its box",()=>RubyCheckpoint(5,false));
         yield return ("110CN B263 Ruby landing on a checkpoint grants one visible box",()=>RubyCheckpoint(5,true));
@@ -56,6 +58,19 @@ internal static class RubyExtensionTests
         yield return("Ruby treasure native1875 payload and1738 list preserve independent bounds and sentinels",Wire);
         yield return("Ruby composition materials quality and native result list use independent exact vectors",CompoundWire);
     }
+    private static Task RubyInvitation(bool earned)
+    {
+        var assets=RubyHistory(6,clear=>clear.Floor==6&&earned?clear with {Advance=clear.Advance! with {Next=100000640}}:clear);
+        long week=LocalOculusEntryRules.Periods(RubyTime).Week;Guid run=Guid.NewGuid();
+        var entry=new LocalRubyEntry(LocalRubyCurse.Policy,23,run,9700,100000640,6,week,7,new string('A',64))
+            {FromClear=LocalRubyCurse.ClearKey(week,6)};
+        string key=LocalRubyCurse.EntryKey(run);
+        assets=assets with {Revision=13,Receipts=assets.Receipts.Add(key,new(key,JsonSerializer.Serialize(entry),"admitted"){Revision=13})};
+        if(earned)Check.Equal(100000640u,LocalRubyCurse.Next(assets,9700,RubyTime));
+        else Check.Throws<InvalidDataException>(()=>LocalRubyCurse.Progress(assets,RubyTime));
+        return Task.CompletedTask;
+    }
+
     private static Task RubyCheckpoint(byte last,bool box)
     {
         var history=RubyHistory(4,clear=>clear.Floor==4?clear with

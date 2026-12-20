@@ -40,6 +40,17 @@ public static class LocalRubyCurse
             ||!Supported(input.Dungeon)||input.Floor is <1 or >60||!LocalRubyRoutes.Hidden(input.Dungeon)&&input.Floor!=Floor(input.Dungeon)
             ||!Hash(input.Hash)||input.Week<20000101
             ||receipt.Input!=JsonSerializer.Serialize(input))throw new InvalidDataException("Ruby admission identity changed");
+        if(LocalRubyRoutes.Hidden(input.Dungeon))
+        {
+            if(input.FromClear is null||!assets.Receipts.TryGetValue(input.FromClear,out var prior)
+                ||prior.Key!=input.FromClear||prior.Revision<=0||prior.Revision>=receipt.Revision
+                ||JsonSerializer.Deserialize<LocalRubyClear>(prior.Input) is not {} origin
+                ||origin.Character!=input.Character||origin.Week!=input.Week||LocalRubyRoutes.Hidden(origin.Dungeon)
+                ||input.FromClear!=ClearKey(input.Week,origin.Floor)
+                ||origin.Advance?.Next!=input.Dungeon||origin.Advance.Last!=input.Floor)
+                throw new InvalidDataException("Ruby hidden admission lacks its committed ordinary origin");
+        }
+        else if(input.FromClear is not null)throw new InvalidDataException("Ordinary Ruby admission cannot spend a hidden invitation");
         return input;
     }
     private static bool ValidNext(uint dungeon,LocalRubyAdvance advance)
@@ -79,9 +90,7 @@ public static class LocalRubyCurse
                 throw new InvalidDataException("Ruby jump bypassed a checkpoint or lost its box entitlement");
             if(LocalRubyRoutes.Hidden(input.Dungeon))
             {
-                if(entry.FromClear is null||!assets.Receipts.TryGetValue(entry.FromClear,out var previous)
-                    ||JsonSerializer.Deserialize<LocalRubyClear>(previous.Input) is not {} origin||origin.Week!=input.Week
-                    ||origin.Advance?.Next!=input.Dungeon||input.Floor!=origin.Advance.Last||input.Advance is null||input.Advance.Last!=input.Floor)
+                if(input.Advance is null||input.Advance.Last!=input.Floor)
                     throw new InvalidDataException("Ruby hidden clear lacks its authorized preceding floor");
             }
             else
