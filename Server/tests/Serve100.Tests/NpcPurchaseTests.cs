@@ -46,6 +46,8 @@ internal static partial class NpcPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B445 ordinary npc cannot debit one quote but grant another item",()=>ProductBinding(true));
+        yield return ("110CN B445 ordinary npc delivers the exact selected item and unit price",()=>ProductBinding(false));
         yield return ("110CN B444 ordinary npc refuses a zero cost product outside the quota planner",()=>UnpricedItem(false));
         yield return ("110CN B444 ordinary npc permits a genuine material only purchase",()=>UnpricedItem(true));
         yield return ("110CN B443 npc material invoice must match the quoted material count",()=>MaterialQuote(true));
@@ -684,6 +686,33 @@ internal static partial class NpcPurchaseTests
         {
             Check.True(write is null&&effect.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.Rejected});
             Check.True(LocalItemRules.SameAssets(f.Assets,store.CurrentAssets));
+        }
+    }
+    private sealed class ProductLookup(LocalItemTemplate template):ILocalItemTemplates
+    {
+        public LocalItemTemplate? Get(uint id)=>template;
+    }
+    private static async Task ProductBinding(bool mismatch)
+    {
+        await using var f=await QuestCinematicTests.Fixture.Create("ordinary-lookup");
+        await f.Position(38,0,100,100);
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        f.Assets=f.Assets with {Gold=50};
+        store.Seed(f.Account,f.Assets);
+        var product=LocalPlayerTradeTests.Stack with {TemplateId=mismatch?111u:110u};
+        var executor=new LocalCommerceExecutor(store,new MaterialShop(new LocalNpcOffer(110,7,false)),new ProductLookup(product),new FoundationExecutor());
+        var effect=await executor.ExecuteAsync(new LocalNpcBuyCommand(2,110,2,1,2),f.Context(),default);
+        using var write=effect.Prepared;
+        if(mismatch)
+        {
+            Check.True(write is null&&effect.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.Rejected});
+            Check.True(LocalItemRules.SameAssets(f.Assets,store.CurrentAssets));
+        }
+        else
+        {
+            Check.True(write is not null&&write.Commit() is null);
+            Check.Equal(36L,store.CurrentAssets.Gold);
+            Check.Equal(2u,store.CurrentAssets.Items.Single(x=>x.Template.TemplateId==110).Count);
         }
     }
 }

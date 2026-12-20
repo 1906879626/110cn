@@ -484,7 +484,11 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
             LocalItemTemplate Template(uint id)=>templates.Get(id)??throw new InvalidDataException("Ordinary item template is unavailable or needs a special detail owner");
             LocalAssetGrant Grant(uint id,uint count)
             {
-                var t=Template(id);uint quality=t.Kind==LocalItemKind.Stackable?0u:(uint)RandomNumberGenerator.GetInt32(1,999999999);
+                return PlainGrant(Template(id),count);
+            }
+            static LocalAssetGrant PlainGrant(LocalItemTemplate t,uint count)
+            {
+                uint quality=t.Kind==LocalItemKind.Stackable?0u:(uint)RandomNumberGenerator.GetInt32(1,999999999);
                 return new(t,count,new(quality,t.MaximumDurability));
             }
             switch(commerce)
@@ -623,28 +627,32 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                         return await new LocalNpcPurchaseExecutor(store,catalog,clock).ExecuteAsync(account,before,buy,context,
                             ()=>npcStage=LocalNpcPurchaseStage.Prepare,token,dungeonRoom is null?null:run,challengeShop);
                     if(challengeShop is not null)throw new InvalidDataException("Challenge exchange requires its full material purchase definition");
+                    var ordinaryProduct=Template(offer.TemplateId);
+                    if(offer.TemplateId!=buy.Template||ordinaryProduct.TemplateId!=buy.Template
+                        ||offer.Equipment!=(ordinaryProduct.Kind!=LocalItemKind.Stackable))
+                        throw new InvalidDataException("NPC offer does not identify the selected product and item kind");
                     uint count=offer.Equipment?buy.Count<=1?1u:throw new InvalidDataException("Equipment purchase requires one instance"):buy.Count;
                     if(count is <1 or >ushort.MaxValue)throw new InvalidDataException("NPC purchase amount outside native range");
                     long debit=checked((long)offer.UnitPrice*count);if(debit>before.Gold)throw new InvalidDataException("Insufficient gold");
-                    if(dungeonRoom is not null && (character.Level<Template(offer.TemplateId).MinimumLevel
-                        || !LocalItemRules.PermitsJob(Template(offer.TemplateId),character.Job)))
+                    if(dungeonRoom is not null && (character.Level<ordinaryProduct.MinimumLevel
+                        || !LocalItemRules.PermitsJob(ordinaryProduct,character.Job)))
                         throw new InvalidDataException("Dungeon product does not permit selected character");
                     LocalAssetGrant npcGrant;
                     if(offer.TemplateId is 490016725 or 490016727)
                     {
-                        var product=Template(offer.TemplateId);
+                        var product=ordinaryProduct;
                         long expiry=new DateTimeOffset(2030,11,30,6,0,0,TimeSpan.FromHours(8)).ToUnixTimeSeconds();
                         if(dungeonRoom is not null||buy.Npc!=2||buy.Shop!=15||offer.UnitPrice!=1||offer.Equipment||offer.Materials.IsDefault||!offer.Materials.IsEmpty
                             ||product.Kind!=LocalItemKind.Stackable||(!product.PvfGiftItem&&product.ResourceExpiration is not null)
                             ||(product.ResourceExpiration is not null&&product.ResourceExpiration!=expiry)
                             ||product.RelativeLifetimeSeconds!=0||product.DailyDeletion||product.WeeklyDeletionDay is not null)
                             throw new InvalidDataException("DPL lifetime purchase requires its exact Seria product and acquisition policy");
-                        npcGrant=product.PvfGiftItem?LocalGiftBoxRules.Grant(product,count,clock?.Invoke()??DateTimeOffset.UtcNow):Grant(offer.TemplateId,count);
+                        npcGrant=product.PvfGiftItem?LocalGiftBoxRules.Grant(product,count,clock?.Invoke()??DateTimeOffset.UtcNow):PlainGrant(ordinaryProduct,count);
                     }
                     else if(offer.TemplateId is 10312870 or 10313330 or 10313331 or 10313949
                         or 490015880 or 490015881 or 490015882 or 490015883)
                     {
-                        var product=Template(offer.TemplateId);bool normal=offer.TemplateId is 10312870 or 10313330 or 10313331 or 10313949;
+                        var product=ordinaryProduct;bool normal=offer.TemplateId is 10312870 or 10313330 or 10313331 or 10313949;
                         if(dungeonRoom is null||buy.Template!=offer.TemplateId||offer.Equipment
                             ||buy.Npc!=(normal?100000277u:400001123u)||buy.Shop!=(normal?100000075u:400000105u)
                             ||(normal?run!.Definition!.Id is not (100000007 or 100002669):run!.Definition!.Id!=400000389)
@@ -654,7 +662,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                             throw new InvalidDataException("Oculus recovery purchase requires its exact dungeon merchant and deletion policy");
                         npcGrant=LocalGiftBoxRules.Grant(product,count,clock?.Invoke()??DateTimeOffset.UtcNow);
                     }
-                    else npcGrant=Grant(offer.TemplateId,count);
+                    else npcGrant=PlainGrant(ordinaryProduct,count);
                     next=LocalAssetMutations.PlanPurchase(account,before,PurchaseMaterials(before,offer,count,nowUnixSeconds,catalog.AllowsAccountCargoPurchaseMaterials),[npcGrant],new(Gold:-debit));
                     (next,contractGrant)=LocalContractActivation.ActivateNewInventoryContracts(before,next,clock?.Invoke()??DateTimeOffset.UtcNow);
                     status=LocalCommerceStatus.Bought;break;
