@@ -20,6 +20,9 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B230 wear one-click change cannot equip armor above the current level", () => EquipChangeRequirement(104, false));
+        yield return ("110CN B230 wear one-click change cannot equip unidentified armor", () => EquipChangeRequirement(105, true));
+        yield return ("110CN B230 wear one-click change accepts armor at the minimum level", () => EquipChangeRequirement(105, false));
         yield return ("110CN B229 transmit preserves a locked target and the selected donor", () => TransmitEligibility(true, 1_750_000_001));
         yield return ("110CN B229 transmit cannot consume a donor for an expired target", () => TransmitEligibility(false, 1_750_000_000));
         yield return ("110CN B229 transmit can replace an unlocked option immediately before the deadline", () => TransmitEligibility(false, 1_750_000_001));
@@ -4988,6 +4991,28 @@ public static class Client110ItemsAndGrowthTests
             Check.Equal(50_000L, result.Gold);
             var changed = result.Items.Single();
             Check.True(changed.InstanceId == target.InstanceId && changed.Attributes.Epic110Options?.Option0 == 40006);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task EquipChangeRequirement(byte level, bool unidentified)
+    {
+        var fresh = MakeEquipment(0, 9, 10510003, 14, 105);
+        if (unidentified)
+            fresh = LocalEquipmentCraftRules.WithAttributes(fresh, fresh.Attributes with { AmplificationType = 0x80 });
+        var ticket = MakeStackable(65, 3600002, 2);
+        var (initial, before) = BuildTownSessionState(Guid.NewGuid(), [fresh, ticket]);
+        var character = initial.Selected! with { Level = level };
+        var account = initial with { Selected = character, Characters = [character] };
+        var request = new LocalClient110EquipChangeCommand(1, Enumerable.Repeat(-1, 14).ToImmutableArray().SetItem(2, 9),
+            Enumerable.Repeat(0, 14).ToImmutableArray().SetItem(2, 10510003), 0, 65);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, new StubGrowthCatalog(), 1_750_000_000, 1);
+        if (level < 105 || unidentified) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var next = Plan().Assets;
+            Check.Equal(fresh.InstanceId, next.Worn.Single().InstanceId);
+            Check.Equal(1u, next.Items.Single(row => row.InstanceId == ticket.InstanceId).Count);
         }
         return Task.CompletedTask;
     }

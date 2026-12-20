@@ -827,7 +827,7 @@ public static partial class LocalClient110GrowthRules
             if (newEquip.Template.Kind is not (LocalItemKind.Weapon or LocalItemKind.Equipment)
                 || newEquip.Template.WornSlot != wornSlot
                 || !LocalItemQuickSlots.OpenInventory(newEquip, before)
-                || newEquip.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(newEquip, now)
+                || newEquip.Attributes.HasUnidentifiedAmplification || newEquip.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(newEquip, now)
                 || !usedNewIds.Add(newEquip.InstanceId))
             {
                 throw new InvalidDataException("One-click equip change target item is invalid or duplicate");
@@ -837,17 +837,23 @@ public static partial class LocalClient110GrowthRules
             if (oldWorn is not null && (oldWorn.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(oldWorn, now)))
                 throw new InvalidDataException("One-click equip change cannot transfer locked or expired worn equipment");
             mutable.Remove(newEquip);
+            var toWear = newEquip;
             if (oldWorn is not null)
             {
                 mutable.Remove(oldWorn);
                 var (swappedNew, swappedOld) = SwapCraftAndOptionExp(newEquip, oldWorn, catalog);
-                mutable.Add(swappedNew with { Location = 3, Slot = wornSlot });
+                toWear = swappedNew;
                 mutable.Add(swappedOld with { Location = 0, Slot = (ushort)bagSlot });
             }
-            else
-            {
-                mutable.Add(newEquip with { Location = 3, Slot = wornSlot });
-            }
+            // Swapping across Seon tiers can replace the incoming template.
+            var template = toWear.Template;
+            if (toWear.Attributes.HasUnidentifiedAmplification || !LocalItemRules.PermitsJob(template, character.Job)
+                || !LocalPremiumRules.AllowsLevel(account, template.MinimumLevel, LocalPremiumRules.Eligible(template),
+                    DateTimeOffset.FromUnixTimeSeconds(now))
+                || template.Kind == LocalItemKind.Weapon && !template.WeaponQualification.Allows(character.Job, character.Gameplay.Skills)
+                || !LocalQuestRewardWeapons.CanEquip(template.TemplateId, character))
+                throw new InvalidDataException("One-click equipment change requires an eligible wearer");
+            mutable.Add(toWear with { Location = 3, Slot = wornSlot });
             changedParts++;
         }
 
