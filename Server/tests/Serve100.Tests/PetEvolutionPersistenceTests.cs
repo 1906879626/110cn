@@ -15,6 +15,9 @@ internal static partial class PetEvolutionPersistenceTests
 
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B419 epic conversion preserves an attached film and its host", () => EpicInput(true, false));
+        yield return ("110CN B419 epic conversion refuses to erase selection lanes", () => EpicInput(false, true));
+        yield return ("110CN B419 epic conversion still consumes plain equipment", () => EpicInput(false, false));
         yield return ("110CN B122 converter reports the stack that grew after a full one", () => ConverterDestination(10, 123));
         yield return ("110CN B122 converter proof rejects a redirected result slot or list", () => ConverterDestination(7, 122, verify: true));
         yield return ("110CN B122 converter still reports the first stack when it can merge", () => ConverterDestination(7, 122));
@@ -479,5 +482,40 @@ internal static partial class PetEvolutionPersistenceTests
             var updated=liveSession.Snapshot.Get<LocalAccountSnapshot>()!.Selected!;
             Check.Equal(Output,updated.Gameplay.SpecialAssets.Items.Single().Template.TemplateId);
         }
+    }
+
+    private sealed class GearConverter : ILocalPetEvolutionCatalog
+    {
+        public static readonly LocalItemTemplate Gear = new(100050867, LocalItemKind.Equipment, 9, 64, 17, 1, 50, 100,
+            ushort.MaxValue, new('D', 64)) { WornSlotIsNative = true };
+        public LocalPetEvolutionDefinition? GetEvolution(uint id) => id == StackConverter.Voucher.TemplateId
+            ? new(StackConverter.Voucher, ImmutableDictionary<uint,uint>.Empty, true)
+                { EquipmentInputs = [Gear.TemplateId, 100050868], EquipmentOutputs = [(100050868, 1)] } : null;
+        public LocalPetEvolutionTarget? GetTarget(uint id) => null;
+        public LocalItemTemplate? GetEquipmentTemplate(uint id) => id == 100050868 ? Gear with { TemplateId = id } : null;
+    }
+
+    private static Task EpicInput(bool film, bool selection)
+    {
+        var (account, empty) = AvatarServiceTestSeed.Empty();
+        var source = StackConverter.Row(StackConverter.Voucher, 65);
+        var target = new LocalItemAsset(Guid.NewGuid(), GearConverter.Gear, 1, 0, 9,
+            new(1234, 50) { Amalgamation = film ? new(87101) : null,
+                Selection = selection ? new(1, 2, 3, 4, GearConverter.Gear.ResourceHash) : null },
+            new byte[119].ToImmutableArray(), []);
+        var before = empty with { Items = [source, target] };
+        LocalAssetsRules.Validate(before, account);
+        var command = new LocalPetEvolutionCommand(1, 65, 0, 0, 146, 0, 9) { ExpectedTargetTemplate = target.Template.TemplateId };
+        LocalPetEvolutionPlan Apply() => LocalPetEvolutionRules.Plan(account, before, command, new GearConverter(), 1900000000);
+        if (film || selection) Check.Throws<InvalidDataException>(() => Apply());
+        else
+        {
+            var plan = Apply();
+            LocalPetEvolutionRules.ValidatePlan(account, before, plan);
+            var result = plan.Assets.Items.Single();
+            Check.Equal(100050868u, result.Template.TemplateId);
+            Check.Equal(result.Slot, plan.TargetSlot);
+        }
+        return Task.CompletedTask;
     }
 }

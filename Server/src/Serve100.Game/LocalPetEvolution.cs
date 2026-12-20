@@ -64,7 +64,8 @@ public static class LocalPetEvolutionRules
     {
         var items = LocalItemRules.All(assets).Where(x => LocalItemQuickSlots.OpenInventory(x, assets)
             && definition.EquipmentInputs.Contains(x.Template.TemplateId)
-            && (x.Template.Kind != LocalItemKind.Stackable || LocalItemRules.OrdinaryUsable(x))
+            && (x.Template.Kind == LocalItemKind.Stackable ? LocalItemRules.OrdinaryUsable(x)
+                : x.Attributes.Amalgamation is null && x.Attributes.Selection is null && x.Detail.IsEmpty)
             && !x.Attributes.DisjointRestricted && !x.Attributes.BanTransportStone && !x.Attributes.EpicExchangeInstance).ToArray();
         if (request.Argument0 == 0 && request.Argument1 <= ushort.MaxValue)
         {
