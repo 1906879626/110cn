@@ -443,7 +443,8 @@ public static partial class LocalEquipmentCraftRules
                     && prot.Method==command.Method && old>=prot.MinimumUpgradeLevel && old<=prot.MaximumUpgradeLevel?prot:null;
             }
             bool UsableProtection(LocalItemAsset row)=>row.InstanceId!=Guid.Empty && !row.Raw119.IsDefault && !row.Detail.IsDefault
-                && LocalItemQuickSlots.OpenInventory(row,before) && LocalItemRules.OrdinaryUsable(row);
+                && LocalItemQuickSlots.OpenInventory(row,before) && CanUseCraftItem(account.Selected!,row.Template)
+                && LocalItemRules.OrdinaryUsable(row);
             (LocalItemAsset Row,LocalEquipmentProtectionDefinition Def)? BestProtection(bool preserveOnly)
             {
                 var best=LocalItemRules.All(before)

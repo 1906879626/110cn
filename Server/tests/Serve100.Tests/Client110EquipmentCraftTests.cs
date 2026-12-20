@@ -18,6 +18,9 @@ public static class Client110EquipmentCraftTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B414 automatic protection skips a sacred ticket for another job", () => ProtectionSource(ProtectionCase.WrongJob));
+        yield return ("110CN B414 explicit high level protection blocks a destructive attempt", () => ProtectionSource(ProtectionCase.TooYoung));
+        yield return ("110CN B414 a qualified sacred bag ticket keeps its priority", () => ProtectionSource(ProtectionCase.EligibleBag));
         yield return ("110CN B406 portable enchant cannot charge twice for the same card and stage", () => PortableRepeat(0));
         yield return ("110CN B406 portable enchant can raise the existing card by a stage", () => PortableRepeat(1));
         yield return ("110CN B405 portable enchant refuses a stale ordinary equipment hash", () => PortableResource(true, false));
@@ -741,22 +744,25 @@ public static class Client110EquipmentCraftTests
         return Task.CompletedTask;
     }
 
-    private enum ProtectionCase { Closed, OpaqueOnly, Fallback, Quick }
+    private enum ProtectionCase { Closed, OpaqueOnly, Fallback, Quick, WrongJob, TooYoung, EligibleBag }
 
     private static Task ProtectionSource(ProtectionCase scenario)
     {
         const uint sacredId = 10007370, ordinaryId = 490705412;
-        bool reinforce = scenario == ProtectionCase.Closed;
+        bool reinforce = scenario is ProtectionCase.Closed or ProtectionCase.TooYoung;
         var method = reinforce ? LocalEquipmentCraftMethod.Reinforce : LocalEquipmentCraftMethod.Amplify;
         var account = ReadyAccount();
         var weapon = MakeEquip(101001101, 0, 9, LocalItemKind.Weapon, 12, 105, reinforce: 12,
             ampType: reinforce ? (byte)0 : (byte)1, ampValue: reinforce ? (ushort)0 : (ushort)10);
         var material = MakeStack(reinforce ? 3037u : 3242u, 121, 20, 121, 176);
         var ordinary = MakeStack(ordinaryId, 122, 2, 121, 176);
-        ushort slot = scenario switch { ProtectionCase.Quick => 3, ProtectionCase.OpaqueOnly => 123, _ => 153 };
+        ushort slot = scenario switch { ProtectionCase.Quick => 3, ProtectionCase.Closed or ProtectionCase.Fallback => 153, _ => 123 };
         var ticket = MakeStack(reinforce ? 20004u : sacredId, slot, 2, 121, 176);
         if (scenario == ProtectionCase.OpaqueOnly) ticket = ticket with { Raw119 = ticket.Raw119.SetItem(41, 1) };
-        bool hasOrdinary = scenario is ProtectionCase.Fallback or ProtectionCase.Quick;
+        if (scenario == ProtectionCase.WrongJob) ticket = ticket with { Template = ticket.Template with { UsableJobs = 2 } };
+        if (scenario == ProtectionCase.TooYoung) ticket = ticket with { Template = ticket.Template with { MinimumLevel = 111 } };
+        bool hasOrdinary = scenario is ProtectionCase.Fallback or ProtectionCase.Quick
+            or ProtectionCase.WrongJob or ProtectionCase.EligibleBag;
         LocalItemAsset[] rows = hasOrdinary ? [weapon, material, ticket, ordinary] : [weapon, material, ticket];
         var before = MakeAssets(account, 1000, rows) with { BagExpansion = 0 };
         LocalAssetsRules.Validate(before, account);
@@ -779,7 +785,7 @@ public static class Client110EquipmentCraftTests
                 Check.Throws<InvalidDataException>(() => LocalEquipmentCraftRules.Plan(account, before, command, catalog, templates, draw));
             return Task.CompletedTask;
         }
-        bool preserve = scenario == ProtectionCase.Quick;
+        bool preserve = scenario is ProtectionCase.Quick or ProtectionCase.EligibleBag;
         var spent = preserve ? ticket : ordinary;
         var untouched = preserve ? ordinary : ticket;
         foreach (short requested in new short[] { -1, 122 })
@@ -1375,4 +1381,6 @@ public static class Client110EquipmentCraftTests
             targetChange: x => LocalEquipmentCraftRules.WithAttributes(x, x.Attributes with { Enchantment = 3601 }));
         return VerifyPortable(account, before, request, stage != 0);
     }
+
+
 }
