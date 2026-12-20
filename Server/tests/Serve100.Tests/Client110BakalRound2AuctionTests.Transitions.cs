@@ -313,4 +313,17 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(Packets.RaidBuffAddDamage, slots[1].BuffId);
         Check.Equal(now + 30, slots[1].ExpireUnixSec);
     }
+
+    private static async Task ClearedHp(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var monster = new Coord.BakalMonsterState(changed ? 0u : 12u, 19, 0, changed ? 0u : 9900u);
+        f.Raid.MonstersByLocation[19] = monster;
+        var body = new PacketWriter().Raw(new byte[13]).U8(1).U32(19).U32(3456).U8(4).Bytes();
+        int sent = 0;
+        f.Anchor.OnSend = _ => { sent++; return ValueTask.CompletedTask; };
+        await f.Coordinator.HandleMonsterHpReportAsync(Request(2070, body), f.Anchor.Context, default);
+        Check.Equal(changed ? 0u : 3456u, monster.HpPer10000);
+        Check.Equal(changed ? 0 : 1, sent);
+    }
 }

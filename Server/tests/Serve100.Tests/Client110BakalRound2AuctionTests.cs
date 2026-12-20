@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B494 Bakal late HP does not reactivate a vacated invader node", () => ClearedHp(true));
+        yield return ("110CN B494 Bakal living invader still accepts HP refresh", () => ClearedHp(false));
         yield return ("110CN B493 Bakal expired slot is reused before a live commander buff", () => ExpiredSlot(true));
         yield return ("110CN B493 Bakal an empty slot still accepts support", () => ExpiredSlot(false));
         yield return ("110CN B492 Bakal new character cannot spend previous leader support", () => SupportOwner(true));

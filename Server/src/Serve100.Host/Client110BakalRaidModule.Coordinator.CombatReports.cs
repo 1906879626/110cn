@@ -157,6 +157,7 @@ public static partial class Client110BakalRaidModule
                             clampedHp = floorHp;
                     }
                     if (raid.MonstersByLocation.TryGetValue(req.LocationId, out var mon)
+                        && mon.MonsterType != 0
                         && !raid.InvaderLanes.Any(l => l.PendingBreakthrough is not null && l.ActiveLocation == req.LocationId))
                     {
                         // DNF.exe 0x1403ae280 -> 0x1411fcfd0 & Dragonchariot Attack_0_1.act 实证：
