@@ -12,6 +12,8 @@ internal static partial class SpecialAssetsTests
     private static readonly string Hash=new('A',64);
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B225 special bag automatic removal reports the resolved first endpoint", ()=>AutoRemovalSlot(true));
+        yield return ("110CN B225 special bag automatic removal preserves the resolved last endpoint", ()=>AutoRemovalSlot(false));
         yield return ("110CN B224 pet expired worn instances can return to their own bag with detail intact", ()=>ExpiredPetRemoval(false));
         yield return ("110CN B224 pet removal retains locks and cannot re-equip expired items", ()=>ExpiredPetRemoval(true));
         yield return("Special native avatar suffix creature serial and artifact vector",Packets);
@@ -297,6 +299,21 @@ internal static partial class SpecialAssetsTests
             var equip=new LocalAssetMove(2,7,expired.Slot,expired.Template.TemplateId,1,3,worn.Slot,0,0,uint.MaxValue,0,0);
             Check.Throws<InvalidDataException>(()=>LocalSpecialMoveRules.Plan(Account(unworn),unworn,equip));
         }
+        return Task.CompletedTask;
+    }
+
+    private static Task AutoRemovalSlot(bool reverse)
+    {
+        var occupied=Asset(LocalSpecialItemKind.Avatar,0,101);
+        var equipped=Asset(LocalSpecialItemKind.Avatar) with {Location=3,Slot=0};
+        var profile=LocalGameplayProfile.Empty with {SpecialAssets=new([occupied,equipped])};
+        var request=reverse?new LocalAssetMove(1,1,ushort.MaxValue,0,1,3,0,100,0,uint.MaxValue,0,0)
+            :new LocalAssetMove(1,3,0,100,1,1,ushort.MaxValue,0,0,uint.MaxValue,0,0);
+        var move=LocalSpecialMoveRules.Plan(Account(profile),profile,request);
+        var row=move.Next.SpecialAssets.Items.Single(r=>r.InstanceId==equipped.InstanceId);
+        Check.True(LocalSpecialAssetsRules.Same(equipped with {Location=1,Slot=1},row));
+        Check.Equal(row.Slot,reverse?move.Result.SourceSlot:move.Result.DestinationSlot);
+        Check.Equal((ushort)0,reverse?move.Result.DestinationSlot:move.Result.SourceSlot);
         return Task.CompletedTask;
     }
 }

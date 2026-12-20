@@ -97,6 +97,6 @@ public static class LocalSpecialMoveRules
         }
         var next=profile with {SpecialAssets=profile.SpecialAssets with {Items=rows.ToImmutableArray()}};
         LocalSpecialAssetsRules.ValidateSpecialTransition(profile,next);
-        return(next,new(request.SourceList,request.SourceSlot,request.Count,request.DestinationList,destinationSlot));
+        return(next,new(request.SourceList,sourceSlot,request.Count,request.DestinationList,destinationSlot));
     }
 }
