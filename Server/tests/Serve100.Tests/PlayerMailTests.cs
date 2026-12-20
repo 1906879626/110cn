@@ -11,6 +11,8 @@ internal static partial class PlayerMailTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B338 mail rejects an active timed stack with a missing native deadline",()=>MailDeadline(false));
+        yield return ("110CN B338 mail preserves matching timed stack expiry",()=>MailDeadline(true));
         yield return ("110CN B337 mail rejects stale sealed transfer policy even before the first trade",()=>SealedPolicy(true));
         yield return ("110CN B337 mail advances the verified sealed transfer exactly once",()=>SealedPolicy(false));
         yield return ("110CN B336 mail keeps wear bound gear with its actual character",()=>WearBinding(true));
@@ -644,6 +646,25 @@ internal static partial class PlayerMailTests
             Check.Equal((byte)1,sent.Attributes.Binding);
             Check.Equal(row.InstanceId,sent.InstanceId);
         }
+        return Task.CompletedTask;
+    }
+    private static LocalItemAsset TimedStack(long end)
+    {
+        var template=Stack with {PvfGiftItem=true,RelativeLifetimeSeconds=3600};
+        var raw=new byte[119];
+        BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(56),checked((int)end));
+        return new(Guid.NewGuid(),template,2,0,121,new(0,0,ExpiresAt:end),raw.ToImmutableArray(),[]);
+    }
+
+    private static Task MailDeadline(bool complete)
+    {
+        const long now=1770000000;
+        var row=TimedStack(now+600);
+        if(!complete)row=row with {Raw119=ImmutableArray.CreateRange(new byte[119])};
+        var f=MailSource(row);
+        LocalPlayerMailPlan SendItem()=>LocalPlayerMailRules.Plan(f.Account,f.Assets,f.Request,new Policy{Timed=true},now,Guid.NewGuid());
+        if(!complete)Check.Throws<LocalPlayerMailRejectedException>(()=>SendItem());
+        else Check.True(LocalItemRules.Same(row,SendItem().Recipient.Gameplay.Mailbox.Mails.Single().Attachments.Single().Asset));
         return Task.CompletedTask;
     }
 }

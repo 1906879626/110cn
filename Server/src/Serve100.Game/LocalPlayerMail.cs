@@ -200,7 +200,12 @@ public static class LocalPlayerMailRules
                 var definition=policy.Attachment(input.TemplateId);
                 if(definition is null || definition.TemplateId!=row.Template.TemplateId || definition.ResourceHash!=row.Template.ResourceHash)
                     throw Reject(LocalPlayerMailError.InvalidAttachment,"Player mail template policy is unavailable or changed");
-                if(!LocalFixedExpirationPolicy.DisableAllItemExpirations && definition.LifetimeRestricted && row.Attributes.ExpiresAt is null)
+                if(!LocalFixedExpirationPolicy.DisableAllItemExpirations
+                    &&(definition.LifetimeRestricted||LocalFixedExpirationPolicy.HasActiveLifetimeRestriction(row.Template)
+                        ||LocalFixedExpirationPolicy.EffectiveExpiry(row) is not null)
+                    &&(row.Attributes.ExpiresAt is not (>0 and <=int.MaxValue)
+                        ||System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(row.Raw119.AsSpan(56,4))!=row.Attributes.ExpiresAt
+                        ||LocalFixedExpirationPolicy.EffectiveResourceExpiration(row.Template) is {} limit&&row.Attributes.ExpiresAt>limit))
                     throw Reject(LocalPlayerMailError.LimitedPeriod,"Timed attachment has no complete frozen expiration");
                 if(definition.TradeOnlyAuction && crossAccount)
                     throw Reject(LocalPlayerMailError.NotTradable,"Auction-only trade items cannot be mailed across accounts");
