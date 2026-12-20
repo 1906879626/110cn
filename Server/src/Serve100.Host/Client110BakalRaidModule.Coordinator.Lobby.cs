@@ -2275,7 +2275,7 @@ public static partial class Client110BakalRaidModule
             {
                 if (TryFindSessionRaidLocked(context.Session.Id, out var raid))
                 {
-                    if (ApplyPartyDamageSymbolLocked(raid, context, req.KeyRaw, req.ValueRaw, out var dmgN570, out dmgN2294))
+                    if (ApplyPartyDamageSymbolLocked(raid, context, req.KeyRaw, req.ValueRaw, out var dmgN570, out dmgN2294, remove: req.ModeRaw == 2))
                     {
                         isPartyDamageSymbol = true;
                         n570 = dmgN570;

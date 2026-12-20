@@ -326,4 +326,19 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(changed ? 0u : 3456u, monster.HpPer10000);
         Check.Equal(changed ? 0 : 1, sent);
     }
+
+    private static async Task DamageRemoval(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var raid = f.Raid;
+        raid.Symbols[217] = 250;
+        raid.LastPublishedSymbols[217] = 250;
+        raid.Symbols[218] = 500;
+        var body = new PacketWriter().U32(217).U32(1000).U8((byte)(changed ? 2 : 0)).Bytes();
+        await f.Coordinator.HandleSymbolAsync(Request(654, body), f.Anchor.Context, default);
+        Check.Equal(!changed, raid.Symbols.ContainsKey(217));
+        Check.Equal(!changed, raid.LastPublishedSymbols.ContainsKey(217));
+        Check.Equal(500u, raid.Symbols[218]);
+        Check.Equal(changed ? 9500u : 8500u, raid.MonstersByLocation[24].HpPer10000);
+    }
 }

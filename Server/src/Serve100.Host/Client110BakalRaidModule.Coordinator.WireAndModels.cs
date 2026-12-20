@@ -280,7 +280,8 @@ public static partial class Client110BakalRaidModule
             uint symbolKey,
             uint value,
             out byte[]? n570,
-            out byte[]? n2294)
+            out byte[]? n2294,
+            bool remove = false)
         {
             (uint baseKey, uint locationId, uint hpSym) = symbolKey switch
             {
@@ -306,7 +307,13 @@ public static partial class Client110BakalRaidModule
                 return true;
             }
 
-            raid.Symbols[symbolKey] = value;
+            if (remove)
+            {
+                raid.Symbols.Remove(symbolKey);
+                raid.LastPublishedSymbols.Remove(symbolKey);
+            }
+            else
+                raid.Symbols[symbolKey] = value;
 
             ulong totalDmg = (raid.Symbols.TryGetValue(baseKey, out uint d0) ? d0 : 0u)
                 + (ulong)(raid.Symbols.TryGetValue(baseKey + 1u, out uint d1) ? d1 : 0u)
