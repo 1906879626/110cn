@@ -11,6 +11,8 @@ internal static partial class TownRouteCatalogTests
     // geometry or observed client UI, and do not load production/player data.
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B271 nightmare exit sentinel uses the catalog room gate",()=>LibraryExit(true));
+        yield return ("110CN B271 nightmare explicit room arrival preserves the selected point",()=>LibraryExit(false));
         yield return ("110CN B268 town receipt cannot survive a changed persisted selection",()=>CurrentTrip(false));
         yield return ("110CN B268 town receipt still reports an unchanged selection",()=>CurrentTrip(true));
         yield return ("110CN B267 town omitted previous area can replay the same NPC arrival",()=>ReplayTrip(uint.MaxValue,byte.MaxValue,true));
@@ -49,6 +51,19 @@ internal static partial class TownRouteCatalogTests
         yield return ("Town catalog Death Valley episode 75/0 enforces active chapter quests level 95 and closing quest 6066", DeathValleyEpisodeQualifications);
         yield return ("Town catalog geometry and teleport metadata summaries preserve identical route decisions", MetadataSummaryPreservesExactRoutingBehavior);
     }
+
+    private static Task LibraryExit(bool sentinel)
+    {
+        var ordinary=new CatalogFixture().Parse();
+        var routes=new Client110NightmareTownRoutes(ordinary,true);
+        var reader=Character(110) with {Town=181,Area=0,X=500,Y=270};
+        var requested=sentinel?new LocalTownPoint(ushort.MaxValue,byte.MaxValue,0,0,5)
+            :new LocalTownPoint(38,1,700,185,5);
+        var arrival=routes.ResolveTransition(reader,LocalTownRules.Point(reader),requested);
+        Check.Equal(sentinel?ordinary.RoomEntryPoint:requested,arrival);
+        return Task.CompletedTask;
+    }
+
     private static async Task CurrentTrip(bool current)
     {
         var actor=Character(110) with {Town=127,Area=0,X=467,Y=257};

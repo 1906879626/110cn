@@ -40,8 +40,9 @@ public sealed class Client110NightmareTownRoutes(ILocalTownRoutes ordinary, bool
         => ordinary.LoginRoomReturnPoint(LoginOrigin(character));
 
     private LocalTownPoint SeriaReturnPoint(byte level)
-        => ordinary.RoomEntry(38, 1, level)
-            ?? ordinary.RoomEntry(1, level)
+        // RoomEntry takes the outdoor district. The shared room has no road to itself.
+        => ordinary.RoomEntry(38, 0, level)
+            ?? ordinary.RoomEntry(38, 1, level)
             ?? new LocalTownPoint(38, 1, 560, 260, 5);
 
     private LocalCharacter LoginOrigin(LocalCharacter character)
