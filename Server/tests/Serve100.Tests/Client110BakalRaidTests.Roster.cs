@@ -100,4 +100,22 @@ public static partial class Client110BakalRaidTests
         Check.Equal(changed, raid.Members.Contains(target));
         Check.Equal((byte)(changed ? 0 : 1), reply.Single(x => x.Opcode == 661).Body[0]);
     }
+
+    private static async Task RefreshBuff381(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        var party = raid.Parties[0];
+        party.AddOrRefreshBuff(1, 110);
+        party.AddOrRefreshBuff(2, 140);
+        Check.True(party.PurgeExpiredBuffs(110));
+        party.AddOrRefreshBuff(changed ? 2u : 3u, 200);
+        Check.Equal(1, party.BuffSlots.Count(s => s.BuffId == 2));
+        Check.Equal(changed ? 200u : 140u, party.BuffSlots[1].ExpireUnixSec);
+        Check.Equal(changed ? Client110BakalRaidPackets.BuffIdNone : 3u, party.BuffSlots[0].BuffId);
+    }
 }

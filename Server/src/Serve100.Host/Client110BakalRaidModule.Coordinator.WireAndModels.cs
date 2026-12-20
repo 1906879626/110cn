@@ -1537,15 +1537,18 @@ public static partial class Client110BakalRaidModule
 
             public void AddOrRefreshBuff(uint buffId, uint expireUnixSec)
             {
+                int vacant = -1;
                 for (int i = 0; i < BuffSlots.Length; i++)
                 {
-                    if (BuffSlots[i].BuffId == buffId || BuffSlots[i].BuffId == Client110BakalRaidPackets.BuffIdNone)
+                    if (BuffSlots[i].BuffId == buffId)
                     {
                         BuffSlots[i] = new Client110BakalBuffSlot(buffId, expireUnixSec);
                         return;
                     }
+                    if (vacant < 0 && BuffSlots[i].BuffId == Client110BakalRaidPackets.BuffIdNone)
+                        vacant = i;
                 }
-                BuffSlots[0] = new Client110BakalBuffSlot(buffId, expireUnixSec);
+                BuffSlots[vacant < 0 ? 0 : vacant] = new Client110BakalBuffSlot(buffId, expireUnixSec);
             }
 
             public bool PurgeExpiredBuffs(uint nowUnixSec)
