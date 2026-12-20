@@ -91,11 +91,16 @@ public static class LocalMileageShopCatalog
         }
         uint[] limit=Integers("limit mileage by cash",1);
         if(limit.Length!=1||limit[0] is 0 or >int.MaxValue)throw new InvalidDataException("Mileage purchase source cap is invalid");
+        var unsupported=new HashSet<uint>();
         var annual=new Dictionary<uint,uint>();uint[] quota=Integers("purchasing limit",6);
         for(int i=0;i<quota.Length;i+=6)
         {
             uint sku=quota[i],total=quota[i+1];
-            if(sku is >0 and <=0xFFFFFFF&&total is >0 and <=byte.MaxValue)annual.TryAdd(sku,total);
+            // Keep unknown restriction shapes out of checkout. Dropping just the
+            // restriction would turn a paid limited offer into an unlimited one.
+            if(sku is 0 or >0xFFFFFFF||total is 0 or >byte.MaxValue||quota.AsSpan(i+2,4).IndexOfAnyExcept(0u)>=0
+                ||annual.TryGetValue(sku,out var previous)&&previous!=total)unsupported.Add(sku);
+            else annual.TryAdd(sku,total);
         }
         var periodic=new Dictionary<uint,(uint Code,uint Limit,LocalCashPurchasePeriod Period)>();var codes=new HashSet<uint>();uint[] restrictions=Integers("buy restrict item",5);
         for(int i=0;i<restrictions.Length;i+=5)
@@ -119,7 +124,7 @@ public static class LocalMileageShopCatalog
                     ||sku is 0 or >0xFFFFFFF||!skus.Add(sku)||id is 0 or >int.MaxValue||count is 0 or >ushort.MaxValue||price>int.MaxValue)continue;
                 // The mileage wallet cannot settle an extra currency. The 110
                 // catalog uses additional display kinds, independent of price.
-                if(!Zero(4)||!Zero(6))continue;
+                if(unsupported.Contains(sku)||!Zero(4)||!Zero(6))continue;
                 bool Zero(int field)=>uint.TryParse(row.Groups[field].Value,NumberStyles.None,CultureInfo.InvariantCulture,out var value)&&value==0;
                 LocalItemTemplate item;
                 try{item=template(id);}catch(InvalidDataException){continue;}

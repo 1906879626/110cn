@@ -9,6 +9,8 @@ internal static partial class LocalMileageTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B342 mileage invalid total limits do not turn into unlimited products",()=>MileageTotal(true));
+        yield return ("110CN B342 mileage fixed total still uses the lifetime counter",()=>MileageTotal(false));
         yield return ("110CN B341 mileage shop refuses mixed currencies without losing valid offers",()=>MileageCurrency(true));
         yield return ("110CN B341 mileage shop preserves pure mileage prices and both display kinds",()=>MileageCurrency(false));
         yield return("Mileage item credit preserves purchase-source and daily accounting while purchases obey their independent cap",Wallet);
@@ -196,6 +198,20 @@ internal static partial class LocalMileageTests
         Check.Equal(mixed?1:3,shop.Offers.Length);
         Check.Equal(30u,shop.Offers.Single(o=>o.Commodity==8103).MileagePrice);
         if(!mixed)Check.Equal(80u,shop.Offers.Single(o=>o.Commodity==8101).MileagePrice);
+        return Task.CompletedTask;
+    }
+    private static Task MileageTotal(bool changed)
+    {
+        var annual=changed?"8101 256 0 0 0 0 8102 1 1 0 0 0 8103 1 0 0 0 0 8103 2 0 0 0 0":"8101 3 0 0 0 0 8101 3 0 0 0 0";
+        var shop=MileageShop("8101 820302 1 0 80 0 `` 101 0\n8102 820302 1 0 10 0 `` 0 0\n8103 820302 1 0 30 0 `` 0 0",annual);
+        if(changed)Check.True(shop.Offers.IsEmpty);
+        else
+        {
+            var limited=shop.Offers.Single(o=>o.Commodity==8101);
+            Check.Equal(3u,limited.AccountLimit);
+            Check.Equal(LocalCashPurchasePeriod.Lifetime,limited.AccountPeriod);
+            Check.Equal(LocalMileagePurchaseRules.Counter(8101),limited.AccountRestriction);
+        }
         return Task.CompletedTask;
     }
 }
