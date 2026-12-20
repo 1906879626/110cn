@@ -12,7 +12,11 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
     internal GameSession Owner=>_owner;
     private readonly TimeProvider _clock;
     private readonly object _weiyangFundingGate=new();
-    private sealed record Pledge(long LeadershipVersion,int Price);
+    private sealed record Pledge(long LeadershipVersion,LocalPartyMember Member,int Price)
+    {
+        public bool Current(LocalPartyRoster roster)=>LeadershipVersion==roster.LeadershipVersion
+            &&roster.Members.Any(m=>ReferenceEquals(m,Member))&&Member.Identity.IsCurrent(false);
+    }
     private readonly Dictionary<Guid,Dictionary<Guid,Pledge>> _weiyangFunding=[];
     public LocalPartyWorld(int maximumConnections=128,TimeProvider? timeProvider=null)
     {
@@ -27,7 +31,8 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
         lock(_weiyangFundingGate)
         {
             var roster=FundingRoster(partyGeneration);
-            if(roster is null)return;
+            var member=roster?.Members.FirstOrDefault(m=>m.Identity.Session.Id==sessionId);
+            if(roster is null||member is null||!member.Identity.IsCurrent(false))return;
             if(!_weiyangFunding.TryGetValue(partyGeneration,out var map))
             {
                 if(price==0)return;
@@ -35,7 +40,7 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
                 _weiyangFunding[partyGeneration]=map;
             }
             if(price==0)map.Remove(sessionId);
-            else map[sessionId]=new(roster.LeadershipVersion,price);
+            else map[sessionId]=new(roster.LeadershipVersion,member,price);
             if(map.Count==0)_weiyangFunding.Remove(partyGeneration);
         }
     }
@@ -53,7 +58,7 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
         {
             if(!_weiyangFunding.TryGetValue(partyGeneration,out var map)||FundingRoster(partyGeneration) is not {} roster)
                 return ImmutableDictionary<Guid,int>.Empty;
-            return map.Where(p=>p.Value.LeadershipVersion==roster.LeadershipVersion)
+            return map.Where(p=>p.Value.Current(roster))
                 .ToDictionary(p=>p.Key,p=>p.Value.Price);
         }
     }
@@ -180,7 +185,7 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
         // The executor decides request cancellation. Keep waiting for its result so a
         // committed roster delta cannot be lost when the request is cancelled later.
         var change=(LocalPartyChange)(await _owner.SubmitAsync(new Requested(command,token),CancellationToken.None)).Outcome!;
-        if(command is Leave or Kick or TransferLeader or Prune or Close or RollbackJoin)
+        if(!change.Events.IsDefaultOrEmpty)
             PruneWeiyangFunding();
         return change;
     }
@@ -206,8 +211,7 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
                 }
                 var map=_weiyangFunding[gen];
                 foreach(var sessionId in map.Keys.ToArray())
-                    if(map[sessionId].LeadershipVersion!=members.LeadershipVersion
-                        ||!members.Members.Any(m=>m.Identity.Session.Id==sessionId))map.Remove(sessionId);
+                    if(!map[sessionId].Current(members))map.Remove(sessionId);
                 if(map.Count==0)_weiyangFunding.Remove(gen);
             }
         }

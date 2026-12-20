@@ -7,6 +7,8 @@ internal static class LocalPartyWorldTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B353 party funding preserves another participant through a new admission", () => FundingSelection(false));
+        yield return ("110CN B353 party funding does not follow a reselected member through implicit pruning", () => FundingSelection(true));
         yield return ("110CN B352 party funding checks a regular title edit", () => FundingBeneficiary("rename"));
         yield return ("110CN B352 party funding checks automatic succession", () => FundingBeneficiary("succession"));
         yield return ("110CN B352 party funding checks a different beneficiary", () => FundingBeneficiary("transfer"));
@@ -80,6 +82,17 @@ internal static class LocalPartyWorldTests
         };
         Check.True(changed.Accepted);
         Check.Equal(change=="rename"?500:0,world.SnapshotWeiyangFunding(original.Generation).GetValueOrDefault(payer.Session.Id));
+    }
+
+    private static async Task FundingSelection(bool reselect)
+    {
+        await using var world=new LocalPartyWorld();await using var leader=await Player.Ready(1);
+        await using var member=await Player.Ready(2);await using var newcomer=await Player.Ready(3);
+        var original=await Join(world,leader,member);
+        world.SetWeiyangFunding(original.Generation,member.Session.Id,750);
+        if(reselect)await member.Change((a,c)=>(a,c with {SelectionGeneration=2}));
+        await Join(world,leader,reselect?member:newcomer);
+        Check.Equal(reselect?0:750,world.SnapshotWeiyangFunding(original.Generation).GetValueOrDefault(member.Session.Id));
     }
 
     private static async Task ScopeUnion()
