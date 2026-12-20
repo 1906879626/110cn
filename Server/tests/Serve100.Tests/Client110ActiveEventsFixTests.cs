@@ -11,6 +11,8 @@ internal static partial class Client110ActiveEventsFixTests
 {
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B285 expired during prepare leaves title in book", () => BookCommit(false, true));
+        yield return ("110CN B285 direct title wear before expiry", () => BookCommit(false, false));
         yield return ("110CN B284 first wear unseals reserved title through storage validation", () => BookSeal(true));
         yield return ("110CN B284 sealed title stays sealed on bag retrieval", () => BookSeal(false));
         yield return ("110CN B283 closed equipment slot cannot feed title book", () => TitleCapacity(true));
@@ -1826,6 +1828,34 @@ internal static partial class Client110ActiveEventsFixTests
         Check.Throws<InvalidDataException>(() => LocalAssetsRules.ValidateGameplayPlan(account, assets, change.NextCharacter,
             change.NextAssets with { Items = [altered] }));
         return Task.CompletedTask;
+    }
+
+    private static async Task BookCommit(bool clone, bool expired)
+    {
+        const long cutoff = 1900000000;
+        long now = cutoff - 1;
+        var title = BookTitle();
+        var (account, assets) = InBook(title with { Attributes = title.Attributes with { ExpiresAt = cutoff } });
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(account, assets);
+        var executor = new LocalTitleBookExecutor(store, new FoundationExecutor(), () => DateTimeOffset.FromUnixTimeSeconds(now));
+        var context = new CommandContext(account.OwnerGuid, new(true, 0, null,
+            new IModuleState[] { account, assets }.ToImmutableDictionary(s => s.GetType())));
+        var effect = await executor.ExecuteAsync(clone ? new LocalCloneTitleCommand(490001) : EquipTitle, context, default);
+        using var prepared = effect.Prepared ?? throw new InvalidOperationException((effect.Outcome as LocalTitleBookOutcome)?.Reason);
+        if (expired) now = cutoff;
+        var failure = prepared.Commit();
+        Check.Equal(expired, failure is not null);
+        if (expired)
+        {
+            Check.True(failure!.Outcome!.StateChanges.IsEmpty);
+            Check.Equal(account, store.Account);
+            Check.Equal(assets, store.CurrentAssets);
+        }
+        else if (clone)
+            Check.Equal(490001u, store.Account.Selected!.Gameplay.CloneTitleId);
+        else
+            Check.Equal(title.InstanceId, store.CurrentAssets.Worn.Single().InstanceId);
     }
 
 }

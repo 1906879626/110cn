@@ -290,6 +290,7 @@ public sealed class LocalTitleBookExecutor(
 
             LocalCharacter nextCharacter;
             LocalAssetsSnapshot nextAssets;
+            Func<long, bool>? stillValid = null;
             bool wornChanged = false;
             bool bagChanged = false;
             ushort swappedBagSlot = ushort.MaxValue;
@@ -318,6 +319,11 @@ public sealed class LocalTitleBookExecutor(
                 if (nextCharacter.Gameplay.CloneTitleId != 0 && LocalTitleBookRules.Display(nextCharacter, nowUnix) == 0)
                     nextCharacter = nextCharacter with { Gameplay = nextCharacter.Gameplay with { CloneTitleId = 0 } };
                 wornChanged = get.DstContainerType is 3u or 0x11u;
+                if (wornChanged)
+                {
+                    var title = nextAssets.Worn.Single(r => r.Slot == LocalTitleBookRules.TitleWearSlot);
+                    stillValid = at => !LocalFixedExpirationPolicy.IsExpired(title, at);
+                }
                 bagChanged = get.DstContainerType == 0u || swappedBagSlot != ushort.MaxValue;
             }
 
@@ -331,7 +337,8 @@ public sealed class LocalTitleBookExecutor(
                     new LocalTitleBookOutcome(LocalTitleBookStatus.Applied, write.ProposedAccount, write.ProposedAssets,
                         WornChanged: wornChanged, BagChanged: bagChanged, SwappedBagSlot: swappedBagSlot, ResolvedDstSlot: resolvedDstSlot));
                 return new CommandEffect("LocalTitleBook",
-                    Prepared: new PreparedTitleBookEffect(write, success, Reject(LocalTitleBookStatus.Rejected, 2, "Commit failed")));
+                    Prepared: new PreparedTitleBookEffect(write, success, Reject(LocalTitleBookStatus.Rejected, 2, "Commit failed or title expired"),
+                        stillValid, clock));
             }
             catch
             {
@@ -356,13 +363,20 @@ public sealed class LocalTitleBookExecutor(
     private sealed class PreparedTitleBookEffect(
         IPreparedLocalAssetsWrite write,
         CommandEffect success,
-        CommandEffect failure) : IPreparedCommandEffect
+        CommandEffect failure,
+        Func<long, bool>? stillValid,
+        Func<DateTimeOffset>? clock) : IPreparedCommandEffect
     {
         private int _disposed;
         public CommandEffect Success => success;
 
         public CommandEffect? Commit()
         {
+            if (stillValid is not null && !stillValid((clock?.Invoke() ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds()))
+            {
+                Dispose();
+                return failure;
+            }
             try
             {
                 write.Commit();
