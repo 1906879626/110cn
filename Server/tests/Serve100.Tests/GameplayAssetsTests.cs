@@ -11,6 +11,8 @@ internal static partial class GameplayAssetsTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B221 cargo extended vault expires daily stacks at the recorded cutoff", ()=>ExtendedCargoExpiry(true));
+        yield return ("110CN B221 cargo extended vault retains the complete stack before its cutoff", ()=>ExtendedCargoExpiry(false));
         yield return("Gameplay weekly expiry preserves original deadline and rejects unknown resources or inconsistent core",WeeklyExpiry);
         yield return("Gameplay quantity checks skip unchanged large inventory while preserving exact changed frozen totals",QuantityChangedRows);
         yield return("Gameplay receipt delta binds immutable roots and rejects history rewrite removal or forged identity",ReceiptDeltaProof);
@@ -206,6 +208,27 @@ internal static partial class GameplayAssetsTests
             &&LocalAssetsPackets.Cargo(12,2,[]).SequenceEqual(new byte[]{12,2,0,0,0,0,0,0,0}),"Independent cargo header/trailer grammar shifted");
         Assert(BinaryPrimitives.ReadUInt32LittleEndian(LocalAssetsPackets.OrdinaryBag(uint.MaxValue,0,[]).AsSpan(11))==int.MaxValue,
             "Native signed gold checkout received a negative wallet view");
+        return Task.CompletedTask;
+    }
+
+    private static Task ExtendedCargoExpiry(bool due)
+    {
+        var account=CargoRuleAccount();
+        var template=Stack with {FirstBagSlot=65,LastBagSlot=120,PvfGiftItem=true,DailyDeletion=true};
+        var grant=LocalGiftBoxRules.Grant(template,2,DateTimeOffset.FromUnixTimeSeconds(1780000000));
+        var row=new LocalItemAsset(Guid.NewGuid(),template,2,LocalItemRules.ExtendedPersonalCargoLocation,7,grant.Attributes,grant.Raw119,[]);
+        var before=new LocalAssetsSnapshot(account.OwnerGuid,account.Epoch,account.Selected!.Id,account.Selected.Revision,[]){Items=[row]};
+        var now=DateTimeOffset.FromUnixTimeSeconds(row.Attributes.ExpiresAt!.Value-(due?0:1));
+        Check.Equal(due,LocalInventoryExpiryRules.HasRetirableExpired(before,now));
+        var after=LocalInventoryExpiryRules.Plan(account,before,new ExpiryTemplates(template),now);
+        if(!due)Check.True(ReferenceEquals(before,after));
+        else
+        {
+            Check.True(after.Items.IsEmpty);
+            var receipt=after.Receipts["inventory:daily-expiry:"+row.InstanceId.ToString("N")];
+            Check.True(LocalItemRules.Same(row,System.Text.Json.JsonSerializer.Deserialize<LocalItemAsset>(receipt.Input)!));
+            Check.True(!LocalInventoryExpiryRules.HasRetirableExpired(after,now));
+        }
         return Task.CompletedTask;
     }
 }

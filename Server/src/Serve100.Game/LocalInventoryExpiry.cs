@@ -7,10 +7,12 @@ public sealed record LocalInventoryExpiryCommand : SessionCommand;
 
 public static class LocalInventoryExpiryRules
 {
+    private static bool EligibleLocation(LocalItemAsset row)=>row.Location is 0 or 2 or 3 or 12 or LocalItemRules.ExtendedPersonalCargoLocation;
+
     public static bool HasRetirableExpired(LocalAssetsSnapshot before,DateTimeOffset now)
     {
         long nowSeconds=now.ToUnixTimeSeconds();
-        return LocalItemRules.All(before).Any(row=>row.Location is 0 or 2 or 3 or 12
+        return LocalItemRules.All(before).Any(row=>EligibleLocation(row)
             && LocalFixedExpirationPolicy.EffectiveExpiry(row) is {} end && end>0 && end<=nowSeconds
             && (row.Attributes.CompoundEmblemDeadline
                 || row.Template.RentalWeapon
@@ -36,7 +38,7 @@ public static class LocalInventoryExpiryRules
                 .SelectMany(r=>r.Destinations).Select(d=>d.InstanceId).ToHashSet();
             return received.Contains(row.InstanceId);
         }
-        var expired=LocalItemRules.All(before).Where(row=>row.Location is 0 or 2 or 3 or 12
+        var expired=LocalItemRules.All(before).Where(row=>EligibleLocation(row)
             && LocalFixedExpirationPolicy.EffectiveExpiry(row) is {} end && end>0 && end<=now.ToUnixTimeSeconds() && Retire(row,end)
             && ((row.Template.RentalWeapon?rentals?.Template(row.Template.TemplateId):null)??templates.Get(row.Template.TemplateId)) is {} prepared
             && LocalFatigueItemRules.SameSource(row.Template,row.Attributes.CompoundEmblemDeadline?prepared with {PvfGiftItem=row.Template.PvfGiftItem}:prepared,
