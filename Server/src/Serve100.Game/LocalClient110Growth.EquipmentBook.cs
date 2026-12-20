@@ -37,8 +37,11 @@ public static partial class LocalClient110GrowthRules
         var remainingById = new Dictionary<Guid, uint>(allRows.Length);
         foreach (var row in allRows)
             remainingById[row.InstanceId] = row.Count;
-        foreach (var debit in debits)
+        var debitIndexes = new Dictionary<Guid, int>();
+        for (int i = 0; i < debits.Count; i++)
         {
+            var debit = debits[i];
+            debitIndexes[debit.InstanceId] = i;
             if (remainingById.TryGetValue(debit.InstanceId, out uint left))
                 remainingById[debit.InstanceId] = left > debit.Count ? left - debit.Count : 0;
         }
@@ -77,7 +80,18 @@ public static partial class LocalClient110GrowthRules
                         uint avail = remainingById.TryGetValue(row.InstanceId, out uint rem) ? rem : row.Count;
                         if (avail == 0) continue;
                         uint take = Math.Min(need, avail);
-                        debits.Add(new LocalAssetDebit(row.InstanceId, take, row));
+                        // Every debit freezes the pre-transaction row. Reuse that snapshot when
+                        // a second requirement selects the same stack through a substitute.
+                        if (debitIndexes.TryGetValue(row.InstanceId, out int index))
+                        {
+                            var prior = debits[index];
+                            debits[index] = prior with { Count = checked(prior.Count + take) };
+                        }
+                        else
+                        {
+                            debitIndexes.Add(row.InstanceId, debits.Count);
+                            debits.Add(new LocalAssetDebit(row.InstanceId, take, row));
+                        }
                         remainingById[row.InstanceId] = avail - take;
                         need -= take;
                         if (need == 0) break;
