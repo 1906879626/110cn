@@ -27,9 +27,13 @@ public sealed class Client110NightmareTownRoutes(ILocalTownRoutes ordinary, bool
     public LocalTownPoint? RoomExit(ushort town, ushort area, byte level) => ordinary.RoomExit(town, area, level);
     public LocalTownPoint? RoomReturnPoint(LocalCharacter character) => ordinary.RoomReturnPoint(character);
     public LocalTownPoint? RoomReturnAfterTravel(LocalCharacter character, LocalTownPoint destination)
-        => enabled && IsNightmarePoint(destination)
-            ? RoomReturnPoint(character)
-            : ordinary.RoomReturnAfterTravel(character, destination);
+    {
+        if (enabled && IsNightmarePoint(destination))
+            return RoomReturnPoint(character);
+        if (enabled && IsNightmareArea(character.Town, character.Area) && IsRoom(destination.Town, destination.Area))
+            return character.RoomReturnPoint;
+        return ordinary.RoomReturnAfterTravel(character, destination);
+    }
     public LocalTownPoint? RoomEntry(ushort town, byte level) => ordinary.RoomEntry(town, level);
     public LocalTownPoint? RoomEntry(ushort town, ushort area, byte level) => ordinary.RoomEntry(town, area, level);
 
@@ -53,7 +57,8 @@ public sealed class Client110NightmareTownRoutes(ILocalTownRoutes ordinary, bool
         return character with { Town = seria.Town, Area = seria.Area, X = seria.X, Y = seria.Y, Direction = seria.Direction, State = 0 };
     }
 
-    public bool RecordsRoomReturnFrom(ushort town, ushort area) => ordinary.RecordsRoomReturnFrom(town, area);
+    public bool RecordsRoomReturnFrom(ushort town, ushort area)
+        => !(enabled && IsNightmareArea(town, area)) && ordinary.RecordsRoomReturnFrom(town, area);
     public bool HasNpc(LocalCharacter character, LocalQuestNpcRangeTarget target) => ordinary.HasNpc(character, target);
 
     public bool AllowsMovement(LocalCharacter character, LocalTownPoint point)

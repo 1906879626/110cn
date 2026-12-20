@@ -11,6 +11,8 @@ internal static partial class TownRouteCatalogTests
     // geometry or observed client UI, and do not load production/player data.
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B272 nightmare library room exit keeps the pre-event street",()=>LibraryStreet(181));
+        yield return ("110CN B272 nightmare unrelated district may update the remembered street",()=>LibraryStreet(119));
         yield return ("110CN B271 nightmare exit sentinel uses the catalog room gate",()=>LibraryExit(true));
         yield return ("110CN B271 nightmare explicit room arrival preserves the selected point",()=>LibraryExit(false));
         yield return ("110CN B268 town receipt cannot survive a changed persisted selection",()=>CurrentTrip(false));
@@ -51,6 +53,22 @@ internal static partial class TownRouteCatalogTests
         yield return ("Town catalog Death Valley episode 75/0 enforces active chapter quests level 95 and closing quest 6066", DeathValleyEpisodeQualifications);
         yield return ("Town catalog geometry and teleport metadata summaries preserve identical route decisions", MetadataSummaryPreservesExactRoutingBehavior);
     }
+
+    private static Task LibraryStreet(ushort town)
+    {
+        var f=new CatalogFixture();
+        f.Add(town,0,"secondary",Ordinary("733 251 0 0 38 1"));
+        var ordinary=f.Parse();
+        var routes=new Client110NightmareTownRoutes(ordinary,true);
+        var street=new LocalTownPoint(38,0,433,311,5);
+        var actor=Character(110) with {Town=town,Area=0,X=733,Y=251,RoomReturnPoint=street};
+        var district=ordinary.RoomReturnAfterTravel(actor,ordinary.RoomEntryPoint);
+        Check.Equal(town,district!.Town);
+        Check.Equal(town==181?street:district,routes.RoomReturnAfterTravel(actor,ordinary.RoomEntryPoint));
+        Check.Equal(town!=181,routes.RecordsRoomReturnFrom(town,0));
+        return Task.CompletedTask;
+    }
+
 
     private static Task LibraryExit(bool sentinel)
     {
