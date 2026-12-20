@@ -147,6 +147,10 @@ internal static class Client110AccountQuestTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B296 account prerequisite permits visible follow-up before legacy refresh", () => SharedDependency(true, false));
+        yield return ("110CN B296 missing shared prerequisite still blocks acceptance", () => SharedDependency(false, false));
+        yield return ("110CN B296 unsynced shared collision blocks acceptance", () => SharedDependency(true, true));
+        yield return ("110CN B296 unrelated sibling progress does not block acceptance", () => SharedDependency(false, true));
         yield return ("110CN B295 image call retry does not charge twice", () => CallAgain(true, 25000));
         yield return ("110CN B295 last gold still replays paid call", () => CallAgain(true, 10000));
         yield return ("110CN B295 different call sequence charges separately", () => CallAgain(false, 25000));
@@ -566,6 +570,40 @@ internal static class Client110AccountQuestTests
         await Call(duplicate ? (ushort)9 : (ushort)10);
         Check.Equal(gold - (duplicate ? 10000 : 20000), store.CurrentAssets.Gold);
         Check.Equal(duplicate ? 1 : 2, store.CurrentAssets.Receipts.Count);
+    }
+
+    private static Task SharedDependency(bool siblingCleared, bool collision)
+    {
+        var first = LocalQuestCatalog.Parse(21650, GuideShoesText, retainUnsupportedEligibility: true, isClient110: true);
+        var next = LocalQuestCatalog.Parse(21651, GuideRegisterText, retainUnsupportedEligibility: true, isClient110: true);
+        if (collision) next = next with { Required = [], Collisions = [first.Id] };
+        return SharedDependencyCore(first, next, siblingCleared, collision);
+    }
+
+    private static async Task SharedDependencyCore(LocalQuestDefinition first, LocalQuestDefinition next, bool siblingCleared, bool collision)
+    {
+        var (account, assets) = QuestOwner();
+        var hero = account.Selected!;
+        var peer = hero with { Id = 2, StorageSlot = 1, Name = "RoleB" };
+        if (siblingCleared) peer = LocalAccountQuestRules.ApplyToCharacter(peer, [first.Id]);
+        account = account with { Characters = [hero, peer] };
+        var catalog = new Catalog([first, next]);
+        bool visible = Client110QuestsCommerceModule.BuildAvailableQuestIds(hero, catalog, account: account).Contains(next.Id);
+        Check.Equal(siblingCleared != collision, visible);
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(account, assets);
+        var executor = new LocalQuestsExecutor(store, catalog, new StableProgression(), _ => null, new FoundationExecutor());
+        var effect = await executor.ExecuteAsync(new LocalQuestAcceptCommand(next.Id), QuestContext(account, assets), default);
+        using var prepared = effect.Prepared;
+        var result = (LocalGameplayOutcome)(prepared?.Success.Outcome ?? effect.Outcome)!;
+        Check.Equal(visible ? LocalGameplayStatus.Accepted : LocalGameplayStatus.Rejected, result.Result);
+        if (visible)
+        {
+            Check.True(prepared!.Commit() is null);
+            Check.True(store.Account.Selected!.Gameplay.Quests.Active.ContainsKey(next.Id));
+            Check.True(!store.Account.Selected.Gameplay.Quests.Cleared.ContainsKey(first.Id));
+        }
+        else Check.Equal(account, store.Account);
     }
 
 }

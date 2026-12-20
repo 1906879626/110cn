@@ -186,7 +186,8 @@ public static partial class LocalQuestsRules
         }
         return null;
     }
-    public static LocalCharacter Accept(LocalCharacter c,LocalAssetsSnapshot assets,LocalQuestDefinition q,ILocalQuestCatalog catalog,ILocalTownRoutes? towns=null,bool advanceTownRange=true,DateTimeOffset? acceptedAt=null)
+    public static LocalCharacter Accept(LocalCharacter c,LocalAssetsSnapshot assets,LocalQuestDefinition q,ILocalQuestCatalog catalog,ILocalTownRoutes? towns=null,bool advanceTownRange=true,DateTimeOffset? acceptedAt=null,
+        IReadOnlySet<ushort>? accountCleared=null)
     {
         if(q.HasUnsupportedEligibility)throw new InvalidDataException(UnsupportedEligibilityReason);
         if(LocalQuestCreatureRules.Eligibility(c,q) is {} creatureIssue)throw new InvalidDataException(creatureIssue);
@@ -204,7 +205,7 @@ public static partial class LocalQuestsRules
             ValidateActive(q,existing);return c;
         }
         if(c.Gameplay.Quests.Cleared.GetValueOrDefault(q.Id)!=0)return c;
-        if(AcceptanceIssue(c,q,catalog) is {} issue)throw new InvalidDataException(issue);
+        if(AcceptanceIssue(c,q,catalog,accountCleared) is {} issue)throw new InvalidDataException(issue);
         if(c.Gameplay.Quests.Active.Count>=MaximumActiveWithGrowthGuide
             ||!IsGrowthGuide(q)&&CountOrdinaryActive(c,catalog)>=MaximumOrdinaryActive)
             throw new InvalidDataException("Active quest capacity is full");
@@ -1815,7 +1816,9 @@ public sealed class LocalQuestsExecutor(ILocalAssetsStore store,ILocalQuestCatal
                     return Result(LocalGameplayStatus.Rejected,"Quest is already cleared",0);
                 if(inDungeon&&!mainlineAcceptance&&!raidAccept&&(q.DungeonCinematicTarget is null||q.Parent!=0)&&!(q.Kind==LocalQuestKind.QuestClear&&selected.Gameplay.Quests.Active.ContainsKey(id)))
                     LocalQuestsRules.RequireDungeonChildAcceptance(selected,before,q,quests,run!,account);
-                character=LocalQuestsRules.Accept(selected,before,q,quests,towns,advanceTownRange:!inDungeon,acceptedAt:now);
+                var shared=q.Client110Verified&&(!q.Required.IsEmpty||!q.Collisions.IsEmpty)
+                    ?LocalAccountQuestRules.CollectClearedIds(account,quests):null;
+                character=LocalQuestsRules.Accept(selected,before,q,quests,towns,advanceTownRange:!inDungeon,acceptedAt:now,accountCleared:shared);
                 if(!ReferenceEquals(character,selected))next=LocalQuestAcceptanceItems.Plan(account,before,character,q,items);
                 if(inDungeon&&!mainlineAcceptance&&!raidAccept&&q.DungeonCinematicTarget is null&&!ReferenceEquals(character,selected))character=LocalQuestsRules.ApplyClearedRoomToNewChild(account,character,before,q,quests,run!);
                 status=LocalGameplayStatus.Accepted;
