@@ -179,6 +179,9 @@ public static class LocalPetEvolutionRules
         if (target.Template.ResourceHash != inputDef.Template.ResourceHash
             || outputDef.Template.Kind != LocalSpecialItemKind.Pet || outputDef.Template.TemplateId == target.Template.TemplateId)
             throw new InvalidDataException("Pet evolution target resource changed");
+        if (target.Location == 3 && (character.Level < outputDef.Template.MinimumLevel
+            || !LocalItemRules.PermitsJob(outputDef.Template.UsableJobs, character.Job)))
+            throw new InvalidDataException("Evolved pet cannot stay equipped on this character");
         var nextAssets = LocalAssetsRules.Consume(account, before, new LocalAssetDebit(source.InstanceId, 1));
         byte[] core = target.Core153.ToArray();
         BinaryPrimitives.WriteUInt32LittleEndian(core.AsSpan(2), outputDef.Template.TemplateId);

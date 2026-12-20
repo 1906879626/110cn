@@ -15,6 +15,10 @@ internal static partial class PetEvolutionPersistenceTests
 
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B421 worn evolution refuses a result above character level", () => EvolveAt(3, 26, true, level: 23));
+        yield return ("110CN B421 worn evolution checks the new pet job mask", () => EvolveAt(3, 26, true, jobs: 2));
+        yield return ("110CN B421 bag evolution leaves a restricted pet in storage", () => EvolveAt(7, 80, false, jobs: 2, level: 23));
+        yield return ("110CN B421 worn evolution accepts exact job and level", () => EvolveAt(3, 26, false, jobs: 1, level: 22));
         yield return ("110CN B420 pet stone leaves the unlocked appearance slot untouched", () => EvolveAt(3, 33, true));
         yield return ("110CN B420 active pet evolves in place with its serial", () => EvolveAt(3, 26, false));
         yield return ("110CN B420 pet evolution reaches the end of the bag", () => EvolveAt(7, 159, false));
@@ -531,14 +535,15 @@ internal static partial class PetEvolutionPersistenceTests
             id == Input ? new(input, "PET") : id == Output ? new(output, "NEW") : null;
     }
 
-    private static Task EvolveAt(byte list, ushort slot, bool reject)
+    private static Task EvolveAt(byte list, ushort slot, bool reject, ushort jobs = ushort.MaxValue, byte level = 1)
     {
         var (account, empty) = AvatarServiceTestSeed.Empty();
         var pet = SpecialAssetsTests.Asset(LocalSpecialItemKind.Pet, id: Input) with { Location = list, Slot = slot };
         var hero = account.Selected!;
         hero = hero with { Gameplay = hero.Gameplay with { PetSkinUnlocked = true, SpecialAssets = new([pet]) } };
         account = account with { Selected = hero, Characters = [hero] };
-        var output = SpecialAssetsTests.Template(LocalSpecialItemKind.Pet, id: Output);
+        var output = SpecialAssetsTests.Template(LocalSpecialItemKind.Pet, id: Output)
+            with { UsableJobs = jobs, MinimumLevel = level };
         var catalog = new PetConversion(pet.Template, output);
         var before = empty with { Items = [StackConverter.Row(catalog.Voucher, 65)] };
         LocalAssetsRules.Validate(before, account);
@@ -560,4 +565,6 @@ internal static partial class PetEvolutionPersistenceTests
         }
         return Task.CompletedTask;
     }
+
+
 }
