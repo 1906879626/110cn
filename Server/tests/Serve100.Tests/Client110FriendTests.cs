@@ -11,6 +11,8 @@ internal static partial class Client110FriendTests
 {
     public static IEnumerable<(string Name, Func<Task> Run)> Cases()
     {
+        yield return ("110CN B369 social repeated add preserves a stable public name without another save", () => FriendRefreshRename(false));
+        yield return ("110CN B369 social repeated add refreshes a name changed after the UID read", () => FriendRefreshRename(true));
         yield return ("110CN B368 social accepting a request leaves unrelated friendships in place", () => FriendCollision(false));
         yield return ("110CN B368 social a stale invitation cannot relabel a newer friendship", () => FriendCollision(true));
         yield return ("110CN B367 social reissue is allowed at the exact orphan expiry", () => OrphanRequest(true));
@@ -278,6 +280,26 @@ internal static partial class Client110FriendTests
             "a", "Alpha", "b", "Beta", "new", 1, "", 1003);
         Check.Equal((ushort)(overlap ? 18 : 0), fresh.ErrorCode);
         return Task.CompletedTask;
+    }
+
+    private static async Task FriendRefreshRename(bool rename)
+    {
+        var store = new FriendStore();
+        await using var session = new GameSession(16, new LocalClient110FriendExecutor(store, store, store, new SeedExecutor()));
+        var target = Character(10, "Friend");
+        store.SetTarget(target);
+        var saved = LocalClient110FriendIdentity.From(1, store.Targets[target.Id].Account, target);
+        var actor = Character(53, "Self");
+        await SeedAsync(session, store, actor with { Gameplay = actor.Gameplay with { Client110Friends = [saved] } });
+        string name = rename ? "Latest" : "Friend";
+        store.AfterDirectoryRead = () => store.SetTarget(target with { Name = name, Revision = target.Revision + 1 });
+        var context = Context(session, out var frames);
+        var request = Packet(290, new PacketWriter().U16(10).U8(1).Block(Encoding.ASCII.GetBytes(name)).Bytes());
+        var result = await new Client110FriendModule().HandleAsync(request, context, default);
+        Check.Equal("Client110FriendAlreadyAdded", result.Outcome);
+        Check.Equal(name, ReadFriendList(frames.Last().Body).Name);
+        Check.Equal(saved, store.Account.Selected!.Gameplay.Client110Friends!.Value.Single());
+        Check.Equal(actor.Revision, store.Account.Selected.Revision);
     }
 
     private static async Task FriendLookupRace(ushort replacementId)

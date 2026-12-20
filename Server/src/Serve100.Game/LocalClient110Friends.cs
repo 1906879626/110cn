@@ -117,8 +117,13 @@ public sealed class LocalClient110FriendExecutor(ILocalAssetsStore assetsStore, 
                 || LocalEntryRules.NameKey(row.Character.Name) == LocalEntryRules.NameKey(target.Character.Name)))
                 return Failure(LocalClient110FriendStatus.Rejected, "Friend identity changed during lookup");
             if (adding && index >= 0)
+            {
+                // A rename or level change can happen between the UID and name lookups.
+                // Reuse the newer row in the full refresh without touching the saved identity.
+                current[index] = target;
                 return new("LocalClient110Friends", new LocalClient110FriendOutcome(
                     LocalClient110FriendStatus.AlreadyAdded, account, current, target));
+            }
             if (adding && current.Count >= Capacity)
                 return Failure(LocalClient110FriendStatus.Rejected, "Friend list is full");
             if (!adding && index < 0)
