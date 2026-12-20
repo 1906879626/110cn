@@ -917,12 +917,12 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                         return planned;
                     }
                 case LocalMailClaimCommand claim:
-                    var transferPlan=LocalMailboxRules.ClaimIntoInventory(account,before,claim.Ids);var claimPlan=transferPlan.Claim;
+                    var transferPlan=LocalMailboxRules.ClaimIntoInventory(account,before,claim.Ids,checked((uint)nowUnixSeconds));var claimPlan=transferPlan.Claim;
                     next=transferPlan.Assets;
-                    (next,contractGrant)=LocalContractActivation.ActivateNewInventoryContracts(before,next,clock?.Invoke()??DateTimeOffset.UtcNow);
+                    (next,contractGrant)=LocalContractActivation.ActivateNewInventoryContracts(before,next,requestTime);
                     nextCharacter=character with {Gameplay=character.Gameplay with {Mailbox=claimPlan.Mailbox}};claims=claimPlan.Claims;status=LocalCommerceStatus.MailClaimed;break;
                 case LocalMailChangeCommand change:
-                    var mailbox=LocalMailboxRules.Change(character.Gameplay.Mailbox,change.Ids,change.State);
+                    var mailbox=LocalMailboxRules.ChangeVisible(character.Gameplay.Mailbox,change.Ids,change.State,checked((uint)nowUnixSeconds));
                     nextCharacter=character with {Gameplay=character.Gameplay with {Mailbox=mailbox}};status=LocalCommerceStatus.MailChanged;break;
                 case LocalSystemMailCommand delivery:
                     string directReceiptKey=$"direct-reward:{delivery.DeliveryKey}";

@@ -17,6 +17,8 @@ internal static partial class CommerceTests
         (id==490709586?"2030-04-14":"2030-12-09")+" 06:00:00`\n";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B429 mail claim uses the frozen command clock when the attachment has expired",()=>MailWindow(0,0));
+        yield return ("110CN B429 mail claim keeps the item at the last unexpired command second",()=>MailWindow(-1,-1));
         yield return ("110CN B349 sale abandons the mixed batch at the earliest source expiry",()=>SaleWindow(true));
         yield return ("110CN B349 sale grants both credits before the first source expires",()=>SaleWindow(false));
         foreach(var test in DisassemblyMaterialTests.Cases())yield return test;
@@ -432,5 +434,40 @@ internal static partial class CommerceTests
         Check.True(failure is null);
         Check.Equal(before.Gold+3L*catalog.SalePrice(first),store.CurrentAssets.Gold);
         Check.Equal(2,((LocalCommerceOutcome)write.Success.Outcome!).Repurchase!.Entries.Length);
+    }
+    private static async Task MailWindow(int startOffset,int finishOffset)
+    {
+        await using var f=await QuestCinematicTests.Fixture.Create("claim-window");
+        await f.Position(38,0,100,100);
+        var end=DateTimeOffset.FromUnixTimeSeconds(2_000_000_000);
+        var now=end.AddSeconds(startOffset);
+        var template=LocalPlayerTradeTests.Stack with {PvfGiftItem=true,RelativeLifetimeSeconds=60};
+        var grant=LocalGiftBoxRules.Grant(template,2,end.AddSeconds(-60));
+        var item=LocalPlayerTradeTests.Item(2) with {Template=template,Attributes=grant.Attributes,Raw119=grant.Raw119};
+        var mail=new LocalMail(123,"clock-mail","fingerprint","Sender","Title","Body",20,1_999_999_940,[new(124,item)]);
+        var current=f.Account.Selected!;
+        var changed=current with {Gameplay=current.Gameplay with {Mailbox=LocalMailboxState.Empty with {Mails=[mail]}}};
+        f.Account=f.Account with {Selected=changed,Characters=f.Account.Characters.Select(c=>c.Id==changed.Id?changed:c).ToImmutableArray()};
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(f.Account,f.Assets);
+        var executor=new LocalCommerceExecutor(store,FixtureCatalog(),new CommerceIntegrationTests.Items(),new FoundationExecutor(),clock:()=>now);
+        var result=await executor.ExecuteAsync(new LocalMailClaimCommand(1,[124]),f.Context(),default);
+        using var write=result.Prepared;
+        Check.True(write is not null);
+        now=end.AddSeconds(finishOffset);
+        var failure=write!.Commit();
+        if(startOffset<0&&finishOffset>=0)
+        {
+            Check.True(failure?.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.PersistenceFailure});
+            Check.True(LocalItemRules.SameAssets(f.Assets,store.CurrentAssets));
+            Check.True(!store.Account.Selected!.Gameplay.Mailbox.Mails.Single().GoldClaimed);
+            return;
+        }
+        Check.True(failure is null);
+        var mailbox=store.Account.Selected!.Gameplay.Mailbox;
+        Check.Equal(f.Assets.Gold+20,store.CurrentAssets.Gold);
+        Check.Equal(startOffset>=0,mailbox.ExpiredDiscards.ContainsKey(124));
+        Check.Equal(startOffset<0,mailbox.ClaimTransfers.ContainsKey(124));
+        Check.Equal(startOffset<0,store.CurrentAssets.Items.Any(i=>i.InstanceId==item.InstanceId));
     }
 }

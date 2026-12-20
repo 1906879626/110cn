@@ -56,8 +56,11 @@ public static partial class LocalMailboxRules
 {
     public static (LocalMailClaimPlan Claim,LocalAssetsSnapshot Assets) ClaimIntoInventory(LocalAccountSnapshot account,
         LocalAssetsSnapshot before,ImmutableArray<long> ids)
+        =>ClaimIntoInventory(account,before,ids,null);
+    internal static (LocalMailClaimPlan Claim,LocalAssetsSnapshot Assets) ClaimIntoInventory(LocalAccountSnapshot account,
+        LocalAssetsSnapshot before,ImmutableArray<long> ids,uint? now)
     {
-        var claim=Claim(account.Selected!.Gameplay.Mailbox,ids);
+        var claim=Claim(account.Selected!.Gameplay.Mailbox,ids,now);
         var next=LocalAssetMutations.PlanChange(account,before,[],[],new(Gold:claim.Gold));
         var transfers=claim.Mailbox.ClaimTransfers;
         foreach(var grant in claim.Grants)
