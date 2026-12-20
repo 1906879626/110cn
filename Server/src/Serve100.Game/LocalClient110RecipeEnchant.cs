@@ -71,7 +71,8 @@ public sealed class LocalClient110RecipeEnchantExecutor(ILocalAssetsStore store,
         var equipment = request.Equipment;
         byte stage = card.Attributes.EnchantUpgradeCount;
         if (!LocalItemQuickSlots.OpenInventory(card, before) || !LocalItemQuickSlots.OpenInventory(device, before)
-            || card.InstanceId == device.InstanceId
+            || card.InstanceId == device.InstanceId || !LocalItemRules.OrdinaryUsable(device)
+            || account.Selected!.Level < device.Template.MinimumLevel || !LocalItemRules.PermitsJob(device.Template, account.Selected.Job)
             || card.Template.Kind != LocalItemKind.Stackable || device.Template.Kind != LocalItemKind.Stackable
             // 便携附魔与宝珠附魔一样仅替换卡片字段。神话装备须匹配当前装备定义，
             // 并由打造规则校验原有词条档案与五字节尾部，不能直接丢弃尾部再判断。

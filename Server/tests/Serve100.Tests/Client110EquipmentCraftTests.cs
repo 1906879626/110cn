@@ -18,6 +18,9 @@ public static class Client110EquipmentCraftTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B403 portable enchant cannot spend a device outside its job mask", () => PortableDevice(true, false));
+        yield return ("110CN B403 portable enchant refuses device data it cannot interpret", () => PortableDevice(false, true));
+        yield return ("110CN B403 portable enchant keeps the traded device remainder", () => PortableDevice(false, false));
         yield return ("110CN B402 recipe skips an upgraded stack before ordinary ingredients", () => IngredientChoice(true, 5));
         yield return ("110CN B402 recipe cannot supplement a shortfall with upgraded items", () => IngredientChoice(true, 4));
         yield return ("110CN B402 recipe retains slot order for ordinary ingredients", () => IngredientChoice(false, 5));
@@ -1288,5 +1291,56 @@ public static class Client110EquipmentCraftTests
             Check.True(LocalItemRules.Same(upgraded ? first : second, after.Items.Single(x => x.InstanceId != Guid.Empty)));
         }
         return Task.CompletedTask;
+    }
+
+    private static (LocalAccountSnapshot Account, LocalAssetsSnapshot Before, LocalClient110PortableEnchantCommand Request)
+        PortableInputs(Func<LocalItemAsset, LocalItemAsset>? deviceChange = null,
+            Func<LocalItemAsset, LocalItemAsset>? cardChange = null, Func<LocalItemAsset, LocalItemAsset>? targetChange = null)
+    {
+        var account = ReadyAccount();
+        var target = MakeEquip(100050897, 0, 9, LocalItemKind.Equipment, 14, 105, reinforce: 3);
+        var device = MakeStack(10332685, 65, 2);
+        var card = MakeStack(3601, 233, 2, 233, 288);
+        card = card with { Template = card.Template with { MonsterCard = true } };
+        target = targetChange?.Invoke(target) ?? target;
+        device = deviceChange?.Invoke(device) ?? device;
+        card = cardChange?.Invoke(card) ?? card;
+        var before = MakeAssets(account, 100, target, device, card);
+        var request = new LocalClient110PortableEnchantCommand(1, card, target, device,
+            new(2600295, 3601, [0, 1], ["[coat]"], [], [], HashB, HashA), new(100050897, HashA, "[coat]", 14, 105, 112, 4));
+        LocalAssetsRules.Validate(before, account);
+        return (account, before, request);
+    }
+
+    private static Task VerifyPortable(LocalAccountSnapshot account, LocalAssetsSnapshot before,
+        LocalClient110PortableEnchantCommand request, bool allowed)
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1900000000);
+        LocalAssetsSnapshot Apply() => LocalClient110RecipeEnchantExecutor.PlanEnchant(account, before, request, now).Assets;
+        if (!allowed) Check.Throws<InvalidDataException>(() => Apply());
+        else
+        {
+            var after = Apply();
+            LocalClient110RecipeEnchantExecutor.ValidatePlan(account, before, new(request, after, now, null));
+            var updated = after.Items.Single(x => x.InstanceId == request.Target.InstanceId);
+            Check.Equal(3601u, updated.Attributes.Enchantment);
+            Check.Equal(request.Card.Attributes.EnchantUpgradeCount, updated.Attributes.EnchantUpgradeCount);
+            Check.Equal((byte)3, updated.Attributes.Reinforcement);
+            foreach (var item in new[] {request.Device, request.Card})
+                Check.True(LocalItemRules.Same(item with { Count = 1 }, after.Items.Single(x => x.InstanceId == item.InstanceId)));
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task PortableDevice(bool excluded, bool opaque)
+    {
+        var (account, before, request) = PortableInputs(deviceChange: x => x with
+        {
+            Template = x.Template with { UsableJobs = excluded ? (ushort)2 : ushort.MaxValue,
+                TradePolicy = new(1, false, HashA) },
+            Attributes = x.Attributes with { TradeState = new(1, 1, false, HashA) },
+            Raw119 = opaque ? x.Raw119.SetItem(78, 9) : x.Raw119
+        });
+        return VerifyPortable(account, before, request, !excluded && !opaque);
     }
 }
