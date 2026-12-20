@@ -10,6 +10,9 @@ internal static partial class Client110PartyDungeonFixesTests
 {
     private static IEnumerable<(string, Func<Task>)> Batch20261210Cases()
     {
+        yield return ("110CN B359 party early endpoint retry keeps the same selection without requiring movement", () => TownRejoinRetry(RejoinRetry.DirectStable));
+        yield return ("110CN B359 party an early network refusal expires after reselection before any prompt", () => TownRejoinRetry(RejoinRetry.DirectEndpoint));
+        yield return ("110CN B359 party an early full-team refusal binds the selection before any prompt", () => TownRejoinRetry(RejoinRetry.DirectReselect));
         yield return ("110CN B358 party normal saved revisions keep the original disconnect slot", () => TownRejoinRetry(RejoinRetry.RevisedCharacter));
         yield return ("110CN B358 party an early rejoin cannot bypass the character creation check", () => TownRejoinRetry(RejoinRetry.RecreatedBeforeReply));
         yield return ("110CN B358 party a recreated character cannot inherit a previous rejoin offer", () => TownRejoinRetry(RejoinRetry.RecreatedCharacter));
@@ -562,7 +565,7 @@ internal static partial class Client110PartyDungeonFixesTests
     // Case 10: P1-5 C166->N153 实时血量轮询 + 副本中途掉线重登 N1662(13B)->C1646(4B)->ACK1646(1B/7B) 无损归队通关
     // -------------------------------------------------------------------------
 
-    private enum RejoinRetry { RevisedCharacter, RecreatedBeforeReply, RecreatedCharacter, QueuedWhileFull, FullAtReply, WrongParty, WrongChannel, QueueRefused, OldSelection,
+    private enum RejoinRetry { DirectStable, DirectEndpoint, DirectReselect, RevisedCharacter, RecreatedBeforeReply, RecreatedCharacter, QueuedWhileFull, FullAtReply, WrongParty, WrongChannel, QueueRefused, OldSelection,
         Endpoint, Busy, Selector, LoadingRace, AckFailure, QueuedRecipientSelecting, QueuedLeaderLoading, DeliveredBeforeSelect,
         LateKick, LateKickFailure, KickBeforeClose, LeaveAfterLogin, LateClose,
         ReselectedAfterFull, ReselectedAfterEndpoint, QueuedBeforeOffer, DirectRetryAfterFull,
@@ -728,6 +731,28 @@ internal static partial class Client110PartyDungeonFixesTests
             Check.Equal(0, offers.Count);
             await Reply(context, party.Id, 20);
             Check.True(world.For(player.Identity) is null);
+            return;
+        }
+        if (scenario is RejoinRetry.DirectReselect or RejoinRetry.DirectEndpoint or RejoinRetry.DirectStable)
+        {
+            if (scenario == RejoinRetry.DirectReselect)
+            {
+                Check.True((await world.SetAsync(f.Leader, party.Settings with { Capacity = 1 })).Accepted);
+                await Reply(context, party.Id, 7);
+                Check.True((await world.SetAsync(f.Leader, party.Settings)).Accepted);
+            }
+            else
+            {
+                var prior = f.Contexts[0];
+                f.Contexts[0] = prior with { NativePeerKey = 0 };
+                await Reply(context, party.Id, 23);
+                f.Contexts[0] = prior;
+            }
+            bool stale = scenario != RejoinRetry.DirectStable;
+            if (stale) await player.Publish(session.Snapshot.Get<LocalChannelState>()! with { SelectionGeneration = 3 });
+            await Reply(context, party.Id, stale ? (ushort)20 : (ushort)0);
+            Check.Equal(stale, world.For(player.Identity) is null);
+            Check.Equal(0, offers.Count);
             return;
         }
         if (scenario == RejoinRetry.EndpointBeforeOffer)

@@ -853,8 +853,12 @@ public sealed partial class LocalPartyModule(LocalPartyWorld world,LocalPartyDun
         {
             // Preserve the original slot and deadline. Never clear a newer request's offer.
             // A direct C1646 can precede the first prompt or follow an already released one.
-            if(ticket.Offer is not null||waitForEndpoints&&!ticket.WaitForEndpoints)
-                _disconnectedTickets.TryUpdate(key,ticket with {Offer=null,WaitForEndpoints=waitForEndpoints},ticket);
+            if(ticket.Recipient is null||ticket.Offer is not null||waitForEndpoints&&!ticket.WaitForEndpoints)
+                _disconnectedTickets.TryUpdate(key,ticket with
+                {
+                    Recipient=(identity.Session.Id,identity.Epoch,identity.SelectionGeneration),
+                    Offer=null,WaitForEndpoints=waitForEndpoints
+                },ticket);
         }
         var liveParty=world.FindById(ticket.PartyId);
         if(DateTimeOffset.UtcNow>ticket.ExpiresAt||liveParty is null||liveParty.Generation!=ticket.PartyGeneration||liveParty.Members.IsEmpty)
