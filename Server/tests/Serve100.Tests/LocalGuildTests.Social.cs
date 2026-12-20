@@ -53,6 +53,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B471 guild trainer still accepts native zero station", () => TrainerStation(false));
         yield return ("110CN B472 guild leaving town eight stops delayed hall entry", () => HallEntry(true));
         yield return ("110CN B472 guild position change in hall keeps entry sync", () => HallEntry(false));
+        yield return ("110CN B473 guild hall payload stops when the member switches during refresh", () => HallFrames(true));
+        yield return ("110CN B473 guild hall payload survives movement between frames", () => HallFrames(false));
     }
 
     private static void ChangeAfterFirstFrame(GuildClient player, bool switchActor)
@@ -385,5 +387,23 @@ internal static partial class LocalGuildTests
             LocalGuildGrowthHostTests.Packet(36, 8, new byte[25]), player.Context, default);
         Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1819));
         Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1822));
+    }
+
+    private static async Task HallFrames(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        ChangeAfterFirstFrame(player, changed);
+        await Client110GuildHallModule.ProjectTownHallAsync(player.Context, player.Guild, player.Store, 1, default, GuildNow);
+        Check.Equal(1, player.Frames.Count(f => f.Opcode == 70));
+        Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1822));
+        Check.Equal(changed ? 1 : 5, player.Frames.Count);
+        await player.Select();
+        player.Frames.Clear();
+        player.Store.Mutate(7, GuildNow, rec =>
+            Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", GuildNow).GuildCoin = 200);
+        await Hall(player, 3, 5001);
+        Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1822));
+        Check.Equal(0u, player.Store.Read(7, GuildNow, rec => rec.Members[2].GuildCoin));
     }
 }

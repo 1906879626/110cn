@@ -111,6 +111,7 @@ public static class Client110GuildHallModule
         if (!context.Client110Bridge)
             return;
 
+        var initial = context.Session.Snapshot;
         if (!TryCaptureActorWithGuild(context, out _, out var actor, out var membership))
             return;
 
@@ -129,7 +130,7 @@ public static class Client110GuildHallModule
             coreGuild,
             persist: false);
 
-        await SendFullHallSyncAsync(context, sequence, payloads, includeGradeNotice: false, grade, token);
+        await SendFullHallSyncAsync(context, initial, membership.Id, sequence, payloads, includeGradeNotice: false, grade, token);
     }
 
     /// <summary>
@@ -374,14 +375,18 @@ public static class Client110GuildHallModule
                 AckFrame(packet.Opcode, packet.Sequence, Client110GuildHallPackets.HallActionResult(outcome.Action, outcome.ErrorCode)),
                 token);
 
-            foreach (var (opcode, body) in outcome.Notices)
-                await context.SendAsync(NoticeFrame(opcode, body, packet.Sequence), token);
+            if (outcome.Notices.Count != 0)
+            {
+                var updates = outcome.Notices.Select(row => NoticeFrame(row.Opcode, row.Body, packet.Sequence)).ToArray();
+                await Client110GuildManageModule.SendMemberFramesAsync(context, membership.Id, updates, token, initial);
+            }
 
             if (outcome.Accepted && outcome.Action is (3 or 4 or 5) &&
                 Client110GuildRules.BenefitSpecs.TryGetValue(req.Arg0,out var benefit) && benefit.IsCommon)
                 await NotifyCommonBenefitsAsync(context,extStore,membership.Id,coreGuild,now,packet.Sequence);
 
-            if (!string.IsNullOrWhiteSpace(outcome.NoticeText))
+            if (!string.IsNullOrWhiteSpace(outcome.NoticeText)
+                && Client110GuildRuntimeBridge.SameMember(initial, context.Session))
                 await SendAnnouncementAsync(context, packet.Sequence, outcome.NoticeText, token);
 
             string status = outcome.Accepted ? "Client110GuildHallChanged" : "Client110GuildHallRejected";
@@ -428,7 +433,7 @@ public static class Client110GuildHallModule
                     coreGuild,
                     persist: false);
 
-                await SendFullHallSyncAsync(context, packet.Sequence, payloads, includeGradeNotice: false, grade, token);
+                await SendFullHallSyncAsync(context, initial, membership.Id, packet.Sequence, payloads, includeGradeNotice: false, grade, token);
                 await context.RecordResultAsync("Client110GuildHallPopup", $"guild={membership.Id}; actor={actor.Id}");
                 return new("Client110GuildHallPopup");
             }
@@ -467,7 +472,7 @@ public static class Client110GuildHallModule
                 coreGuild,
                 persist: false);
 
-            await SendFullHallSyncAsync(context, packet.Sequence, payloads, includeGradeNotice: true, grade, token);
+            await SendFullHallSyncAsync(context, initial, membership.Id, packet.Sequence, payloads, includeGradeNotice: true, grade, token);
             await context.RecordResultAsync("Client110GuildInfoRefreshed", $"guild={membership.Id}; actor={actor.Id}; grade={grade}");
             return new("Client110GuildInfoRefreshed");
         }
@@ -872,21 +877,24 @@ public static class Client110GuildHallModule
             WaitContrib: Client110GuildHallPackets.WaitContribInfo(member.WaitContribution));
     }
 
-    private static async ValueTask SendFullHallSyncAsync(
+    private static ValueTask SendFullHallSyncAsync(
         RouteContext context,
+        SessionSnapshot initial,
+        uint guildId,
         ushort sequence,
         HallSyncPayloads payloads,
         bool includeGradeNotice,
         byte grade,
         CancellationToken token)
     {
-        await context.SendAsync(NoticeFrame(GuildInfoNoticeOpcode, payloads.GuildInfo, sequence), token);
+        var frames = new List<byte[]>(6) { NoticeFrame(GuildInfoNoticeOpcode, payloads.GuildInfo, sequence) };
         if (includeGradeNotice)
-            await context.SendAsync(NoticeFrame(GuildGradeNoticeOpcode, [grade], sequence), token);
-        await context.SendAsync(NoticeFrame(Client110GuildHallPackets.NpcInfoAllNoticeOpcode, payloads.NpcInfoAll, sequence), token);
-        await context.SendAsync(NoticeFrame(Client110GuildHallPackets.NpcBenefitAllNoticeOpcode, payloads.BenefitInfoAll, sequence), token);
-        await context.SendAsync(NoticeFrame(Client110GuildHallPackets.TrainerBuffNoticeOpcode, payloads.TrainerBuff, sequence), token);
-        await context.SendAsync(NoticeFrame(Client110GuildHallPackets.WaitContribNoticeOpcode, payloads.WaitContrib, sequence), token);
+            frames.Add(NoticeFrame(GuildGradeNoticeOpcode, [grade], sequence));
+        frames.Add(NoticeFrame(Client110GuildHallPackets.NpcInfoAllNoticeOpcode, payloads.NpcInfoAll, sequence));
+        frames.Add(NoticeFrame(Client110GuildHallPackets.NpcBenefitAllNoticeOpcode, payloads.BenefitInfoAll, sequence));
+        frames.Add(NoticeFrame(Client110GuildHallPackets.TrainerBuffNoticeOpcode, payloads.TrainerBuff, sequence));
+        frames.Add(NoticeFrame(Client110GuildHallPackets.WaitContribNoticeOpcode, payloads.WaitContrib, sequence));
+        return Client110GuildManageModule.SendMemberFramesAsync(context, guildId, frames, token, initial);
     }
 
     private static byte[] BuildNpcInfoAll(Client110GuildRecord rec)
