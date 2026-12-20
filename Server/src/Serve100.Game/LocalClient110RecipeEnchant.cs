@@ -43,7 +43,8 @@ public sealed class LocalClient110RecipeEnchantExecutor(ILocalAssetsStore store,
             foreach (var row in rows.Where(row => (LocalItemQuickSlots.OpenInventory(row, before) || LocalSharedMaterialRules.IsShared(row))
                          && row.InstanceId != source.InstanceId
                          && row.Template.TemplateId == material.TemplateId && row.Template.Kind == LocalItemKind.Stackable
-                         && IsUsable(row, now)).OrderBy(row => row.Slot))
+                         && IsUsable(row, now) && (LocalSharedMaterialRules.IsShared(row)
+                             ? LocalSharedMaterialRules.Plain(row) : LocalItemRules.OrdinaryUsable(row))).OrderBy(row => row.Slot))
             {
                 uint take = Math.Min(left, row.Count);
                 debits.Add(new(row.InstanceId, take, row));

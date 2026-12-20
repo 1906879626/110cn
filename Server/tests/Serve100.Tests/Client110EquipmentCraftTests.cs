@@ -18,6 +18,9 @@ public static class Client110EquipmentCraftTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B402 recipe skips an upgraded stack before ordinary ingredients", () => IngredientChoice(true, 5));
+        yield return ("110CN B402 recipe cannot supplement a shortfall with upgraded items", () => IngredientChoice(true, 4));
+        yield return ("110CN B402 recipe retains slot order for ordinary ingredients", () => IngredientChoice(false, 5));
         yield return ("110CN B401 recipe protects a design carrying an unknown detail", () => DesignIdentity(true, false));
         yield return ("110CN B401 recipe retains a higher saved level requirement", () => DesignIdentity(false, true));
         yield return ("110CN B401 recipe consumes a transferred eligible design", () => DesignIdentity(false, false));
@@ -1259,6 +1262,30 @@ public static class Client110EquipmentCraftTests
             var after = Craft();
             LocalClient110RecipeEnchantExecutor.ValidatePlan(account, before, new(request, after, now, null));
             Check.True(LocalItemRules.Same(design with { Count = 1 }, after.Items.Single(x => x.InstanceId == design.InstanceId)));
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task IngredientChoice(bool upgraded, uint spare)
+    {
+        var account = ReadyAccount();
+        var design = MakeStack(10313442, 65, 1);
+        var first = MakeStack(10312876, 121, 5, 121, 176);
+        if (upgraded) first = first with { Attributes = first.Attributes with { EnchantUpgradeCount = 1 },
+            Raw119 = first.Raw119.SetItem(18, 1) };
+        var second = MakeStack(10312876, 122, spare, 121, 176);
+        var before = MakeAssets(account, 100, design, first, second);
+        var product = MakeEquip(100322784, 0, 9, LocalItemKind.Equipment, 21, 100).Template;
+        var request = new LocalClient110RecipeCommand(2, 65, 1, design, new(10313442, 1, [(10312876u, 5u)], product, 1));
+        var now = DateTimeOffset.FromUnixTimeSeconds(1900000000);
+        LocalAssetsRules.Validate(before, account);
+        LocalAssetsSnapshot Craft() => LocalClient110RecipeEnchantExecutor.PlanRecipe(account, before, request, now).Assets;
+        if (spare < 5) Check.Throws<InvalidDataException>(() => Craft());
+        else
+        {
+            var after = Craft();
+            LocalClient110RecipeEnchantExecutor.ValidatePlan(account, before, new(request, after, now, null));
+            Check.True(LocalItemRules.Same(upgraded ? first : second, after.Items.Single(x => x.InstanceId != Guid.Empty)));
         }
         return Task.CompletedTask;
     }
