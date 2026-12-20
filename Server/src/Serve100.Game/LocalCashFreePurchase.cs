@@ -25,7 +25,7 @@ public static class LocalCashFreePurchaseRules
             if(offer.Premium is not null)
             {LocalPremiumRules.RequireOffer(offer);gold=checked(gold+offer.Gold);continue;}
             var template=templates.Get(offer.TemplateId)??throw new InvalidDataException("Free checkout source is unavailable");
-            if(template.Kind!=LocalItemKind.Stackable||!template.PvfGiftItem||template.CashPackage
+            if(template.TemplateId!=offer.TemplateId||template.Kind!=LocalItemKind.Stackable||!template.PvfGiftItem||template.CashPackage
                 ||buyer.Level<template.MinimumLevel||!LocalItemRules.PermitsJob(template.UsableJobs,buyer.Job))
                 throw new InvalidDataException("Free checkout requires a complete ordinary source qualified for its buyer");
             gold=checked(gold+offer.Gold);

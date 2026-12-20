@@ -61,6 +61,8 @@ internal static class CashCouponPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B442 cash checkout rejects mismatched lookup results for a product or bonus",()=>TemplateBinding(true));
+        yield return ("110CN B442 cash checkout grants the two independently quoted templates once",()=>TemplateBinding(false));
         yield return ("110CN B440 cash cart rejects an account limit missing its counter identity",()=>MissingCounter(true));
         yield return ("110CN B440 cash cart without a declared limit stays unrestricted",()=>MissingCounter(false));
         yield return ("110CN B437 coupon redemption reads the explicit archer qualification",()=>ArcherCoupon(true));
@@ -282,6 +284,32 @@ internal static class CashCouponPurchaseTests
             Check.Equal(39L,plan.Assets.Cera);
             Check.Equal(Reward,plan.Assets.Items.Single().Template.TemplateId);
             Check.True(plan.Assets.CashPurchases.IsEmpty);
+        }
+        return Task.CompletedTask;
+    }
+    private sealed class SwappedTemplates(uint wrong):ILocalItemTemplates
+    {
+        public LocalItemTemplate? Get(uint id)=>Template(id!=wrong?id:id==Reward?Filler:Reward);
+    }
+    private static Task TemplateBinding(bool changed)
+    {
+        const uint sku=CashFreeWeeklyPurchaseTests.Sku;
+        var user=LocalPlayerTradeTests.Participant(1,"local",0);
+        var account=user.Account with {Cera=50};
+        var before=user.Assets! with {Cera=50};
+        var catalog=new CashFreeWeeklyPurchaseTests.OfferOverride(new Catalog()){Forged=new(sku,Reward,1,11){BonusItems=[new(Filler,1)]}};
+        LocalCashCartPlan Buy(uint wrong)=>LocalCashCartRules.Plan(account,before,[new(sku,0,255,0)],
+            DateTimeOffset.FromUnixTimeSeconds(2000000000),catalog,new SwappedTemplates(wrong),null);
+        if(changed)
+        {
+            Check.Throws<InvalidDataException>(()=>Buy(Reward));
+            Check.Throws<InvalidDataException>(()=>Buy(Filler));
+        }
+        else
+        {
+            var plan=Buy(0);
+            Check.Equal(39L,plan.Assets.Cera);
+            Check.True(plan.Assets.Items.Select(x=>x.Template.TemplateId).Order().SequenceEqual([Reward,Filler]));
         }
         return Task.CompletedTask;
     }

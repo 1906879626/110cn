@@ -29,7 +29,8 @@ public static class LocalCashCartRules
             if(value is 0 or >=999999999)throw new InvalidDataException("Cash quality seed is outside native bounds");
             seedIndex++;chosen.Add(value);return value;
         }
-        LocalItemTemplate Template(uint id)=>templates.Get(id)??throw new InvalidDataException("Cash item template is unavailable");
+        LocalItemTemplate Template(uint id)=>templates.Get(id) is {} resolved&&resolved.TemplateId==id
+            ?resolved:throw new InvalidDataException("Cash item template is unavailable or differs from the quoted product");
         LocalAssetGrant Grant(uint id,uint count)
         {
             var t=Template(id);
