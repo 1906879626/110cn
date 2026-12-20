@@ -369,4 +369,34 @@ public static partial class Client110BakalRaidTests
         Check.Equal(!changed, raid.FindMember(other.Session.Id) is not null);
         Check.True(!raid.PendingApplicants.ContainsKey(1002));
     }
+
+    private static async Task InvitationExit393(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        await using var b = await CreateHarnessAsync(82, 152, 2, options, coordinator);
+        await RosterSelect(b, 1002, 1);
+        var peers = new BakalRosterPeers();
+        var captain = peers.Connect(a);
+        var other = peers.Connect(b);
+
+        if (changed)
+        {
+            await b.SendAsync(656, BuildC656(8, "Rewards"), 4);
+            var existing = GetLifecycleRaid(coordinator, b);
+            existing.StateRaw = Client110BakalRaidModule.RaidStateCleared;
+            await RosterRequest(coordinator, captain, 1002);
+            Check.Equal(existing.WireRaidId, coordinator.TryGetRaidId(other.Session.Id));
+            Check.True(!raid.PendingApplicants.ContainsKey(1002));
+        }
+        else
+        {
+            await RosterRequest(coordinator, captain, 1002);
+            Check.True(raid.PendingApplicants[1002].IsInvite);
+        }
+    }
 }

@@ -271,7 +271,6 @@ public static partial class Client110BakalRaidModule
             LocalCharacter? inviteeChar = null;
             bool callerInRaid;
             uint callerCompletionRaidId;
-            uint inviteeCompletionRaidId = 0;
             lock (_gate)
             {
                 callerCompletionRaidId = DetachFromClearedRaidLocked(context.Session.Id);
@@ -312,8 +311,6 @@ public static partial class Client110BakalRaidModule
 
             lock (_gate)
             {
-                if (inviteePeer is not null)
-                    inviteeCompletionRaidId = DetachFromClearedRaidLocked(inviteePeer.Session.Id);
                 if (rejectReason is null && isInvite)
                 {
                     if (!TryFindSessionRaidLocked(context.Session.Id, out var raid)
@@ -406,7 +403,6 @@ public static partial class Client110BakalRaidModule
             }
 
             await TryOpenAuctionAfterCardsAsync(callerCompletionRaidId, context, token);
-            await TryOpenAuctionAfterCardsAsync(inviteeCompletionRaidId, context, token);
 
             if (rejectReason is not null)
             {
