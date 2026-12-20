@@ -189,6 +189,8 @@ internal static partial class CommerceIntegrationTests
         await Send(socket,8,[255,255,2],1);await Expected(socket,0,2,1);await Send(socket,4,[0,0],10);await Until(socket,0,1378);
         await Send(socket,143,Convert.FromHexString("002400000001"),11);await Until(socket,0,13);
         await Expected(socket,0,14,11);await Expected(socket,0,53,11);AssertMileageSnapshot((await Expected(socket,0,413,11)).Body);await Expected(socket,0,13,11);
+        Check.Bytes([47,0,0],(await Expected(socket,0,13,11)).Body);
+        Check.Bytes([48,0,0],(await Expected(socket,0,13,11)).Body);
         var avatar=await Expected(socket,0,13,11);Check.Equal((byte)1,avatar.Body[0]);
         foreach(ushort opcode in new ushort[]{13,105,14,14,14})await Expected(socket,0,opcode,11);
         // This fixture has no mail, unlike the older shared town-mail fixture.

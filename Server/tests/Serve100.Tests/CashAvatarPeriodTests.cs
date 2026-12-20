@@ -28,6 +28,8 @@ internal static class CashAvatarPeriodTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B438 timed avatar checkout includes the earliest selected part in the commit window",()=>CheckoutLifetime(true));
+        yield return ("110CN B438 permanent avatar checkout has no artificial deadline",()=>CheckoutLifetime(false));
         yield return("Cash avatar native seven/thirty-day models use their own SKU price and freeze exact Core56 typed lifetime",Rules);
     }
     public static IEnumerable<(string,Func<Task>)> FullCases()
@@ -135,6 +137,21 @@ internal static class CashAvatarPeriodTests
         File.WriteAllText(Path.Combine(Program.Work,"cash-avatar-period-coverage.json"),System.Text.Json.JsonSerializer.Serialize(new
             {Source="ActualResource.ReadOnlyPVF",Total=total,Supported=expected.Count,Commodities=expected.Select(x=>x.Sku).Distinct().Order(),ClientUI="NOT_OBSERVED"}));return Task.CompletedTask;
     }
+    private static Task CheckoutLifetime(bool timed)
+    {
+        var catalog=Catalog();
+        Check.Equal(3,catalog.Prepare());
+        var character=Character;
+        var account=new LocalAccountSnapshot("local",Guid.NewGuid(),1,LocalEntryPhase.TownReady,[character],character,100);
+        var before=new LocalAssetsSnapshot(account.OwnerGuid,1,character.Id,character.Revision,[]){Cera=100};
+        ImmutableArray<LocalCashBuySelection> lines=timed?[new(ThirtyDay,0,2,2),new(SevenDay,0,2,1)]:[new(Permanent,0,2,3)];
+        var now=DateTimeOffset.FromUnixTimeSeconds(2_000_000_000);
+        var plan=LocalCashCartRules.Plan(account,before,lines,now,new CashCouponPurchaseTests.Catalog(),new CommerceIntegrationTests.Items(),catalog);
+        Check.Equal(timed?2_000_604_800L:0,plan.CommitWindow?.End??0);
+        Check.Equal(timed?92L:93L,plan.Assets.Cera);
+        Check.Equal(lines.Length,plan.QualitySeeds.Length);
+        return Task.CompletedTask;
+    }
 }
 
 internal static partial class CommerceIntegrationTests
@@ -145,17 +162,19 @@ internal static partial class CommerceIntegrationTests
     {
         await using var path=await CommerceTestDatabase.CreateAsync();await Seed(path);
         var store=await path.OpenStoreAsync();var avatars=CashAvatarPeriodTests.Catalog();Check.Equal(3,avatars.Prepare());
-        var now=DateTimeOffset.UtcNow;int calls=0;LocalSpecialAssetsState committed;
+        var now=DateTimeOffset.UtcNow;int calls=0,commitCall=-1;LocalSpecialAssetsState committed;
         GameSession Create(MySqlStateStore storage)=>new(8,new LocalCommerceExecutor(storage,CommerceTests.FixtureCatalog(),new Items(),new LocalEntryExecutor(storage,new Characters()),avatars,
-            ()=>{calls++;return now;}));
+            ()=>++calls==commitCall?now.AddMinutes(1):now));
         await using(var owner=Create(store))
         {
             await Enter(owner);var before=await store.ReadAssetsAsync(Account(owner),default);string facts=CashCartFacts(path);
             Sql(path,"CREATE TRIGGER reject_timed_avatar BEFORE UPDATE ON local_entry_characters FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='timed avatar rollback'");
             var failure=await Run(owner,CashAvatarPeriodBuy(2240));Check.Equal(LocalCommerceStatus.PersistenceFailure,failure.Result);Check.Equal(facts,CashCartFacts(path));
             Check.True(LocalItemRules.SameAssets(before,await store.ReadAssetsAsync(Account(owner),default)));Check.True(Account(owner).Selected!.Gameplay.SpecialAssets.Items.IsEmpty);
-            Sql(path,"DROP TRIGGER reject_timed_avatar");int priorCalls=calls;var bought=await Run(owner,CashAvatarPeriodBuy(2240));Check.Equal(LocalCommerceStatus.CashBought,bought.Result);
-            Check.Equal(priorCalls+1,calls);Check.Equal(35L,bought.Assets!.Cera);committed=bought.Account.Selected!.Gameplay.SpecialAssets;
+            Sql(path,"DROP TRIGGER reject_timed_avatar");int priorCalls=calls;commitCall=priorCalls+2;
+            // A later commit check must not move any of the planned deadlines.
+            var bought=await Run(owner,CashAvatarPeriodBuy(2240));Check.Equal(LocalCommerceStatus.CashBought,bought.Result);
+            Check.Equal(priorCalls+2,calls);Check.Equal(35L,bought.Assets!.Cera);committed=bought.Account.Selected!.Gameplay.SpecialAssets;
             var rows=committed.Items.OrderBy(i=>i.Slot).ToArray();Check.Equal(3,rows.Length);
             for(int i=0;i<3;i++)
             {

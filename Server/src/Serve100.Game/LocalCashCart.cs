@@ -237,7 +237,14 @@ public static class LocalCashCartRules
         }
         if(before.Cera<cashDebit)throw Funds(11);
         if(before.Gold<goldDebit)throw Funds(20);
-        if(!avatarOffers.IsEmpty)nextCharacter=nextCharacter with {Gameplay=LocalSpecialAssetsRules.PlanGrant(nextCharacter.Gameplay,avatarOffers.Select(offer=>LocalCashAvatarRules.Grant(offer,purchaseTime,Seed())).ToImmutableArray())};
+        if(!avatarOffers.IsEmpty)
+        {
+            var grants=avatarOffers.Select(offer=>LocalCashAvatarRules.Grant(offer,purchaseTime,Seed())).ToImmutableArray();
+            foreach(var part in grants)
+                if(!LocalFixedExpirationPolicy.DisableAllItemExpirations&&part.Attributes.ExpiresAt is {} expires)
+                    validUntil=Math.Min(validUntil,expires);
+            nextCharacter=nextCharacter with {Gameplay=LocalSpecialAssetsRules.PlanGrant(nextCharacter.Gameplay,grants)};
+        }
         var nameTags=cashOffers.Where(offer=>offer.NameTag is not null).Select(offer=>offer.NameTag!).ToImmutableArray();
         if(!nameTags.IsEmpty)nextCharacter=nextCharacter with {Gameplay=LocalCashNameTagRules.Append(nextCharacter.Gameplay,nameTags,purchaseTime)};
         if(petGrants.Count!=0)
