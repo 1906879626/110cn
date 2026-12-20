@@ -815,8 +815,7 @@ public sealed partial class LocalPartyModule(LocalPartyWorld world,LocalPartyDun
             &&world.For(recipient) is null&&world.FindById(queued.PartyId) is {Members.Length:>0} party
             &&party.Generation==queued.PartyGeneration&&party.Version==offer.RosterVersion
             &&party.Members.Length<party.Settings.Capacity&&CanOffer(party)
-            &&(!queued.WaitForEndpoints||LocalPartyPeerState.Ready(recipient)
-                &&party.Members.All(member=>LocalPartyPeerState.Ready(member.Identity))));
+            &&(!queued.WaitForEndpoints||ReadyPeers(context,recipient,party.Members[0].Identity)));
         if(!_disconnectedTickets.TryUpdate(key,queued,ticket))return;
         bool accepted=false;
         try

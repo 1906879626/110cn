@@ -10,6 +10,8 @@ internal static partial class Client110PartyDungeonFixesTests
 {
     private static IEnumerable<(string, Func<Task>)> Batch20261210Cases()
     {
+        yield return ("110CN B361 party a queued endpoint retry tolerates a refreshed native peer key", () => TownRejoinRetry(RejoinRetry.PeerRefreshed));
+        yield return ("110CN B361 party a queued endpoint retry expires if the teammate is no longer reachable", () => TownRejoinRetry(RejoinRetry.PeerGone));
         yield return ("110CN B360 party a genuinely newer login can refresh a queued rejoin offer", () => TownRejoinRetry(RejoinRetry.FreshMovement));
         yield return ("110CN B360 party a previous login cannot replace a newer queued rejoin offer", () => TownRejoinRetry(RejoinRetry.StaleMovement));
         yield return ("110CN B359 party early endpoint retry keeps the same selection without requiring movement", () => TownRejoinRetry(RejoinRetry.DirectStable));
@@ -567,7 +569,7 @@ internal static partial class Client110PartyDungeonFixesTests
     // Case 10: P1-5 C166->N153 实时血量轮询 + 副本中途掉线重登 N1662(13B)->C1646(4B)->ACK1646(1B/7B) 无损归队通关
     // -------------------------------------------------------------------------
 
-    private enum RejoinRetry { FreshMovement, StaleMovement, DirectStable, DirectEndpoint, DirectReselect, RevisedCharacter, RecreatedBeforeReply, RecreatedCharacter, QueuedWhileFull, FullAtReply, WrongParty, WrongChannel, QueueRefused, OldSelection,
+    private enum RejoinRetry { PeerRefreshed, PeerGone, FreshMovement, StaleMovement, DirectStable, DirectEndpoint, DirectReselect, RevisedCharacter, RecreatedBeforeReply, RecreatedCharacter, QueuedWhileFull, FullAtReply, WrongParty, WrongChannel, QueueRefused, OldSelection,
         Endpoint, Busy, Selector, LoadingRace, AckFailure, QueuedRecipientSelecting, QueuedLeaderLoading, DeliveredBeforeSelect,
         LateKick, LateKickFailure, KickBeforeClose, LeaveAfterLogin, LateClose,
         ReselectedAfterFull, ReselectedAfterEndpoint, QueuedBeforeOffer, DirectRetryAfterFull,
@@ -713,7 +715,8 @@ internal static partial class Client110PartyDungeonFixesTests
         ushort seq = 500;
         await f.SendAsync(0, 2, endpoint, ++seq);
         bool delayedRegistration = scenario is RejoinRetry.EndpointAfterFull or RejoinRetry.RecipientEndpointLost
-            or RejoinRetry.PeerEndpointLost or RejoinRetry.EndpointRefreshed;
+            or RejoinRetry.PeerEndpointLost or RejoinRetry.EndpointRefreshed
+            or RejoinRetry.PeerGone or RejoinRetry.PeerRefreshed;
         if (!delayedRegistration && scenario != RejoinRetry.EndpointBeforeOffer)
             await f.SendAsync(1, 2, endpoint, ++seq);
         ValueTask<RouteResult> Move() => f.Module.HandleAsync(ClientPacket(35, new byte[7], ++seq), new StubInnerHandler(), context, default);
@@ -869,6 +872,18 @@ internal static partial class Client110PartyDungeonFixesTests
             Check.Equal(2, offers.Count);
             var retry = offers[1];
             Check.True(retry.Current());
+            if (scenario is RejoinRetry.PeerGone or RejoinRetry.PeerRefreshed)
+            {
+                bool missing = scenario == RejoinRetry.PeerGone;
+                var prior = f.Contexts[0];
+                f.Contexts[0] = prior with { NativePeerKey = missing ? 0u : 7777u };
+                Check.Equal(!missing, retry.Current());
+                f.Contexts[0] = prior;
+                await Move();
+                Check.Equal(missing ? 3 : 2, offers.Count);
+                Check.True(offers[^1].Current());
+                return;
+            }
             if (scenario is RejoinRetry.RecipientEndpointLost or RejoinRetry.PeerEndpointLost)
             {
                 int index = scenario == RejoinRetry.RecipientEndpointLost ? 1 : 0;
