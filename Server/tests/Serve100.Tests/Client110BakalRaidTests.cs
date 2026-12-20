@@ -22,6 +22,8 @@ public static partial class Client110BakalRaidTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B386 AbortAction uninitialized choice does not abort solo raid", () => AbortAction386(true));
+        yield return ("110CN B386 Valid solo abort returns to recruitment", () => AbortAction386(false));
         yield return ("110CN B385 CountdownRoster cannot unassign after payment", () => CountdownRoster385(true));
         yield return ("110CN B385 Before countdown a member can leave a team", () => CountdownRoster385(false));
         yield return ("110CN B384 AdmissionMode cannot switch difficulty during debit", () => AdmissionMode384(true));

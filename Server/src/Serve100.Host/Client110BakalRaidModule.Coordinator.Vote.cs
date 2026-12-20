@@ -30,7 +30,7 @@ public static partial class Client110BakalRaidModule
                     {
                         memberSessions = raid.Members.Select(m => m.SessionId).ToList();
 
-                        if (req.VoteId == 0)
+                        if (req.VoteId == 0 && req.ActionOrChoice is 0 or 1)
                         {
                             // 发起新投票
                             uint nextVoteId = ++raid.NextVoteId;

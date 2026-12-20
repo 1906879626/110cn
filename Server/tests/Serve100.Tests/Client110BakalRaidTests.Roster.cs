@@ -177,4 +177,18 @@ public static partial class Client110BakalRaidTests
         await a.SendAsync(661, RosterOrder(0, leader.CharacterId, 0), 2);
         Check.Equal((byte)(changed ? 1 : 0), leader.PartyIndex);
     }
+
+    private static async Task AbortAction386(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        leader.PartyIndex = 1;
+        raid.StartRaid(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 3600);
+        await a.SendAsync(2088, BuildLifecycleVote((byte)(changed ? 255 : 1), 0), 2);
+        Check.Equal(changed ? Client110BakalRaidModule.RaidStateRunning : Client110BakalRaidModule.RaidStateRecruiting, raid.StateRaw);
+    }
 }
