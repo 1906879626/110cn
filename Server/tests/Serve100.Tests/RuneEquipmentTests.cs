@@ -11,6 +11,8 @@ internal static partial class RuneEquipmentTests
     private static readonly string Hash=new('A',64);
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B321 expired talisman cannot receive a new rune", () => SocketOwner(true));
+        yield return ("110CN B321 rune socket remains available on an active talisman", () => SocketOwner(false));
         yield return ("110CN B320 rune socket accepts legacy deadline when disabled", () => SocketLifetime(true, false));
         yield return ("110CN B320 talisman removal returns a rune with a suppressed deadline", () => SocketLifetime(true, true));
         yield return ("110CN B320 rune socket retains active deadline enforcement", () => SocketLifetime(false, false));
@@ -204,6 +206,20 @@ internal static partial class RuneEquipmentTests
                 46, remove ? (ushort)80 : (ushort)320);
         }
         finally { LocalFixedExpirationPolicy.DisableAllItemExpirations = old; }
+        return Task.CompletedTask;
+    }
+
+    private static Task SocketOwner(bool expired)
+    {
+        var talisman = Item();
+        talisman = talisman with { Location = 3, Slot = 34,
+            Attributes = talisman.Attributes with { ExpiresAt = expired ? 1L : null } };
+        var rune = Stone();
+        var account = Account(talisman, rune);
+        LocalSpecialAssetsRules.Validate(account.Selected!.Gameplay.SpecialAssets);
+        LocalGameplayProfile Insert() => SocketPlan(account, new LocalRuneEquipCommand(1, 320, 80, rune.Template.TemplateId));
+        if (expired) Check.Throws<InvalidDataException>(() => Insert());
+        else SameAt(rune, Insert().SpecialAssets.Items.Single(row => row.InstanceId == rune.InstanceId), 46, 320);
         return Task.CompletedTask;
     }
 }

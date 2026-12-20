@@ -72,7 +72,8 @@ public static class LocalRuneStoneRules
         void Wear(LocalSpecialAsset row,ushort socket)
         {
             ushort worn=(ushort)(34+(socket-320)/3);
-            if(!rows.Any(r=>r.Location==3&&r.Slot==worn&&r.Template.Kind==LocalSpecialItemKind.RuneTotem))
+            if(!rows.Any(r=>r.Location==3&&r.Slot==worn&&r.Template.Kind==LocalSpecialItemKind.RuneTotem
+                &&!LocalFixedExpirationPolicy.IsExpired(r,now)))
                 throw new InvalidDataException("Rune equipment requires the corresponding worn talisman");
             var stone=row.Template.RuneStone!;var wearer=account.Selected!;
             if(stone.Job!=wearer.Job||(stone.GrowTypes&(1<<(profile.Progression.GrowType&15)))==0||wearer.Level<row.Template.MinimumLevel)
