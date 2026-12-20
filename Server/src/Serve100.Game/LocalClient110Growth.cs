@@ -1041,6 +1041,8 @@ public static partial class LocalClient110GrowthRules
             // 变换为除放入装备之外的另一件同级定制史诗，重随全部 4 条可传送词条，保留属性等级与装备品级。
             if (cmd.TargetList != 0)
                 throw new InvalidDataException("Equipment lottery requires an inventory equipment");
+        if (target.Attributes.Amalgamation is not null)
+            throw new InvalidDataException("Separate fusion before transforming equipment");
             if (currentOpt.IsMistGear)
                 throw new InvalidDataException("MistGear cannot be transformed by mutated dimensional crystal");
 

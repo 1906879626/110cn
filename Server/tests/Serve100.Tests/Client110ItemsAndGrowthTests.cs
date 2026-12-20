@@ -20,6 +20,8 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B305 mutated crystal cannot erase a fusion film on gear reset", () => CrystalFilm(true));
+        yield return ("110CN B305 mutated crystal transforms bare custom gear", () => CrystalFilm(false));
         yield return ("110CN B304 crystal reroll cannot write a locked item", () => CrystalTarget(true, 8, 1));
         yield return ("110CN B304 crystal skips unopened target rows", () => CrystalTarget(false, 0, 1));
         yield return ("110CN B304 crystal cannot refresh an expired target", () => CrystalTarget(false, 8, 0));
@@ -5084,6 +5086,26 @@ public static class Client110ItemsAndGrowthTests
             Check.Equal(1u, rows.Single(row => row.Slot == 65).Count);
             Check.True(rows.Single(row => row.InstanceId == target.InstanceId).Attributes.Epic110Options
                 is { Option0: 1001, OptionExp: 123 });
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task CrystalFilm(bool fused)
+    {
+        var target = MakeEquipment(0, 9, 100051112, 14, 105, new(123, 40001, 40002, 40003, 40004));
+        if (fused) target = target with { Attributes = target.Attributes with
+            { Amalgamation = new LocalAmalgamationState(100230903) { Group = 6 } } };
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [target, MakeStackable(65, 10343547, 2)]);
+        LocalAssetsRules.Validate(before, account);
+        var cmd = new LocalClient110OptionLotteryCommand(1, 0, 9, 100051112, 0, 65, IsEquipmentLottery: true);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, cmd, new MutatedCrystalTestCatalog(), 1_750_000_000, 1);
+        if (fused) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var rows = LocalItemRules.All(Plan().Assets);
+            Check.Equal(1u, rows.Single(row => row.Slot == 65).Count);
+            var updated = rows.Single(row => row.InstanceId == target.InstanceId);
+            Check.True(updated.Template.TemplateId != 100051112 && updated.Attributes.Epic110Options?.OptionExp == 123);
         }
         return Task.CompletedTask;
     }
