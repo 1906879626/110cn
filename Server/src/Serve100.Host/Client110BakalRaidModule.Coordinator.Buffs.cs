@@ -114,8 +114,9 @@ public static partial class Client110BakalRaidModule
                                 uint duration = raid.MonsterBuffDuration(resolvedBuffId);
                                 if (duration > 0u)
                                 {
-                                    uint expireSec = checked((uint)Math.Max(0, _clock.GetUtcNow().ToUnixTimeSeconds() + duration));
-                                    party.AddOrRefreshBuff(resolvedBuffId, expireSec);
+                                    long now = _clock.GetUtcNow().ToUnixTimeSeconds();
+                                    party.PurgeExpiredBuffs(checked((uint)Math.Max(0, now)));
+                                    party.AddOrRefreshBuff(resolvedBuffId, checked((uint)Math.Max(0, now + duration)));
                                 }
                                 raid.LastActiveBuffId = resolvedBuffId;
                                 raid.LastActiveBuffPartyIndex = partyIdx;
@@ -439,6 +440,7 @@ public static partial class Client110BakalRaidModule
                 }
                 else if (raid.MonsterBuffDuration(buffId) is > 0 and var duration)
                 {
+                    party.PurgeExpiredBuffs(checked((uint)Math.Max(0, nowSec)));
                     party.AddOrRefreshBuff(buffId, checked((uint)Math.Max(0, nowSec + duration)));
                 }
             }

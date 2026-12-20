@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B493 Bakal expired slot is reused before a live commander buff", () => ExpiredSlot(true));
+        yield return ("110CN B493 Bakal an empty slot still accepts support", () => ExpiredSlot(false));
         yield return ("110CN B492 Bakal new character cannot spend previous leader support", () => SupportOwner(true));
         yield return ("110CN B492 Bakal current leader can redeem the coin support", () => SupportOwner(false));
         yield return ("110CN B491 Bakal invalid target cannot displace the current marker", () => TargetBounds(true));

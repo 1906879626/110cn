@@ -298,4 +298,19 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(changed ? 1 : 0, (int)f.Raid.ConsumableStocks[1]);
         Check.Equal(changed ? 0u : 3u, f.Raid.Parties[0].BonusReviveCoins);
     }
+
+    private static async Task ExpiredSlot(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var slots = f.Raid.Parties[0].BuffSlots;
+        uint now = (uint)f.Clock.GetUtcNow().ToUnixTimeSeconds();
+        for (int i = 0; i < slots.Length; i++) slots[i] = new((uint)i + 5, now + 90);
+        slots[1] = changed ? new Client110BakalBuffSlot(6, now) : Client110BakalBuffSlot.Empty;
+        f.Raid.InitialOptionsApplied = true;
+        f.Raid.ConsumableStocks[2] = 1;
+        await Support(f, Packets.RaidBuffAddDamage);
+        Check.Equal(5u, slots[0].BuffId);
+        Check.Equal(Packets.RaidBuffAddDamage, slots[1].BuffId);
+        Check.Equal(now + 30, slots[1].ExpireUnixSec);
+    }
 }
