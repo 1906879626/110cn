@@ -970,6 +970,17 @@ public static partial class Client110BakalRaidModule
             bool IsInvite = false)
         {
             public LocalPartyIdentity? RecruitmentIdentity { get; init; }
+            public LocalCommerceOwnerScope? Selection { get; init; }
+
+            public bool Matches(RouteContext peer)
+            {
+                var state = peer.Session.Snapshot;
+                return state.Active && peer.Session.Id == SessionId
+                    && state.Get<LocalAccountSnapshot>() is { Phase: not LocalEntryPhase.Exited } owner
+                    && LocalEntryRules.Owns(owner, SessionId) && owner.Account == Account
+                    && owner.Selected?.Id == CharacterId
+                    && Selection?.Matches(owner, state.Get<LocalChannelState>()) == true;
+            }
         }
 
         private sealed record BakalPartyMemberSnapshot(

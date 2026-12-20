@@ -271,4 +271,80 @@ public static partial class Client110BakalRaidTests
         Check.Equal(changed, coordinator.TryGetRaidId(a.Context.Session.Id).HasValue);
         Check.Equal((byte)(changed ? 0 : 1), reply.Single(x => x.Opcode == 657).Body[0]);
     }
+
+    private static async Task RosterSelect(BakalHarness player, ushort id, long generation)
+    {
+        var session = player.Context.Session;
+        var before = session.Snapshot.Get<LocalAccountSnapshot>()!;
+        var actor = before.Selected! with { Id = id, Name = $"P{id}" };
+        var owner = before with { Account = $"cloud:{id}", Selected = actor, Characters = [actor] };
+        var channel = session.Snapshot.Get<LocalChannelState>()! with { SelectionGeneration = generation };
+        await session.SubmitAsync(new SeedStateCommand(owner, channel));
+    }
+
+    private sealed class BakalRosterPeers
+    {
+        public readonly List<RouteContext> All = [];
+        public readonly List<(Guid Session, ushort Opcode, Func<bool> Guard)> Queued = [];
+        public bool Accept { get; set; } = true;
+
+        public RouteContext Connect(BakalHarness player)
+        {
+            var peer = player.Context with
+            {
+                OnlinePeers = () => All,
+                FindOnlinePeer = sid => All.FirstOrDefault(x => x.Session.Id == sid),
+                TrySendBatch = (frames, guard) =>
+                {
+                    if (!Accept || !guard()) return false;
+                    foreach (var frame in frames)
+                        Queued.Add((player.Context.Session.Id,
+                            PacketCodec.Decode(frame, TransportKind.Game, PacketDirection.ServerToClient).Opcode, guard));
+                    return true;
+                }
+            };
+            All.Add(peer);
+            return peer;
+        }
+    }
+
+    private static Task<RouteResult> RosterRequest(Coordinator coordinator, RouteContext sender, ushort target)
+    {
+        var body = new PacketWriter(15).U16(target).U8(10).U32(55000).U32(1).U32(0).Bytes();
+        return coordinator.HandleRecruitApplyAsync(
+            new(TransportKind.Game, PacketDirection.ClientToServer, 1, 10, 2, false, body, body),
+            sender, CancellationToken.None).AsTask();
+    }
+
+    private static Task<RouteResult> RosterReply(Coordinator coordinator, RouteContext sender, ushort target, bool accept = true)
+    {
+        var writer = new PacketWriter(9).U16(target).U8(10).U32(0);
+        if (!accept) writer.U16(0x85);
+        var body = writer.Bytes();
+        return coordinator.HandleRecruitReplyAsync(
+            new(TransportKind.Game, PacketDirection.ClientToServer, 1, 11, 3, false, body, body),
+            sender, CancellationToken.None).AsTask();
+    }
+
+    private static async Task ApplicantScope391(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        await using var b = await CreateHarnessAsync(82, 152, 2, options, coordinator);
+        await RosterSelect(b, 1002, 1);
+        var peers = new BakalRosterPeers();
+        var captain = peers.Connect(a);
+        var other = peers.Connect(b);
+
+        await RosterRequest(coordinator, other, leader.CharacterId);
+        Check.True(raid.PendingApplicants.ContainsKey(1002));
+        if (changed) await RosterSelect(b, 1002, 2);
+        await RosterReply(coordinator, captain, 1002);
+        Check.Equal(!changed, raid.FindMember(other.Session.Id) is not null);
+        Check.True(!raid.PendingApplicants.ContainsKey(1002));
+    }
 }

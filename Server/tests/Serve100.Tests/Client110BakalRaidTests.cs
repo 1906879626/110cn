@@ -22,6 +22,8 @@ public static partial class Client110BakalRaidTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B391 ApplicantScope reselect invalidates a pending raid request", () => ApplicantScope391(true));
+        yield return ("110CN B391 Same selection joins the recruiting raid", () => ApplicantScope391(false));
         yield return ("110CN B390 LeaveTarget stale character does not dissolve the current raid", () => LeaveTarget390(true));
         yield return ("110CN B390 Current character leaves normally", () => LeaveTarget390(false));
         yield return ("110CN B389 BallotReplay restores active electorate on rejoin", () => BallotReplay389(true));

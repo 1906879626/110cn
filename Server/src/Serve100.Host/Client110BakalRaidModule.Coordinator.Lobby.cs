@@ -233,6 +233,16 @@ public static partial class Client110BakalRaidModule
         // 1.1 申请/邀请入团(C10 kind=10) / 同意与拒绝(C11 kind=10) / 开团自动组队(C12, C11 kind=0, C13) / 查询目标团(C883) / C2 P2P 联动
         // ---------------------------------------------------------------------
 
+        private static LocalCommerceOwnerScope? RecruitSelection(RouteContext peer)
+        {
+            var state = peer.Session.Snapshot;
+            if (!state.Active || state.Get<LocalAccountSnapshot>() is not { Selected: { } actor } owner
+                || !LocalEntryRules.Owns(owner, peer.Session.Id))
+                return null;
+            return new(owner.Account, owner.OwnerGuid, owner.Epoch, actor.Id,
+                state.Get<LocalChannelState>()?.SelectionGeneration ?? 0);
+        }
+
         public async ValueTask<RouteResult> HandleRecruitApplyAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
             var req = LocalRaidRecruitPackets.ReadApply110(packet.Body);
@@ -381,6 +391,7 @@ public static partial class Client110BakalRaidModule
                                 serverGroup,
                                 IsInvite: false)
                             {
+                                Selection = RecruitSelection(context),
                                 RecruitmentIdentity = LocalPartyModule.CaptureScope(context.Session, context.ChannelId)
                             };
                             recipientSessionId = raid.LeaderSessionId;
@@ -567,7 +578,10 @@ public static partial class Client110BakalRaidModule
                         ownRaid.PendingApplicants.Remove(req.TargetUid);
                         rejectReason = "Applicant already joined another raid";
                     }
-                    else if (context.OnlinePeer(candidate.SessionId) is not { } applicantPeer || !applicantPeer.Session.Snapshot.Active)
+                    else if (context.OnlinePeer(candidate.SessionId) is not { } applicantPeer
+                        || !candidate.Matches(applicantPeer) || applicantPeer.ChannelId != context.ChannelId
+                        || (_options.StrictGates && (TryGetSelectedCharacter(applicantPeer) is not { } applicant
+                            || !PassesStrictEntryGate(applicant, applicantPeer))))
                     {
                         ownRaid.PendingApplicants.Remove(req.TargetUid);
                         rejectReason = "Applicant is no longer online";
