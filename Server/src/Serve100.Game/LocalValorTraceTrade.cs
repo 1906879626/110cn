@@ -30,6 +30,11 @@ public sealed record LocalValorTraceTrade(uint NotificationNpc,ImmutableHashSet<
         var sale = proof.Sale;
         // 110CN DNF.exe 0xd2cf70 -> 0x53a6a20 calls GetUI(0x18e) without checking visibility:
         // once any NPC shop has been opened in this session, C22 carries that residual ShopId instead of uint.MaxValue.
+        // A committed retry is handled by the executor before planning.
+        // An unmatched old sale must never debit a replacement stack.
+        if (sale.NativeRequestIsNew==false||sale.NativeRequestPosition is {} position
+            &&(position<0||unchecked((ushort)position)!=sale.Sequence))
+            throw new InvalidDataException("Stale valor trace sale or inconsistent request identity");
         if (!trade.Merchants.Contains(sale.Npc)
             || !LocalChannelTownScene.ReadyTown(account,proof.TownScene) || sale.Rows is not {Length:1})
             throw new InvalidDataException("110CN valor trace gold exchange requires its native merchant and one source stack");

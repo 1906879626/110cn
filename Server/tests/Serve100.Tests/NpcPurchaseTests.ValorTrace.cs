@@ -11,7 +11,7 @@ internal static partial class NpcPurchaseTests
     private static Task ValorTraceShopMySql()=>ValorTraceShop(useMySql:true);
 
     internal static Task ValorTraceSlot()=>ValorTraceShop(false,checkCapacity:true);
-    private static async Task ValorTraceShop(bool useMySql, bool fullStack = false, bool? historicalGold = null, bool checkCapacity = false)
+    private static async Task ValorTraceShop(bool useMySql, bool fullStack = false, bool? historicalGold = null, bool checkCapacity = false, bool? replaySale = null)
     {
         const string page = "[NPC]\n1\n[type]\n`[etc shop]`\n[sell info]\n[item list]\n13\n[/item list]\n[/sell info]\n";
         const string material = "[stackable type]\n`[material]` 1\n[attach type]\n`[account]`\n[minimum level]\n1\n[usable job]\n`[all]`\n[/usable job]\n";
@@ -70,6 +70,29 @@ internal static partial class NpcPurchaseTests
             seed.Commit();
             fixture.Account = seed.ProposedAccount;
             fixture.Assets = seed.ProposedAssets;
+        }
+        if(replaySale is {} stale)
+        {
+            var trace=fixture.Assets.Items.Single(i=>i.Template.TemplateId==10);
+            var command=new LocalSellCommand(40,1,uint.MaxValue,[new(0,trace.Slot,2)])
+                {AllowClient110Lists=true,NativeRequestPosition=40,NativeRequestIsNew=!stale};
+            var actor=new LocalCommerceExecutor(fixture.AssetsStore,ready,new Items(medalOffer),new FoundationExecutor(),clock:()=>now);
+            var result=await actor.ExecuteAsync(command,fixture.Context(),default);
+            using var pending=result.Prepared;
+            if(stale)
+            {
+                Check.True(pending is null&&result.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.Rejected});
+                Check.Equal(0,(int)ready.ValorTraceTrade!.Counts(fixture.Assets,now).GoldUsed);
+                var mismatch=await actor.ExecuteAsync(command with {NativeRequestIsNew=true,NativeRequestPosition=39},fixture.Context(),default);
+                using var invalid=mismatch.Prepared;
+                Check.True(invalid is null&&mismatch.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.Rejected});
+                return;
+            }
+            Check.True(pending is not null&&pending.Commit() is null);
+            var traceSale=(LocalCommerceOutcome)pending!.Success.Outcome!;
+            Check.Equal(fixture.Assets.Gold+150000,traceSale.Assets!.Gold);
+            Check.Equal(2,(int)traceSale.ValorTraceCounts!.GoldUsed);
+            return;
         }
         if(checkCapacity)
         {

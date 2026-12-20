@@ -46,6 +46,8 @@ internal static partial class NpcPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B350 valor trace rejects an old unrecorded sale and inconsistent sequence",()=>ValorTraceShop(false,replaySale:true));
+        yield return ("110CN B350 valor trace fresh sale charges two traces and updates weekly usage",()=>ValorTraceShop(false,replaySale:false));
         yield return ("110CN B328 npc refund restores the shared source quota only",()=>RefundWindow(210));
         yield return ("110CN B328 npc refund still restores the default product counter",()=>RefundWindow(0));
         yield return ("110CN B327 npc ordinary material purchase cannot top up from an unopened stack",()=>OrdinaryPayment(0));
