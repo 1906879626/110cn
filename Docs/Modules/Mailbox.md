@@ -89,3 +89,5 @@ mail/claim ID 保留完整正 63 bit 身份，不套参考包的低位掩码，�
 [PlayerMailTests](../../Server/tests/Serve100.Tests/PlayerMailTests.cs)、[MailboxManagementTests](../../Server/tests/Serve100.Tests/MailboxManagementTests.cs)、[CommerceIntegrationTests.PlayerMail](../../Server/tests/Serve100.Tests/CommerceIntegrationTests.PlayerMail.cs) 使用合成资源、独立 SQLite 和 loopback TCP，覆盖共同事务、失败恢复、协议与合堆身份。自动验证不代表原生 UI 通过；游戏内寄信、分页、未读提醒和领取反馈由用户验收，当前为 NOT_OBSERVED。
 
 重量预备与按需加载均以当前资源实例的装备／堆叠物品索引为边界，不以固定32768缓存条数拒绝目录中的合法物品。缓存只加入成功解析的正数物品ID；未知ID、缺失资源和非法重量仍拒绝，失败请求不增加缓存。并发首次读取由原有锁串行化；更换资源需新建资源与策略实例，不能把旧缓存用于新PVF。按需取得重量不新增邮件转移权限，不改变负重上限、容量或附件防重。大目录、多附件超重及重试测试覆盖纯领取规划的原状态不变，不代表数据库回滚或生产邮件领取已验收。
+
+系统奖励重试时先查直发与邮件记录。已进包的同一奖励不再补寄，溢出部分沿用原邮件编号。新直发记录核对金币、物品编号、顺序及数量，不因重新生成的时间或随机属性重复发放。旧空记录仅按原标识去重。

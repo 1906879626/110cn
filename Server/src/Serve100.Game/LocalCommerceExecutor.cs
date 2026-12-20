@@ -206,6 +206,9 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
     ILocalClient110GrowthCatalog? growth110=null,ILocalExpertJobCatalog? salvageExpert=null) : ICommandExecutor
 {
     private readonly TimeProvider _time=timeProvider??TimeProvider.System;
+    // Retry can rebuild acquisition timestamps and option rolls. Compare the promised reward, not the generated core.
+    private static string DirectRewardInput(LocalSystemMailDraft draft)
+        =>JsonSerializer.Serialize(new { draft.Gold, Items=draft.Attachments.Select(g=>new { g.Template.TemplateId,g.Count }) });
     private static string GoldDebitReceiptKey(string deliveryKey) => $"gold-debit:{deliveryKey}";
     private static string GoldDebitInput(uint amount)=>JsonSerializer.Serialize(new { Amount=amount });
     private static bool MatchesAmount(LocalRewardReceipt receipt,uint amount)
@@ -909,6 +912,15 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                     var mailbox=LocalMailboxRules.Change(character.Gameplay.Mailbox,change.Ids,change.State);
                     nextCharacter=character with {Gameplay=character.Gameplay with {Mailbox=mailbox}};status=LocalCommerceStatus.MailChanged;break;
                 case LocalSystemMailCommand delivery:
+                    string directReceiptKey=$"direct-reward:{delivery.DeliveryKey}";
+                    if(before.Receipts.TryGetValue(directReceiptKey,out var direct))
+                    {
+                        if(delivery.Draft.Attachments.IsDefault||delivery.Draft.Attachments.Length>100
+                            ||direct.Input!="{}"&&direct.Input!=DirectRewardInput(delivery.Draft))
+                            throw new InvalidDataException("Delivery key belongs to a different direct reward");
+                        long priorMail=character.Gameplay.Mailbox.DeliveryReceipts.GetValueOrDefault(delivery.DeliveryKey)?.MailId??0;
+                        return new("LocalCommerce",new LocalCommerceOutcome(LocalCommerceStatus.MailDelivered,account,before,MailId:priorMail));
+                    }
                     if(!delivery.PreferDirectBag)
                     {
                         var delivered=LocalMailboxRules.Deliver(character.Id,character.Gameplay.Mailbox,delivery.DeliveryKey,delivery.Draft,delivery.Created);mailId=delivered.MailId;
@@ -919,10 +931,11 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                         ||delivery.DeliveryKey!=delivery.DeliveryKey.Trim()||delivery.DeliveryKey.Any(char.IsControl)
                         ||delivery.Draft.Attachments.IsDefault||delivery.Draft.Attachments.Length>100)
                         throw new InvalidDataException("Direct reward identity or attachment capacity is invalid");
-                    string directReceiptKey=$"direct-reward:{delivery.DeliveryKey}";
-                    if(before.Receipts.ContainsKey(directReceiptKey)
-                        ||character.Gameplay.Mailbox.DeliveryReceipts.ContainsKey(delivery.DeliveryKey))
-                        return new("LocalCommerce",new LocalCommerceOutcome(LocalCommerceStatus.MailDelivered,account,before,MailId:0));
+                    if(character.Gameplay.Mailbox.DeliveryReceipts.ContainsKey(delivery.DeliveryKey))
+                    {
+                        var prior=LocalMailboxRules.Deliver(character.Id,character.Gameplay.Mailbox,delivery.DeliveryKey,delivery.Draft,delivery.Created);
+                        return new("LocalCommerce",new LocalCommerceOutcome(LocalCommerceStatus.MailDelivered,account,before,MailId:prior.MailId));
+                    }
                     var currentAssets=before;
                     var overflowAttachments=ImmutableArray.CreateBuilder<LocalAssetGrant>();
                     foreach(var grant in delivery.Draft.Attachments)
@@ -956,8 +969,8 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                         if(delivered.Created)nextCharacter=character with {Gameplay=character.Gameplay with {Mailbox=delivered.Next}};
                     }
                     (currentAssets,contractGrant)=LocalContractActivation.ActivateNewInventoryContracts(before,currentAssets,clock?.Invoke()??DateTimeOffset.UtcNow);
-                    if(!LocalItemRules.SameAssets(before,currentAssets)||mailId==0)
-                        currentAssets=LocalReceiptChanges.Add(currentAssets,new(directReceiptKey,"{}","{}"));
+                    // Even complete overflow needs the original request, independent of regenerated attachment timestamps.
+                    currentAssets=LocalReceiptChanges.Add(currentAssets,new(directReceiptKey,DirectRewardInput(delivery.Draft),"{}"));
                     next=currentAssets;status=LocalCommerceStatus.MailDelivered;break;
                 case LocalGoldDebitCommand goldDebit:
                     if(string.IsNullOrWhiteSpace(goldDebit.DeliveryKey)||goldDebit.DeliveryKey.Length>200

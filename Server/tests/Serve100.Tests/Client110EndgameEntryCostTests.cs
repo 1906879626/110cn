@@ -19,6 +19,11 @@ public static partial class Client110EndgameEntryCostTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B293 complete overflow replay retains original timed mail", RetryFullMail);
+        yield return ("110CN B293 bag reward retry through mailbox cannot pay twice", () => DeliveryRetry(true, false, false));
+        yield return ("110CN B293 direct reward rejects changed gold", () => DeliveryRetry(true, true, true));
+        yield return ("110CN B293 mail reward retry retains its mail identity", () => DeliveryRetry(false, true, false));
+        yield return ("110CN B293 unchanged direct reward retry is idempotent", () => DeliveryRetry(true, true, false));
         yield return ("110CN B292 auction debit replay rejects changed winning price", () => AuctionPrice(true));
         yield return ("110CN B292 auction same price preserves one debit", () => AuctionPrice(false));
         yield return ("110CN B291 reselected second payer stops first party debit", () => PartyPayers(true));
@@ -1378,5 +1383,52 @@ public static partial class Client110EndgameEntryCostTests
     private static GameSession RewardSession(Client110BakalRaidTests.InMemoryBakalMailStore store) =>
         new(8, new SeededExecutor(new LocalCommerceExecutor(store, new Client110BakalRaidTests.DummyCommerceCatalog(),
             new SimpleItemTemplates(), new FoundationExecutor())));
+
+    private static async Task RetryFullMail()
+    {
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        await using var session = RewardSession(store);
+        var (account, assets) = CreateAccountAndAssets(session.Id, 3104, "FullBag", 156, []);
+        var full = MakeStackable(10350759, 1);
+        assets = SeedBagItems(assets, Enumerable.Repeat((full, 1u, (long?)null), 56).ToArray());
+        store.Seed(account, assets);
+        await session.SubmitAsync(new SeedSnapshotCommand(account, assets, null));
+        async Task<long> Pay(uint now)
+        {
+            var reward = MakeTimedStackable(10345569, 10, now + 86400) with { ResourceExpiration = null };
+            var row = SeedBagItems(assets with { Items = [] }, (reward, 1, now + 86400)).Items.Single();
+            var draft = new LocalSystemMailDraft("Raid", "Timed", "Clear", 0, [new(reward, 1, row.Attributes, row.Raw119)]);
+            var command = new LocalSystemMailCommand("raid:overflow", draft, now, true);
+            var result = (LocalCommerceOutcome)(await session.SubmitAsync(command)).Outcome!;
+            Check.True(result.Result == LocalCommerceStatus.MailDelivered, result.Reason ?? "Delivery failed");
+            return result.MailId;
+        }
+        long mail = await Pay(1900000000);
+        Check.True(mail > 0);
+        Check.Equal(mail, await Pay(1900000001));
+        Check.Equal(1, store.Account.Selected!.Gameplay.Mailbox.Mails.Length);
+        Check.Equal(2L, store.CurrentAssets.Revision);
+    }
+
+    private static async Task DeliveryRetry(bool direct, bool retryDirect, bool changed)
+    {
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        await using var session = RewardSession(store);
+        var (account, assets) = CreateAccountAndAssets(session.Id, 3102, "Award", 156, []);
+        store.Seed(account, assets);
+        await session.SubmitAsync(new SeedSnapshotCommand(account, assets, null));
+        var draft = new LocalSystemMailDraft("Raid", "Reward", "Clear", 50, []);
+        var command = new LocalSystemMailCommand("raid:award:1", draft, 1750000000, direct);
+        var first = (LocalCommerceOutcome)(await session.SubmitAsync(command)).Outcome!;
+        Check.Equal(LocalCommerceStatus.MailDelivered, first.Result);
+        var saved = store.Account;
+        var again = command with { Draft = changed ? draft with { Gold = 80 } : draft, PreferDirectBag = retryDirect, Created = command.Created + 1 };
+        var result = (LocalCommerceOutcome)(await session.SubmitAsync(again)).Outcome!;
+        Check.Equal(changed ? LocalCommerceStatus.Rejected : LocalCommerceStatus.MailDelivered, result.Result);
+        if (!changed) Check.Equal(first.MailId, result.MailId);
+        Check.Equal(saved, store.Account);
+        Check.Equal(assets.Gold + (direct ? 50 : 0), store.CurrentAssets.Gold);
+        Check.Equal(direct ? 0 : 1, store.Account.Selected!.Gameplay.Mailbox.Mails.Length);
+    }
 
 }
