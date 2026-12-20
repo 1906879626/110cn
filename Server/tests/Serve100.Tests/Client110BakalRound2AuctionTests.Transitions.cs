@@ -60,4 +60,20 @@ public static partial class Client110BakalRound2AuctionTests
         if (changed) await Reselect(f.Anchor);
         Check.Equal(!changed, guard!());
     }
+
+    private static async Task ReplayRefusal(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Clear();
+        var session = f.Anchor.Context.Session;
+        await session.SubmitAsync(new Seed(new LocalChannelState(LocalChannelKind.Town, Ready: true)));
+        f.Raid.PendingEndingAuctionSessions.Add(session.Id);
+        int attempts = 0, direct = 0;
+        f.Anchor.OnSend = _ => { direct++; return ValueTask.CompletedTask; };
+        var peer = f.Anchor.Context with { TrySendBatch = (_, _) => { attempts++; return !changed; } };
+        await Replay(f, peer);
+        Check.Equal(1, attempts);
+        Check.Equal(0, direct);
+        Check.Equal(changed, f.Raid.PendingEndingAuctionSessions.Contains(session.Id));
+    }
 }

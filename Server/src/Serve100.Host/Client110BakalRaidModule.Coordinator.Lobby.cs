@@ -2241,10 +2241,10 @@ public static partial class Client110BakalRaidModule
                     }
                 }
 
-                if (context.TrySendBatch is not null
-                    && context.TrySendBatchChunked(frames, current))
+                if (context.TrySendBatch is not null)
                 {
-                    raid.PendingEndingAuctionSessions.Remove(context.Session.Id);
+                    if (context.TrySendBatchChunked(frames, current))
+                        raid.PendingEndingAuctionSessions.Remove(context.Session.Id);
                     return;
                 }
 
