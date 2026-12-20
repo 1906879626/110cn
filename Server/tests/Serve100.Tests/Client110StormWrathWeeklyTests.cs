@@ -13,6 +13,9 @@ public static class Client110StormWrathWeeklyTests
 
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B274 storm stale entry cannot borrow a newer free retry",()=>StormWeekOrder(1,true));
+        yield return ("110CN B274 storm stale entry cannot bind into the following week",()=>StormWeekOrder(2,true));
+        yield return ("110CN B274 storm current week retry still waives fatigue",()=>StormWeekOrder(1,false));
         yield return ("110CN weekly Storm's Wrath binds ten distinct characters in the persisted account and resets Thursday 06:00",
             AccountBindingAndReset);
         yield return ("110CN weekly Storm's Wrath retries without fatigue and closes all modes on a jointly committed dungeon death",
@@ -20,6 +23,15 @@ public static class Client110StormWrathWeeklyTests
         yield return ("110CN weekly Storm's Wrath applies party binding and clear to every member only after the shared commit",
             PartyTransactions);
     }
+
+    private static Task StormWeekOrder(ushort id,bool stale)
+    {
+        var (account,_)=Fixture(id,LocalAdventureState.Empty with {StormWrathWeek=new(20261203L,[1],[])});
+        if(stale)Check.Throws<InvalidDataException>(()=>LocalStormWrathWeeklyRules.Admission(account,Reset.AddTicks(-1)));
+        else Check.Equal((20261203L,(ushort)0),LocalStormWrathWeeklyRules.Admission(account,Reset));
+        return Task.CompletedTask;
+    }
+
 
     private static Task AccountBindingAndReset()
     {

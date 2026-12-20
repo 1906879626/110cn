@@ -58,6 +58,8 @@ public static class LocalStormWrathWeeklyRules
         var state=account.Adventure.StormWrathWeek;
         Validate(state);
         long week=LocalOculusEntryRules.Periods(now).Week;
+        if(state is not null&&state.Week>week)
+            throw new InvalidDataException("风暴逆鳞请求所属周次早于账号已保存的绑定。");
         if(state is null||state.Week<week)return (week,FirstEntryFatigue);
         ushort id=account.Selected?.Id??throw new LocalEntryLeaseException();
         if(state.Cleared.Contains(id))
