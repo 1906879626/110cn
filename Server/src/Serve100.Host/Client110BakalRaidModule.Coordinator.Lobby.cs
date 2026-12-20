@@ -1075,7 +1075,8 @@ public static partial class Client110BakalRaidModule
             lock (_gate)
             {
                 if (TryFindSessionRaidLocked(context.Session.Id, out var raid)
-                    && raid.LeaderSessionId == context.Session.Id)
+                    && raid.LeaderSessionId == context.Session.Id
+                    && raid.StateRaw != RaidStateCleared)
                 {
                     var target = req.MemberUidRaw == 0
                         ? raid.FindMember(context.Session.Id)

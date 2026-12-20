@@ -84,4 +84,20 @@ public static partial class Client110BakalRaidTests
         Check.Equal((byte)(changed ? 1 : 2), leader.PartyIndex);
         Check.Equal((byte)(changed ? 0 : 3), leader.PartySlot);
     }
+
+    private static async Task ClearedRoster380(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        var target = RosterMember(1002, 2, 0);
+        raid.Members.Add(target);
+        if (changed) raid.StateRaw = Client110BakalRaidModule.RaidStateCleared;
+        var reply = await a.SendAsync(661, RosterOrder(5, target.CharacterId, 0), 2);
+        Check.Equal(changed, raid.Members.Contains(target));
+        Check.Equal((byte)(changed ? 0 : 1), reply.Single(x => x.Opcode == 661).Body[0]);
+    }
 }

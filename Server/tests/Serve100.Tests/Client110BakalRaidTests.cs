@@ -22,6 +22,8 @@ public static partial class Client110BakalRaidTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B380 ClearedRoster ignores late kick during payout", () => ClearedRoster380(true));
+        yield return ("110CN B380 Recruiting kick removes target", () => ClearedRoster380(false));
         yield return ("110CN B379 ReservedSlot prevents stealing the disconnected fourth seat", () => ReservedSlot379(true));
         yield return ("110CN B379 Expired seat is reusable", () => ReservedSlot379(false));
         yield return ("110CN B378 TransferSlot first arrival takes the empty host slot", () => TransferSlot378(true));
