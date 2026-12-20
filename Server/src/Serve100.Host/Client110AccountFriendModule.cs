@@ -373,8 +373,7 @@ public sealed class Client110AccountFriendModule(
             context = BindReplies(context, account);
 
             var selfBefore = await module.store.ReadAsync(account.Account, token);
-            var entry = selfBefore.Friends.FirstOrDefault(f =>
-                string.Equals(f.AdventureName, targetAdv, StringComparison.OrdinalIgnoreCase));
+            var entry = Client110AccountFriendRules.FindFriend(selfBefore, targetAdv);
             if (entry is null)
             {
                 await SendAckAsync(context, packet.Opcode, packet.Sequence, Client110AccountFriendPackets.RejectedAck(21), token);
@@ -477,12 +476,10 @@ public sealed class Client110AccountFriendModule(
 
             ushort err = 0;
             var observed = await module.store.ReadAsync(account.Account, token);
-            var expected = observed.Friends.FirstOrDefault(f =>
-                string.Equals(f.AdventureName, req.TargetAdventureName, StringComparison.OrdinalIgnoreCase));
+            var expected = Client110AccountFriendRules.FindFriend(observed, req.TargetAdventureName);
             var committed = await module.store.MutateSingleAsync(Writer(context, account), state =>
             {
-                var current = state.Friends.FirstOrDefault(f =>
-                    string.Equals(f.AdventureName, req.TargetAdventureName, StringComparison.OrdinalIgnoreCase));
+                var current = Client110AccountFriendRules.FindFriend(state, req.TargetAdventureName);
                 if (expected is null || current is null || !Client110AccountFriendRules.SameFriendship(expected, current))
                 {
                     err = 21;

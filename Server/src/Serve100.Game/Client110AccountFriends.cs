@@ -268,6 +268,13 @@ public static class Client110AccountFriendRules
         return (nextAccepter, nextRequester, 0);
     }
 
+    public static Client110AccountFriendEntry? FindFriend(Client110AccountFriendState state, string name)
+    {
+        var matches = state.Friends.Where(f => string.Equals(f.AdventureName, name, StringComparison.OrdinalIgnoreCase))
+            .Take(2).ToArray();
+        return matches.Length == 1 ? matches[0] : null;
+    }
+
     public static bool SameFriendship(Client110AccountFriendEntry expected, Client110AccountFriendEntry current)
         => current.TargetAccount == expected.TargetAccount && current.FriendshipId == expected.FriendshipId
             && (current.FriendshipId != Guid.Empty || current.LastSeenUnix == expected.LastSeenUnix
@@ -280,7 +287,7 @@ public static class Client110AccountFriendRules
         Client110AccountFriendEntry expected)
     {
         string peerAccount = expected.TargetAccount;
-        var current = actorState.Friends.FirstOrDefault(f => f.TargetAccount == peerAccount);
+        var current = FindFriend(actorState, expected.AdventureName);
         var other = peerState.Friends.FirstOrDefault(f => f.TargetAccount == actorAccount);
         // Memo and group edits don't replace the relationship. A missing reverse
         // row may still be cleaned up locally, but never delete a different pair.
@@ -357,19 +364,12 @@ public static class Client110AccountFriendRules
         string memo,
         byte groupIndex)
     {
-        int idx = -1;
-        for (int i = 0; i < state.Friends.Length; i++)
-        {
-            if (string.Equals(state.Friends[i].AdventureName, targetAdventureName, StringComparison.OrdinalIgnoreCase))
-            {
-                idx = i;
-                break;
-            }
-        }
-        if (idx < 0)
+        var matched = FindFriend(state, targetAdventureName);
+        if (matched is null)
             return (state, 21);
         byte normalizedGroup = groupIndex <= 4 ? groupIndex : (byte)0;
-        var updated = state.Friends[idx] with { Memo = memo, GroupIndex = normalizedGroup };
+        int idx = state.Friends.IndexOf(matched);
+        var updated = matched with { Memo = memo, GroupIndex = normalizedGroup };
         return (state with { Friends = state.Friends.SetItem(idx, updated) }, 0);
     }
 

@@ -11,6 +11,8 @@ internal static partial class Client110FriendTests
 {
     public static IEnumerable<(string Name, Func<Task> Run)> Cases()
     {
+        yield return ("110CN B363 social unique names still resolve without case sensitivity", () => AliasCollision(false));
+        yield return ("110CN B363 social ambiguous adventure name cannot delete the first account", () => AliasCollision(true));
         yield return ("110CN B362 social memo edit still applies after an unrelated group change", () => MemoRace(false));
         yield return ("110CN B362 social memo edit cannot follow a same second friendship replacement", () => MemoRace(true));
         yield return ("110CN B137 social friend add cannot save two generations of one UID", () => FriendLookupRace(10));
@@ -130,6 +132,22 @@ internal static partial class Client110FriendTests
         var saved = (await store.ReadAsync(login.Account, default)).Friends.Single();
         Check.Equal(replace ? live : live with { Memo = "new", GroupIndex = 4 }, saved);
         Check.Equal(replace ? (byte)0 : (byte)1, frames.Single().Body[0]);
+    }
+
+    private static Task AliasCollision(bool collide)
+    {
+        var first = new Client110AccountFriendEntry("cloud:905", "Beta", 1, "first", 10);
+        var second = first with { TargetAccount = "cloud:906", AdventureName = collide ? "BETA" : "Gamma" };
+        var state = new Client110AccountFriendState { Friends = [first, second] };
+        var deletion = Client110AccountFriendRules.Delete(state, Client110AccountFriendState.Empty, "cloud:904", first);
+        var edit = Client110AccountFriendRules.UpdateFriendInfo(state, "beta", "new", 3);
+        Check.Equal((ushort)(collide ? 21 : 0), deletion.ErrorCode);
+        Check.Equal(collide ? 2 : 1, deletion.Actor.Friends.Length);
+        Check.Equal(second, deletion.Actor.Friends.Last());
+        Check.Equal((ushort)(collide ? 21 : 0), edit.ErrorCode);
+        Check.Equal(collide ? "first" : "new", edit.Next.Friends[0].Memo);
+        Check.Equal(second, edit.Next.Friends[1]);
+        return Task.CompletedTask;
     }
 
     private static async Task FriendLookupRace(ushort replacementId)
