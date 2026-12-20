@@ -11,6 +11,8 @@ internal static partial class PlayerMailTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B433 mail cannot rewrite shared savings or mileage along with postage",()=>MailWalletProof(true));
+        yield return ("110CN B433 mail preserves nonzero shared balances after a normal gold debit",()=>MailWalletProof(false));
         yield return ("110CN B432 mail debit cannot exceed or replace the requested attachment list",()=>AttachmentProof(true));
         yield return ("110CN B432 mail verifies a requested split without replacing the remainder identity",()=>AttachmentProof(false));
         yield return ("110CN B431 mail transaction rejects a request addressed to a different recipient",()=>RecipientProof("Another"));
@@ -759,6 +761,29 @@ internal static partial class PlayerMailTests
             Verify(item);
             Check.Equal(source.InstanceId,plan.Assets.Items.Single().InstanceId);
             Check.Equal(3u,plan.Assets.Items.Single().Count);
+        }
+        return Task.CompletedTask;
+    }
+    private static Task MailWalletProof(bool change)
+    {
+        var f=MailSource(LocalPlayerTradeTests.Item(2));
+        var before=f.Assets with {AccountCargoGold=55,Mileage=new(2,1,0)};
+        var account=f.Account with {Mileage=before.Mileage,AccountCargoGold=before.AccountCargoGold};
+        var request=f.Request with {Gold=100,Attachments=[]};
+        var plan=LocalPlayerMailRules.Plan(account,before,request,new Policy(),1770000000,Guid.NewGuid());
+        void Verify(LocalAssetsSnapshot assets)=>LocalPlayerMailValidation.ValidatePlan(account,before,plan with {Assets=assets});
+        if(change)
+        {
+            Check.Throws<InvalidDataException>(()=>Verify(plan.Assets with {Mileage=LocalMileageWallet.Empty}));
+            Check.Throws<InvalidDataException>(()=>Verify(plan.Assets with {AccountCargoGold=1}));
+            Check.Throws<InvalidDataException>(()=>Verify(plan.Assets with {Revision=before.Revision+1}));
+        }
+        else
+        {
+            Verify(plan.Assets);
+            Check.Equal(before.Gold-205,plan.Assets.Gold);
+            Check.Equal(55L,plan.Assets.AccountCargoGold);
+            Check.Equal(before.Mileage,plan.Assets.Mileage);
         }
         return Task.CompletedTask;
     }

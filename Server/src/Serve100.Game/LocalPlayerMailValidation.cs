@@ -31,10 +31,10 @@ public static class LocalPlayerMailValidation
         var expectedQuota=LocalPlayerMailRules.NextQuota(sender,plan.PlannedAt,mail.Gold);
         if(expectedQuota is null || plan.Sender.Gameplay.MailSendQuota!=expectedQuota)
             throw new InvalidDataException("Player mail daily quota differs from its complete debit");
-        if(plan.Assets.Gold!=before.Gold-(long)mail.Gold-plan.Fee || plan.Assets.Coin!=before.Coin || plan.Assets.Cera!=before.Cera
-            || plan.Assets.AccountRevision!=before.AccountRevision || plan.Assets.BagExpansion!=before.BagExpansion
-            || plan.Assets.PersonalCargoCapacity!=before.PersonalCargoCapacity || plan.Assets.ExtendedPersonalCargoCapacity!=before.ExtendedPersonalCargoCapacity || plan.Assets.AccountCargoCapacity!=before.AccountCargoCapacity
-            || plan.Assets.Receipts.Count!=before.Receipts.Count || plan.Assets.Receipts.Any(p=>!before.Receipts.TryGetValue(p.Key,out var value)||!LocalItemRules.SameReceipt(p.Value,value)))
+        // Gold and the exact source stacks below are the only permitted debits.
+        var expected=before with {Gold=before.Gold-(long)mail.Gold-plan.Fee,
+            Items=plan.Assets.Items,Weapons=plan.Assets.Weapons,LastMove=null};
+        if(plan.Assets.Revision!=before.Revision||plan.Assets.LastMove is not null||!LocalItemRules.SameAssets(expected,plan.Assets))
             throw new InvalidDataException("Player mail changes unrelated wallets, capacities or receipts");
         var originals=LocalItemRules.All(before);var future=LocalItemRules.All(plan.Assets);var sources=new HashSet<Guid>();
         if(plan.Request.Attachments.IsDefault||plan.Request.Attachments.Length!=mail.Attachments.Length)
