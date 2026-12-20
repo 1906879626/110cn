@@ -180,7 +180,8 @@ public static partial class LocalAssetsRules
             foreach(var x in inventory)if(x.InstanceId!=Guid.Empty)inventoryById[x.InstanceId]=x;
             foreach(var old in oldReserved)
                 if(!(reservedById.TryGetValue(old.InstanceId,out var sameRes)&&(ReferenceEquals(old,sameRes)||LocalItemRules.Same(old,sameRes)))
-                    && !(inventoryById.TryGetValue(old.InstanceId,out var sameInv)&&Frozen(old,sameInv)&&sameInv.Count==old.Count)
+                    && !(inventoryById.TryGetValue(old.InstanceId,out var sameInv)&&sameInv.Count==old.Count
+                        &&(Frozen(old,sameInv)||UnsealedBookTitle(previous.Gameplay,old,sameInv)))
                     && !transferred.Contains(old.InstanceId))
                     throw new InvalidDataException("An unclaimed reserved asset must remain saved or transfer in full to inventory");
         }
@@ -377,6 +378,13 @@ public static partial class LocalAssetsRules
         }
         catch(InvalidDataException){return false;}
     }
+    private static bool UnsealedBookTitle(LocalGameplayProfile profile,LocalItemAsset old,LocalItemAsset worn)
+        =>worn is {Location:3,Slot:LocalTitleBookRules.TitleWearSlot}
+            &&old.Template is {Kind:LocalItemKind.Equipment,WornSlotIsNative:true,WornSlot:LocalTitleBookRules.TitleWearSlot}
+            &&old.Attributes.Binding==1&&old.Raw119.Length==119&&old.Raw119[13]==1
+            &&profile.TitleBook?.Entries.Any(e=>e.Item.InstanceId==old.InstanceId)==true
+            &&Frozen(old with {Attributes=old.Attributes with {Binding=0},Raw119=old.Raw119.SetItem(13,0)},worn);
+
     private static bool Frozen(LocalItemAsset a,LocalItemAsset b)=>a.Template==b.Template && a.Attributes==b.Attributes
         && LocalItemRules.Bytes(a.Raw119,b.Raw119) && LocalItemRules.Bytes(a.Detail,b.Detail);
     private static bool QuantityCompatible(LocalItemAsset a,LocalItemAsset b)

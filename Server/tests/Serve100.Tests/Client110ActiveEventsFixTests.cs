@@ -11,6 +11,8 @@ internal static partial class Client110ActiveEventsFixTests
 {
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B284 first wear unseals reserved title through storage validation", () => BookSeal(true));
+        yield return ("110CN B284 sealed title stays sealed on bag retrieval", () => BookSeal(false));
         yield return ("110CN B283 closed equipment slot cannot feed title book", () => TitleCapacity(true));
         yield return ("110CN B283 opened equipment slot feeds title book", () => TitleCapacity(false));
         yield return ("110CN B282 unidentified title cannot bypass wear restriction", () => HiddenTitle(true));
@@ -1804,6 +1806,25 @@ internal static partial class Client110ActiveEventsFixTests
         else
             Check.Equal(item.InstanceId, LocalTitleBookRules.PlanPut(account, assets with { BagExpansion = 8 }, put)
                 .NextCharacter.Gameplay.TitleBook!.Entries.Single().Item.InstanceId);
+        return Task.CompletedTask;
+    }
+
+    private static Task BookSeal(bool equip)
+    {
+        var item = BookTitle();
+        item = item with { Template = item.Template with { PvfGiftItem = true, InitialSealed = true },
+            Attributes = item.Attributes with { Binding = 1 }, Raw119 = item.Raw119.SetItem(13, 1) };
+        var (account, assets) = InBook(item);
+        var get = equip ? EquipTitle : EquipTitle with { DstContainerType = 0, DstSlot = 9 };
+        var change = LocalTitleBookRules.PlanGet(account, assets, get, 1);
+        var row = change.NextAssets.Items.Single();
+        Check.Equal(item.InstanceId, row.InstanceId);
+        Check.Equal(equip ? (byte)0 : (byte)1, row.Attributes.Binding);
+        Check.Equal(row.Attributes.Binding, row.Raw119[13]);
+        LocalAssetsRules.ValidateGameplayPlan(account, assets, change.NextCharacter, change.NextAssets);
+        var altered = row with { Attributes = row.Attributes with { Durability = 20 } };
+        Check.Throws<InvalidDataException>(() => LocalAssetsRules.ValidateGameplayPlan(account, assets, change.NextCharacter,
+            change.NextAssets with { Items = [altered] }));
         return Task.CompletedTask;
     }
 

@@ -227,8 +227,10 @@ public static class LocalTitleBookRules
             }
 
             var worn = item with { Location = 3, Slot = TitleWearSlot };
-            if (worn.Attributes.Binding == 1 && worn.Raw119.Length == 119)
+            if (worn.Attributes.Binding == 1)
             {
+                if (worn.Raw119.Length != 119 || worn.Raw119[13] != 1)
+                    throw new InvalidDataException("Title seal does not match the saved item core");
                 worn = worn with
                 {
                     Attributes = worn.Attributes with { Binding = 0 },
