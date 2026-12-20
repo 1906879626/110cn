@@ -19,6 +19,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B454 guild partial claim refreshes only the claimant", () => PacketLastShare(false));
         yield return ("110CN B455 guild removed character cannot claim through chat", () => PacketMember(true));
         yield return ("110CN B455 guild verified member keeps chat claim access", () => PacketMember(false));
+        yield return ("110CN B456 guild gift count excludes a stale guild projection", () => PacketAudience(true));
+        yield return ("110CN B456 guild gift count reaches a rostered peer", () => PacketAudience(false));
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -99,5 +101,19 @@ internal static partial class LocalGuildTests
             LocalGuildGrowthHostTests.Packet(17, 10, LocalGuildGrowthHostTests.ChatBody("/抢红包 15", 6)), player.Context, default);
         Check.Equal(changed ? 5 : 4, player.Store.Read(7, GuildNow, rec => (int)rec.Hongbaos.Single().RemainingShares));
         Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1298));
+    }
+
+    private static async Task PacketAudience(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        await using var peer = new GuildClient();
+        await SelectPeer(peer);
+        player.Context = player.Context with { OnlinePeers = () => [peer.Context] };
+        var guild = player.Guild;
+        if (!changed) guild = guild with { Members = guild.Members.Add(new(3, "Peer", 0, 0, 22, 4)) };
+        await Social(player, 1297, GiftRequest(), guild);
+        Check.Equal(changed ? 0 : 1, peer.Frames.Count(f => f.Opcode == 1256));
+        Check.Equal(1, player.Frames.Count(f => f.Opcode == 1256));
     }
 }

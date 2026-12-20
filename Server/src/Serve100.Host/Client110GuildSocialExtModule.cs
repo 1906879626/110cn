@@ -258,7 +258,7 @@ public static class Client110GuildSocialExtModule
             ], token);
             if (exhausted)
                 await BroadcastTakableHongbaoCountAsync(context, extStore, guildId, resolvedNow, sequence, token,
-                    includeOrigin: false);
+                    roster, includeOrigin: false);
         }
 
         await SendAnnouncementAsync(context, outcome.Message, token);
@@ -692,7 +692,7 @@ public static class Client110GuildSocialExtModule
 
             if (innerResult == 0)
             {
-                await BroadcastTakableHongbaoCountAsync(context, extStore, membership.Id, now, packet.Sequence, token);
+                await BroadcastTakableHongbaoCountAsync(context, extStore, membership.Id, now, packet.Sequence, token, coreGuild);
             }
 
             await context.RecordResultAsync(
@@ -1071,11 +1071,13 @@ public static class Client110GuildSocialExtModule
         DateTimeOffset now,
         ushort sequence,
         CancellationToken token,
+        LocalGuildSnapshot? roster,
         bool includeOrigin = true)
     {
         long unixNow = now.ToUnixTimeSeconds();
         uint todayKey = Client110GuildRules.CurrentDayKey(now);
 
+        var members = roster?.Members.Select(m => m.Id).ToHashSet();
         var peers = (origin.OnlinePeers?.Invoke() ?? [])
             .Append(origin)
             .Where(peer => includeOrigin || peer.Session != origin.Session)
@@ -1091,6 +1093,7 @@ public static class Client110GuildSocialExtModule
             var account = snapshot.Get<LocalAccountSnapshot>();
             if (account is not { Selected: { Gameplay.Initialized: true } member }
                 || member.Gameplay.Guild?.Id != guildId
+                || members is not null && !members.Contains(member.Id)
                 || !LocalEntryRules.Owns(account, peer.Session.Id))
             {
                 continue;
