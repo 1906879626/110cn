@@ -219,4 +219,12 @@ internal static class LocalEmblemUpgradeTests
         }
         return Task.CompletedTask;
     }
+
+    internal static Task SocketDeviceCore(bool opaque)
+    {
+        var template=DeviceTemplate with {TradePolicy=new(1,false,Hash)};
+        var device=new LocalItemAsset(Guid.NewGuid(),template,2,0,65,new(0,0){TradeState=new(1,1,false,Hash)},
+            new byte[119].ToImmutableArray().SetItem(78,opaque?(byte)1:(byte)0),[]);
+        return OpenSocketBlock(0,device,!opaque);
+    }
 }

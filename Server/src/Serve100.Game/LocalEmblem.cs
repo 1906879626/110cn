@@ -259,7 +259,8 @@ public static class LocalEquipmentSocketRules
         if(material.Template.Kind!=LocalItemKind.Stackable||material.Count==0||material.InstanceId==Guid.Empty
             ||!LocalItemQuickSlots.OpenInventory(material,before)
             ||material.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(material,now)
-            ||character.Level<material.Template.MinimumLevel||!LocalItemRules.PermitsJob(material.Template.UsableJobs,character.Job)
+            ||!LocalItemRules.OrdinaryUsable(material)
+            ||character.Level<material.Template.MinimumLevel||!LocalItemRules.PermitsJob(material.Template,character.Job)
             ||!catalog.IsEquipmentSocketDevice(material.Template))
             throw new InvalidDataException("Equipment socket requires its native socket-opening device");
         if(material.InstanceId==target.InstanceId)throw new InvalidDataException("Equipment socket material must be another slot");

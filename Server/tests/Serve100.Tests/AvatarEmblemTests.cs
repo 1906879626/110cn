@@ -18,6 +18,8 @@ internal static class AvatarEmblemTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B408 socket opener refuses an unsupported device core", () => LocalEmblemUpgradeTests.SocketDeviceCore(true));
+        yield return ("110CN B408 traded opening devices retain their remaining trade state", () => LocalEmblemUpgradeTests.SocketDeviceCore(false));
         yield return ("110CN B407 opening a socket does not erase an orphan emblem", () => LocalEmblemUpgradeTests.OpenSocketBlock(2500032));
         yield return ("110CN B407 a blank socket block opens with its original device", () => LocalEmblemUpgradeTests.OpenSocketBlock(0));
         yield return("Emblem 201/907/908 native packets reject padding and mismatched colors",Packets);
