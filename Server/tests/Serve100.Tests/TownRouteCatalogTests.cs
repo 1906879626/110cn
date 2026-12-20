@@ -11,6 +11,8 @@ internal static partial class TownRouteCatalogTests
     // geometry or observed client UI, and do not load production/player data.
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B273 nightmare remembered gate cannot admit a level 109 character",()=>LibraryAdmission(109,false));
+        yield return ("110CN B273 nightmare remembered gate admits a level 110 character",()=>LibraryAdmission(110,true));
         yield return ("110CN B272 nightmare library room exit keeps the pre-event street",()=>LibraryStreet(181));
         yield return ("110CN B272 nightmare unrelated district may update the remembered street",()=>LibraryStreet(119));
         yield return ("110CN B271 nightmare exit sentinel uses the catalog room gate",()=>LibraryExit(true));
@@ -53,6 +55,23 @@ internal static partial class TownRouteCatalogTests
         yield return ("Town catalog Death Valley episode 75/0 enforces active chapter quests level 95 and closing quest 6066", DeathValleyEpisodeQualifications);
         yield return ("Town catalog geometry and teleport metadata summaries preserve identical route decisions", MetadataSummaryPreservesExactRoutingBehavior);
     }
+
+    private static Task LibraryAdmission(byte level,bool eligible)
+    {
+        var f=new CatalogFixture();
+        f.Add(181,0,"library",Ordinary("733 251 0 0 38 1"));
+        var ordinary=f.Parse();
+        var routes=new Client110NightmareTownRoutes(ordinary,true);
+        var saved=new LocalTownPoint(181,0,733,251,5);
+        var reader=Character(level) with {Town=38,Area=1,X=450,Y=234,RoomReturnPoint=saved};
+        var from=LocalTownRules.Point(reader);
+        Check.True(ordinary.AllowsTransition(reader,from,saved));
+        Check.Equal(eligible,routes.AllowsTransition(reader,from,saved));
+        Check.Equal(eligible,routes.AllowsPosition(reader,saved));
+        Check.Equal(eligible,routes.AllowsPosition(181,0,level,733,251));
+        return Task.CompletedTask;
+    }
+
 
     private static Task LibraryStreet(ushort town)
     {

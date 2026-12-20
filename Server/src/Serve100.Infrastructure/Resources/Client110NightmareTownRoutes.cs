@@ -22,6 +22,9 @@ public sealed class Client110NightmareTownRoutes(ILocalTownRoutes ordinary, bool
     private static bool IsNightmarePoint(LocalTownPoint point)
         => IsNightmareArea(point.Town, point.Area);
 
+    private bool BelowMinimum(LocalTownPoint destination, byte level)
+        => enabled && IsNightmarePoint(destination) && level < MinimumLevel;
+
     public LocalTownPoint? ChannelEntry(ushort town, LocalCharacter character) => ordinary.ChannelEntry(town, character);
     public bool IsRoom(ushort town, ushort area) => ordinary.IsRoom(town, area);
     public LocalTownPoint? RoomExit(ushort town, ushort area, byte level) => ordinary.RoomExit(town, area, level);
@@ -62,20 +65,20 @@ public sealed class Client110NightmareTownRoutes(ILocalTownRoutes ordinary, bool
     public bool HasNpc(LocalCharacter character, LocalQuestNpcRangeTarget target) => ordinary.HasNpc(character, target);
 
     public bool AllowsMovement(LocalCharacter character, LocalTownPoint point)
-        => LocalTownRules.SameArea(LocalTownRules.Point(character), point)
+        => !BelowMinimum(point, character.Level) && LocalTownRules.SameArea(LocalTownRules.Point(character), point)
             && (ordinary.AllowsMovement(character, point)
                 || (enabled && IsNightmarePoint(point) && character.Level >= MinimumLevel
                     && point.X <= short.MaxValue && point.Y <= short.MaxValue));
 
     public bool AllowsPosition(LocalCharacter character, LocalTownPoint point)
-        => ordinary.AllowsPosition(character, point)
-            || (enabled && IsNightmarePoint(point) && character.Level >= MinimumLevel
-                && point.X <= short.MaxValue && point.Y <= short.MaxValue);
+        => enabled && IsNightmarePoint(point)
+            ? character.Level >= MinimumLevel && point.X <= short.MaxValue && point.Y <= short.MaxValue
+            : ordinary.AllowsPosition(character, point);
 
     public bool AllowsPosition(ushort town, ushort area, byte level, ushort x, ushort y)
-        => ordinary.AllowsPosition(town, area, level, x, y)
-            || (enabled && IsNightmareArea(town, area) && level >= MinimumLevel
-                && x <= short.MaxValue && y <= short.MaxValue);
+        => enabled && IsNightmareArea(town, area)
+            ? level >= MinimumLevel && x <= short.MaxValue && y <= short.MaxValue
+            : ordinary.AllowsPosition(town, area, level, x, y);
 
     public bool AllowsTransition(LocalCharacter character, LocalTownPoint from, LocalTownPoint to)
         => ResolveTransition(character, from, to) is not null;
@@ -85,6 +88,7 @@ public sealed class Client110NightmareTownRoutes(ILocalTownRoutes ordinary, bool
 
     public LocalTownPoint? ResolveTransition(LocalCharacter character, LocalTownPoint from, LocalTownPoint requested, LocalSceneTransition? previous)
     {
+        if (BelowMinimum(requested, character.Level)) return null;
         if (ordinary.ResolveTransition(character, from, requested, previous) is { } normal)
             return normal;
         if (!enabled || character.Level < MinimumLevel)
@@ -106,18 +110,19 @@ public sealed class Client110NightmareTownRoutes(ILocalTownRoutes ordinary, bool
     }
 
     public bool AllowsTransition(LocalTownPoint from, LocalTownPoint to, byte level)
-        => ordinary.AllowsTransition(from, to, level);
+        => !BelowMinimum(to, level) && ordinary.AllowsTransition(from, to, level);
 
     public bool AllowsClient110SeonWarpGate(LocalCharacter character, LocalTownPoint from, LocalTownPoint to)
         => ordinary.AllowsClient110SeonWarpGate(character, from, to);
 
     public bool AllowsSeriaWarp(LocalCharacter character, LocalTownPoint from, LocalTownPoint to, byte kind)
-        => ordinary.AllowsSeriaWarp(character, from, to, kind)
+        => !BelowMinimum(to, character.Level) && ordinary.AllowsSeriaWarp(character, from, to, kind)
             || (enabled && character.Level >= MinimumLevel && IsNightmarePoint(from)
                 && IsRoom(to.Town, to.Area) && ordinary.AllowsPosition(character, to));
 
     public bool AllowsNpcWarp(LocalCharacter character, LocalTownPoint from, LocalTownPoint to, uint targetNpcId)
     {
+        if (BelowMinimum(to, character.Level)) return false;
         if (ordinary.AllowsNpcWarp(character, from, to, targetNpcId))
             return true;
         if (!enabled || character.Level < MinimumLevel)
@@ -139,6 +144,7 @@ public sealed class Client110NightmareTownRoutes(ILocalTownRoutes ordinary, bool
 
     public bool AllowsNpcTransition(LocalTownPoint from, LocalTownPoint to, byte level, uint npc)
     {
+        if (BelowMinimum(to, level)) return false;
         if (ordinary.AllowsNpcTransition(from, to, level, npc))
             return true;
         if (!enabled || level < MinimumLevel)
@@ -151,6 +157,7 @@ public sealed class Client110NightmareTownRoutes(ILocalTownRoutes ordinary, bool
 
     public bool AllowsNpcTransition(LocalTownPoint from, LocalTownPoint to, LocalCharacter character, uint npc)
     {
+        if (BelowMinimum(to, character.Level)) return false;
         if (ordinary.AllowsNpcTransition(from, to, character, npc))
             return true;
         if (!enabled || character.Level < MinimumLevel)
