@@ -37,6 +37,21 @@ internal static partial class LocalGuildTests
         yield return ("110CN B463 guild clearly distinct scores keep their order", () => RankScore(false));
         yield return ("110CN B464 guild overlapping directory pages do not imply disbandment", () => RankDirectory(true));
         yield return ("110CN B464 guild complete directory excludes missing guilds", () => RankDirectory(false));
+        yield return ("110CN B465 guild reward details stop when the ACK changes selection", () => RewardFrames(true));
+        yield return ("110CN B465 guild reward details continue across a normal save", () => RewardFrames(false));
+    }
+
+    private static void ChangeAfterFirstFrame(GuildClient player, bool switchActor)
+    {
+        var actor = player.Account.Selected!;
+        var next = switchActor ? actor with { Id = 4, Name = "Another" } : actor with { X = 115 };
+        var send = player.Context.SendAsync;
+        player.Context = player.Context with { SendAsync = async (bytes, token) =>
+        {
+            await send(bytes, token);
+            if (player.Frames.Count == 1)
+                await player.Select(player.Account with { Selected = next, Characters = [next] });
+        }};
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -236,5 +251,17 @@ internal static partial class LocalGuildTests
         player.Store.Mutate(99, GuildNow, rec => rec.Experience = 50000);
         await WithRoster(player, store, 1499, [0, 0, 1, 0]);
         Check.Equal(changed ? 99u : 7u, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Single().Body.AsSpan(6)));
+    }
+
+    private static async Task RewardFrames(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        ChangeAfterFirstFrame(player, changed);
+        await Social(player, 1299, [0, 0]);
+        Check.Equal(1, player.Frames.Count(f => f.Opcode == 1299));
+        Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1241));
+        Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1242));
+        Check.Equal(100u, player.Store.Read(7, GuildNow, rec => rec.Members[2].GuildCoin));
     }
 }

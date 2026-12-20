@@ -78,6 +78,7 @@ public static class Client110GuildSocialExtModule
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(extStore);
 
+        var original = context.Session.Snapshot;
         if (!TryCaptureCharacter(context, out _, out var character))
             return;
 
@@ -125,7 +126,7 @@ public static class Client110GuildSocialExtModule
         frames.Add((0, Client110GuildSocialExtPackets.NewbyMemberEventNoticeOpcode,
             Client110GuildSocialExtPackets.NewbyMemberEventNotice(true, newbyItems)));
 
-        await SendAllAsync(context, sequence, frames, token);
+        await SendAllAsync(context, original, sequence, frames, token);
     }
 
     /// <summary>
@@ -249,7 +250,7 @@ public static class Client110GuildSocialExtModule
         if (outcome.Success)
         {
             // N1714 (0x4a62540) 会直接弹出“一周内累积的公会贡献度已换算为公会硬币发放”居中窗口，领红包时不可误发。
-            await SendAllAsync(context, sequence,
+            await SendAllAsync(context, original, sequence,
             [
                 (1, Client110GuildSocialExtPackets.TakeHongbaoOpcode,
                     Client110GuildSocialExtPackets.TakeHongbaoAck(0, outcome.RewardCoins)),
@@ -261,7 +262,8 @@ public static class Client110GuildSocialExtModule
                     roster, includeOrigin: false);
         }
 
-        await SendAnnouncementAsync(context, outcome.Message, token);
+        if (Client110GuildRuntimeBridge.SameMember(original, context.Session))
+            await SendAnnouncementAsync(context, outcome.Message, token);
         await context.RecordResultAsync(
             outcome.Success ? "Client110GuildHongbaoTaken" : "Client110GuildHongbaoTakeRejected",
             JsonSerializer.Serialize(new
@@ -744,7 +746,7 @@ public static class Client110GuildSocialExtModule
             if (!TryCaptureCharacter(context, out var account, out var character)
                 || character.Gameplay.Guild is not { Id: > 0 } membership)
             {
-                await SendAllAsync(context, packet.Sequence,
+                await SendAllAsync(context, original, packet.Sequence,
                 [
                     (1, Client110GuildSocialExtPackets.SpecInfoOpcode, Client110GuildSocialExtPackets.SpecInfoAck()),
                     (0, Client110GuildSocialExtPackets.GuildSpecInfoNoticeOpcode, Client110GuildSocialExtPackets.GuildSpecInfoNotice([])),
@@ -776,7 +778,7 @@ public static class Client110GuildSocialExtModule
                 },
                 coreGuild);
 
-            await SendAllAsync(context, packet.Sequence,
+            await SendAllAsync(context, original, packet.Sequence,
             [
                 (1, Client110GuildSocialExtPackets.SpecInfoOpcode, Client110GuildSocialExtPackets.SpecInfoAck()),
                 (0, Client110GuildSocialExtPackets.GuildSpecInfoNoticeOpcode, Client110GuildSocialExtPackets.GuildSpecInfoNotice(specItems)),
@@ -885,7 +887,7 @@ public static class Client110GuildSocialExtModule
             }
 
             // N1714 (0x4a62540) 会直接弹出周贡献换算居中窗口，领取规格活动奖励时不可误发。
-            await SendAllAsync(context, packet.Sequence,
+            await SendAllAsync(context, original, packet.Sequence,
             [
                 (1, Client110GuildSocialExtPackets.SpecRewardOpcode, Client110GuildSocialExtPackets.SpecRewardAck()),
                 (0, Client110GuildSocialExtPackets.NewbyMemberEventNoticeOpcode, Client110GuildSocialExtPackets.NewbyMemberEventNotice(true, newbyItems)),
@@ -1286,6 +1288,7 @@ public static class Client110GuildSocialExtModule
 
     private static async ValueTask SendAllAsync(
         RouteContext context,
+        SessionSnapshot original,
         ushort sequence,
         IReadOnlyList<(byte Class, ushort Opcode, byte[] Body)> packets,
         CancellationToken token)
@@ -1295,6 +1298,11 @@ public static class Client110GuildSocialExtModule
         {
             var p = packets[i];
             frames[i] = PacketCodec.EncodeGame(PacketDirection.ServerToClient, p.Class, p.Opcode, sequence, p.Body);
+        }
+        if (original.Get<LocalAccountSnapshot>()?.Selected?.Gameplay.Guild is { Id: > 0 } guild)
+        {
+            await Client110GuildManageModule.SendMemberFramesAsync(context, guild.Id, frames, token, original);
+            return;
         }
         for (int i = 0; i < frames.Length; i++)
             await context.SendAsync(frames[i], token);
