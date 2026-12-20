@@ -130,7 +130,11 @@ public static partial class LocalEmblemRules
     }
     internal static void RequireEmblemSource(LocalItemAsset source,long now)
     {
-        if(!LocalEmblemRules.IsEmblem(source.Template)||source.Count==0
+        // Older compound inputs store a deadline without the marker. Check the same
+        // core and deadline bytes without changing the saved item or its debit.
+        var proof=source.Attributes.ExpiresAt is not null && !source.Attributes.CompoundEmblemDeadline
+            ? source with {Attributes=source.Attributes with {CompoundEmblemDeadline=true}} : source;
+        if(!LocalEmblemRules.IsEmblem(source.Template)||source.Count==0||!LocalItemRules.OrdinaryUsable(proof)
             ||source.InstanceId==Guid.Empty||source.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(source,now))
             throw new InvalidDataException("Emblem source is not an unlocked emblem");
     }

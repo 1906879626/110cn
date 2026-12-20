@@ -18,6 +18,9 @@ internal static class AvatarEmblemTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B409 equipment sockets refuse an emblem carrying independent detail", () => TimedEmblem(true));
+        yield return ("110CN B409 a compound emblem before its cutoff can still be embedded", () => TimedEmblem(false));
+        yield return ("110CN B409 legacy timed emblem without a compound marker remains eligible", () => TimedEmblem(false, true));
         yield return ("110CN B408 socket opener refuses an unsupported device core", () => LocalEmblemUpgradeTests.SocketDeviceCore(true));
         yield return ("110CN B408 traded opening devices retain their remaining trade state", () => LocalEmblemUpgradeTests.SocketDeviceCore(false));
         yield return ("110CN B407 opening a socket does not erase an orphan emblem", () => LocalEmblemUpgradeTests.OpenSocketBlock(2500032));
@@ -322,5 +325,28 @@ internal static class AvatarEmblemTests
         Check.True(rows.All(row=>row.InstanceId!=source.InstanceId));
     }
 
-
+    private static Task TimedEmblem(bool detail, bool legacy=false)
+    {
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var raw=new byte[119];raw[60]=2;
+        BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(61),-1);
+        BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(65),-1);
+        var target=new LocalItemAsset(Guid.NewGuid(),Equipment(),1,0,9,new(1234567,45),raw.ToImmutableArray(),[]);
+        var deadline=checked((int)Now+600);
+        var core=new byte[119];BinaryPrimitives.WriteInt32LittleEndian(core.AsSpan(56),deadline);
+        var source=new LocalItemAsset(Guid.NewGuid(),Emblem(2520000) with {PvfGiftItem=true},1,0,289,
+            new(0,0){ExpiresAt=deadline,CompoundEmblemDeadline=!legacy},core.ToImmutableArray(),detail?[1]:[]);
+        var bag=empty with {Items=[target,source]};
+        LocalAssetsRules.Validate(bag,account);
+        LocalEquipmentEmblemPlan Plan()=>LocalEquipmentEmblemRules.Plan(account,bag,
+            new(1,9,700001,[new(289,2520000,0)]){TargetLocation=0},new Catalog(),Now);
+        if(detail)Check.Throws<InvalidDataException>(()=>Plan());
+        else
+        {
+            var plan=Plan();
+            LocalEquipmentEmblemRules.ValidatePlan(account,bag,plan);
+            Check.Equal(2520000,BinaryPrimitives.ReadInt32LittleEndian(plan.Assets.Items.Single().Raw119.AsSpan(61,4)));
+        }
+        return Task.CompletedTask;
+    }
 }
