@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B481 Bakal card receipt expires across an ACK wait", () => CardOwner(true));
+        yield return ("110CN B481 Bakal card receipt advances the intended player", () => CardOwner(false));
         yield return ("110CN B480 Bakal initial bidding roster retains held character", () => HeldAuctionRoster(true));
         yield return ("110CN B480 Bakal initial bidding roster omits expired hold", () => HeldAuctionRoster(false));
         yield return ("110CN B479 Bakal queue refusal retains pending replay without fallback", () => ReplayRefusal(true));
@@ -716,11 +718,11 @@ public static partial class Client110BakalRound2AuctionTests
         public List<Client110LegionRewardGrant> Delivered { get; } = [];
         public Func<Task>? BeforeRewardDelivery { get; set; }
 
-        public static async Task<Fixture> CreateAsync(bool enableTimer = false, uint breakSeconds = 0)
+        public static async Task<Fixture> CreateAsync(bool enableTimer = false, uint breakSeconds = 0, bool ending = false)
         {
             var fixture = new Fixture();
             fixture.Coordinator = new(new(Clock: fixture.Clock, EnableInvaderWaveTimer: false,
-                    EnableAuctionTimer: enableTimer, AuctionBidSeconds: 10, AuctionBreakSeconds: breakSeconds, ReconnectHoldSeconds: HoldSeconds),
+                    EventDrivenEndingEnabled: ending, EnableAuctionTimer: enableTimer, AuctionBidSeconds: 10, AuctionBreakSeconds: breakSeconds, ReconnectHoldSeconds: HoldSeconds),
                 rewardGranter: async (_, grant, _) =>
                 {
                     if (fixture.BeforeRewardDelivery is { } beforeDelivery)

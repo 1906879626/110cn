@@ -46,6 +46,7 @@ public static partial class Client110BakalRaidModule
             WirePacket packet, LocalRaidSelectRewardCardRequest request, RouteContext context, CancellationToken token)
         {
             uint wireRaidId = 0;
+            LocalCommerceOwnerScope? owner = null;
             lock (_gate)
             {
                 if (_options.EventDrivenEndingEnabled && request.SlotRaw == 0
@@ -53,8 +54,10 @@ public static partial class Client110BakalRaidModule
                     && raid.StateRaw == RaidStateCleared
                     && raid.CardCompletion is { CardsStarted: true } completion
                     && (completion.CardRecipients.Contains(context.Session.Id) || completion.CardsSending.Contains(context.Session.Id))
-                    && completion.PendingSessions.Contains(context.Session.Id))
+                    && completion.PendingSessions.Contains(context.Session.Id)
+                    && CurrentRaidOwner(raid, context) is { } selection)
                 {
+                    owner = selection;
                     wireRaidId = raid.WireRaidId;
                 }
             }
@@ -64,7 +67,8 @@ public static partial class Client110BakalRaidModule
             {
                 if (wireRaidId != 0 && _raidsByWireId.TryGetValue(wireRaidId, out var raid))
                 {
-                    if (raid.CardCompletion is { CardsStarted: true } completion
+                    if (CurrentRaidOwner(raid, context) == owner
+                        && raid.CardCompletion is { CardsStarted: true } completion
                         && (completion.CardRecipients.Contains(context.Session.Id) || completion.CardsSending.Contains(context.Session.Id))
                         && completion.PendingSessions.Remove(context.Session.Id))
                     {
@@ -249,7 +253,7 @@ public static partial class Client110BakalRaidModule
                     && raid.Auction is { Closed: false, InBreak: false } auction
                     && !raid.PendingEndingAuctionSessions.Contains(context.Session.Id)
                     && raid.FindMember(context.Session.Id) is { } bidder
-                    && AuctionOwner(context, bidder) is { } owner
+                    && RaidMemberOwner(context, bidder) is { } owner
                     && context.Session.Snapshot is { Active: true } snapshot
                     && snapshot.Get<LocalAccountSnapshot>() is { } account
                     && owner.Matches(account, snapshot.Get<LocalChannelState>())
@@ -807,7 +811,10 @@ public static partial class Client110BakalRaidModule
             }
         }
 
-        private static LocalCommerceOwnerScope? AuctionOwner(RouteContext peer, BakalMemberRecord member)
+        private static LocalCommerceOwnerScope? CurrentRaidOwner(BakalRaidInstance raid, RouteContext context)
+            => raid.FindMember(context.Session.Id) is { } member ? RaidMemberOwner(context, member) : null;
+
+        private static LocalCommerceOwnerScope? RaidMemberOwner(RouteContext peer, BakalMemberRecord member)
         {
             var snapshot = peer.Session.Snapshot;
             if (!snapshot.Active || peer.Session.Id != member.SessionId
@@ -827,7 +834,7 @@ public static partial class Client110BakalRaidModule
             foreach (var member in members)
             {
                 var peer = member.SessionId == context.Session.Id ? context : context.OnlinePeer(member.SessionId);
-                if (peer is null || AuctionOwner(peer, member) is not { } owner)
+                if (peer is null || RaidMemberOwner(peer, member) is not { } owner)
                     continue;
 
                 bool Current()

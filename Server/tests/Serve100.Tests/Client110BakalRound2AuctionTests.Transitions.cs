@@ -89,4 +89,29 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(changed ? 3 : 2, expected.Length);
         Check.Bytes(Packets.BiddingJoinState(expected), notices.Single(x => x.Opcode == Packets.BiddingJoinStateNoticeOpcode).Body);
     }
+
+    private static Coord.BakalCardCompletion PendingCard(Fixture f)
+    {
+        f.Raid.StateRaw = Client110BakalRaidModule.RaidStateCleared;
+        var state = f.SetLastStrikeCompletion();
+        state.CampReturned.UnionWith(f.Raid.Members.Select(m => m.SessionId));
+        state.CardRecipients.Add(f.Anchor.Context.Session.Id);
+        state.PendingSessions.Add(f.Anchor.Context.Session.Id);
+        state.CardsStarted = true;
+        state.CardsDueUnixSec = f.Clock.GetUtcNow().ToUnixTimeSeconds() + 20;
+        return state;
+    }
+
+    private static ValueTask<RouteResult> ConfirmCards(Fixture f)
+        => f.Coordinator.HandleSelectRewardCardAsync(Request(652, [0xFE, 0]), f.Anchor.Context, default);
+
+    private static async Task CardOwner(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync(ending: true);
+        var completion = PendingCard(f);
+        if (changed) f.Anchor.OnSend = async _ => await Reselect(f.Anchor);
+        await ConfirmCards(f);
+        Check.Equal(!changed, completion.CardsDone.Contains(f.Anchor.Context.Session.Id));
+        Check.Equal(changed, completion.PendingSessions.Contains(f.Anchor.Context.Session.Id));
+    }
 }

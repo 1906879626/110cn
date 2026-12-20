@@ -2193,7 +2193,7 @@ public static partial class Client110BakalRaidModule
                 if (!TryFindSessionRaidLocked(context.Session.Id, out var raid) || raid.WireRaidId != wireRaidId
                     || raid.Auction is not { Closed: false } auction
                     || raid.FindMember(context.Session.Id) is not { } member
-                    || AuctionOwner(context, member) is not { } owner)
+                    || RaidMemberOwner(context, member) is not { } owner)
                     return;
                 current = () =>
                 {
@@ -2201,7 +2201,7 @@ public static partial class Client110BakalRaidModule
                         return TryFindSessionRaidLocked(context.Session.Id, out var live)
                             && ReferenceEquals(live.Auction, auction)
                             && ReferenceEquals(live.FindMember(context.Session.Id), member)
-                            && AuctionOwner(context, member) == owner;
+                            && RaidMemberOwner(context, member) == owner;
                 };
                 if (raid.PendingEndingAuctionSessions.Contains(context.Session.Id)
                     && (!endingCampConfirmed
