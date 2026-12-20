@@ -23,6 +23,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B456 guild gift count reaches a rostered peer", () => PacketAudience(false));
         yield return ("110CN B457 guild replayed sequence cannot claim next tier", () => SpecSequence(true));
         yield return ("110CN B457 guild new request may claim another tier", () => SpecSequence(false));
+        yield return ("110CN B458 guild spec query cannot disclose previous selection claims", () => SpecDisclosure(true));
+        yield return ("110CN B458 guild spec query follows an ordinary position save", () => SpecDisclosure(false));
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -134,5 +136,17 @@ internal static partial class LocalGuildTests
         }
         Check.Equal(changed ? 100u : 300u, player.Store.Read(7, GuildNow, rec => rec.Members[2].GuildCoin));
         Check.Equal(!changed, player.Store.Read(7, GuildNow, rec => rec.Members[2].ClaimedSpecRewards.Contains(1)));
+    }
+
+    private static async Task SpecDisclosure(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec =>
+            Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", GuildNow).ClaimedSpecRewards.Add(0));
+        await WithRoster(player, SwitchingRoster(player, changed), 1300, []);
+        Check.Equal(1, player.Frames.Count(f => f.Opcode == 1300));
+        Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1241));
+        Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1242));
     }
 }
