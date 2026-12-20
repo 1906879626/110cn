@@ -112,18 +112,12 @@ public static partial class Client110BakalRaidModule
                     ? CurrentRaidOwner(raid, peer) : null;
         }
 
-        private bool IsCurrentEndingRecipient(RouteContext peer, BakalCardCompletion completion)
-        {
-            lock (_gate)
-                return peer.Session.Snapshot.Active && TryFindSessionRaidLocked(peer.Session.Id, out var raid)
-                    && ReferenceEquals(raid.CardCompletion, completion);
-        }
-
         private async ValueTask PublishInRoomMovieAndCampAsync(
             RouteContext peer, BakalCardCompletion completion, ushort sequence,
             byte[] area, byte[] town, CancellationToken token)
         {
-            bool Current() => IsCurrentEndingRecipient(peer, completion);
+            var selection = EndingOwner(peer, completion);
+            bool Current() => selection is not null && EndingOwner(peer, completion) == selection;
             if (!Current()) throw new OperationCanceledException("Ending recipient changed");
             foreach (var (opcode, body) in completion.MovieNotices)
             {

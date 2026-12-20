@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B489 Bakal in-room banner guard expires on reselect", () => CampBanner(true));
+        yield return ("110CN B489 Bakal in-room banner guard remains valid for its owner", () => CampBanner(false));
         yield return ("110CN B488 Bakal opening refused by queue can be replayed", () => OpenRefusal(true));
         yield return ("110CN B488 Bakal opening accepted by queue is not pending", () => OpenRefusal(false));
         yield return ("110CN B487 Bakal queued auction opening expires after reselection", () => OpenRecipients(true));

@@ -236,4 +236,25 @@ public static partial class Client110BakalRound2AuctionTests
             Check.True(!f.Raid.PendingEndingAuctionSessions.Contains(f.Anchor.Context.Session.Id));
         }
     }
+
+    private static async Task CampBanner(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var state = f.SetLastStrikeCompletion();
+        Func<bool>? guard = null;
+        var route = f.Anchor.Context with
+        {
+            SendCompletedAsync = (_, check, _) =>
+            {
+                guard = check;
+                throw new IOException("banner writer disconnected");
+            },
+            TrySendProjection = (_, _, _) => throw new InvalidOperationException("unexpected camp projection")
+        };
+        await Check.ThrowsAsync<IOException>(() => f.TeleportLastStrike(route, state));
+        Check.True(guard is not null && guard());
+        if (changed) await Reselect(f.Anchor);
+        Check.Equal(!changed, guard!());
+        Check.True(state.MovieRecipients.Count == 0 && state.CampReturned.Count == 0);
+    }
 }
