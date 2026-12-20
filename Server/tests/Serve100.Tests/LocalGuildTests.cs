@@ -80,6 +80,8 @@ internal static class LocalGuildTests
         yield return("110CN B250 guild my rank keeps active high scorers",()=>JoinedRank(true));
         yield return("110CN B251 guild recommendations omit a deleted guild before taking top rows",()=>Recommendations(false));
         yield return("110CN B251 guild recommendations retain an existing guild",()=>Recommendations(true));
+        yield return("110CN B252 guild first ranking query includes guild with no extension row",()=>DetachedRanking(false));
+        yield return("110CN B252 guild existing ranking entry appears once",()=>DetachedRanking(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -588,6 +590,33 @@ internal static class LocalGuildTests
         var handler = Client110GuildManageModule.Routes(player.Store, store, () => GuildNow).Single(r => r.Key.Opcode == 754).Value;
         await handler.HandleAsync(LocalGuildGrowthHostTests.Packet(754, 11, []), player.Context, default);
         Check.Equal(active ? 2 : 1, (int)player.Frames.Single().Body[1]);
+    }
+
+    private sealed class DetachedDirectory(bool exists) : IClient110GuildPersistence
+    {
+        public void Initialize(Func<Client110GuildPersistenceSnapshot> import) { }
+        public Client110GuildPersistenceSnapshot Read()
+        {
+            var state = new Client110GuildPersistenceSnapshot();
+            if (exists) Client110GuildStateStore.PrepareGuild(state, 7, GuildNow);
+            return state;
+        }
+        public T Mutate<T>(Func<Client110GuildPersistenceSnapshot, T> mutator) =>
+            throw new InvalidOperationException("A ranking read must not write guild data");
+    }
+
+    private static async Task DetachedRanking(bool exists)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var ext = new Client110GuildStateStore(persistence: new DetachedDirectory(exists));
+        var store = new SelectedGuildStore(player.Guild, directory: [7]);
+        var routes = Client110GuildSocialExtModule.Routes(ext, store, () => GuildNow).ToDictionary(r => r.Key.Opcode, r => r.Value);
+        await routes[1498].HandleAsync(LocalGuildGrowthHostTests.Packet(1498, 1, [0, 0]), player.Context, default);
+        Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Single().Body.AsSpan(1)));
+        await routes[1499].HandleAsync(LocalGuildGrowthHostTests.Packet(1499, 2, [0, 0, 1, 0]), player.Context, default);
+        Check.Equal(86, player.Frames.Last().Body.Length);
+        Check.Equal(7u, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Last().Body.AsSpan(6)));
     }
 
     private static Task Registration()

@@ -498,7 +498,8 @@ public sealed class Client110GuildStateStore
         }
     }
 
-    public T ReadAll<T>(DateTimeOffset now, Func<IReadOnlyDictionary<uint, Client110GuildRecord>, T> selector)
+    public T ReadAll<T>(DateTimeOffset now, Func<IReadOnlyDictionary<uint, Client110GuildRecord>, T> selector,
+        LocalGuildSnapshot? current = null)
     {
         if (_persistence is not null)
             return Select(_persistence.Read());
@@ -507,8 +508,12 @@ public sealed class Client110GuildStateStore
 
         T Select(Client110GuildPersistenceSnapshot snapshot)
         {
+            // A persistent Read returns a detached snapshot. Merge the current roster
+            // into this same read, never an earlier discarded copy.
+            if (current is not null)
+                PrepareGuild(snapshot, current.Id, now, current);
             foreach (var rec in snapshot.Guilds.Values)
-                AdvanceTimeLocked(rec, now);
+                if (rec.GuildId != current?.Id) AdvanceTimeLocked(rec, now);
             return selector(snapshot.Guilds);
         }
     }

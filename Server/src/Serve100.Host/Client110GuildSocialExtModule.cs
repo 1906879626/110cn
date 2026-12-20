@@ -105,7 +105,7 @@ public static class Client110GuildSocialExtModule
             },
             coreGuild);
 
-        var ranking = ComputeGlobalGuildRanking(extStore, resolvedNow, rankCategory: 0);
+        var ranking = ComputeGlobalGuildRanking(extStore, resolvedNow, rankCategory: 0, coreGuild);
         uint myRank = FindGuildRank(ranking, guildId);
 
         var frames = new List<(byte Class, ushort Opcode, byte[] Body)>(4)
@@ -308,9 +308,9 @@ public static class Client110GuildSocialExtModule
 
             DateTimeOffset now = clock();
             var coreGuild = await ReadCoreGuildSafeAsync(guilds, account, membership.Id, token);
-            EnsureCurrentGuildSynced(extStore, membership, coreGuild, now);
+            if (coreGuild is null) EnsureCurrentGuildSynced(extStore, membership, null, now);
 
-            var ranking = ComputeGlobalGuildRanking(extStore, now, rankCategory: 0);
+            var ranking = ComputeGlobalGuildRanking(extStore, now, rankCategory: 0, coreGuild);
             if (guilds is ILocalGuildPanelStore panelStore
                 && await ReadExistingGuildIdsSafeAsync(panelStore, account, token) is { } live)
                 ranking = FilterRanking(ranking, live);
@@ -347,17 +347,18 @@ public static class Client110GuildSocialExtModule
 
             DateTimeOffset now = clock();
             LocalAccountSnapshot? capturedAccount = null;
+            LocalGuildSnapshot? current = null;
             if (TryCaptureCharacter(context, out var account, out var character))
             {
                 capturedAccount = account;
                 if (character.Gameplay.Guild is { Id: > 0 } membership)
                 {
-                    var coreGuild = await ReadCoreGuildSafeAsync(guilds, account, membership.Id, token);
-                    EnsureCurrentGuildSynced(extStore, membership, coreGuild, now);
+                    current = await ReadCoreGuildSafeAsync(guilds, account, membership.Id, token);
+                    if (current is null) EnsureCurrentGuildSynced(extStore, membership, null, now);
                 }
             }
 
-            var ranking = ComputeGlobalGuildRanking(extStore, now, req.RankCategory);
+            var ranking = ComputeGlobalGuildRanking(extStore, now, req.RankCategory, current);
             if (ranking.Count > 0 && capturedAccount is not null && guilds is ILocalGuildPanelStore panelStore)
             {
                 var existingIds = await ReadExistingGuildIdsSafeAsync(panelStore, capturedAccount, token);
@@ -853,7 +854,7 @@ public static class Client110GuildSocialExtModule
     private static List<GuildRankRow> ComputeGlobalGuildRanking(
         Client110GuildStateStore extStore,
         DateTimeOffset now,
-        byte rankCategory)
+        byte rankCategory, LocalGuildSnapshot? current)
     {
         return extStore.ReadAll(now, records =>
         {
@@ -902,7 +903,7 @@ public static class Client110GuildSocialExtModule
             for (int i = 0; i < raw.Count; i++)
                 ranked.Add(raw[i] with { Rank = (uint)(i + 1) });
             return ranked;
-        });
+        }, current);
     }
 
     private static float ComputeGuildRankingScore(Client110GuildRecord rec, byte rankCategory)
