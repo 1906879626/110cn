@@ -354,4 +354,19 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(changed ? 0ul : 43ul, f.Raid.Members[0].CombatStats[0]);
         Check.Equal(changed ? 0 : 1, sent);
     }
+
+    private static async Task HeldReport(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        long now = f.Clock.GetUtcNow().ToUnixTimeSeconds();
+        f.HoldMember(1003, 2, changed ? now + 10 : now);
+        f.Raid.DisconnectedSlots.Values.Single().Member.CombatStats[0] = 87;
+        var notices = new List<(ushort Opcode, byte[] Body)>();
+        typeof(Coord).GetMethod("CompleteRaidAndOpenAuctionLocked", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(f.Coordinator, [f.Raid, notices, false]);
+        var body = notices.Single(x => x.Opcode == Packets.CombatReportResultNoticeOpcode).Body;
+        Check.Equal(1296, body.Length);
+        Check.Equal(changed ? 1003u : 0u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(216)));
+        Check.Equal(changed ? 87uL : 0uL, System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(body.AsSpan(228)));
+    }
 }

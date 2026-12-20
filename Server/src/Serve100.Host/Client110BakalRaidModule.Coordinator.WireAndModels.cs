@@ -119,12 +119,13 @@ public static partial class Client110BakalRaidModule
             return Client110BakalRaidPackets.BakalPartyInfoN2293(views);
         }
 
-        private static byte[] BuildCombatReportN2308(BakalRaidInstance raid)
+        private byte[] BuildCombatReportN2308(BakalRaidInstance raid)
         {
-            var entries = new Client110BakalCombatReportEntryView[Math.Min(raid.Members.Count, Client110BakalRaidPackets.CombatReportSlotCount)];
+            var participants = raid.GetRewardParticipants(_clock.GetUtcNow().ToUnixTimeSeconds());
+            var entries = new Client110BakalCombatReportEntryView[Math.Min(participants.Length, Client110BakalRaidPackets.CombatReportSlotCount)];
             for (int i = 0; i < entries.Length; i++)
             {
-                var m = raid.Members[i];
+                var m = participants[i];
                 entries[i] = new Client110BakalCombatReportEntryView(m.CharacterId, m.CombatStats);
             }
             return Client110BakalRaidPackets.CombatReportResultN2308(entries);
