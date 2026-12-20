@@ -740,9 +740,12 @@ public static partial class LocalClient110GrowthRules
             || target.Attributes.Amalgamation is not { Group: 0, SourceTemplateId: LocalAmalgamationCore.ScentTemplateId })
             throw new InvalidDataException("Legacy fusion reroll requires a weapon with a Siroco scent");
 
+        if (target.Location == 0 && !LocalItemQuickSlots.OpenInventory(target, before)
+            || LocalFixedExpirationPolicy.IsExpired(target, now))
+            throw new InvalidDataException("Fusion reroll target is inaccessible or expired");
         var mat = rows.SingleOrDefault(r => r.Location == 0 && r.Slot == cmd.MaterialSlot)
             ?? throw new InvalidDataException("Fusion reroll material is absent");
-        if (mat.Template.Kind != LocalItemKind.Stackable || mat.Count == 0 || mat.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(mat, now))
+        if (!UsableTicket(mat, before, now))
             throw new InvalidDataException("Fusion reroll material is unavailable");
 
         byte[] raw = target.Raw119.ToArray();

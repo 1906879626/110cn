@@ -16,6 +16,10 @@ public static class Client110EquipmentBookTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B303 scent reroll protects unopened weapon row", () => ScentAccess(41, 121, 0, 1));
+        yield return ("110CN B303 scent reroll cannot spend unopened material stack", () => ScentAccess(9, 153, 0, 1));
+        yield return ("110CN B303 scent reroll excludes expired weapons", () => ScentAccess(9, 121, 0, 0));
+        yield return ("110CN B303 scent reroll spends one material after expansion", () => ScentAccess(41, 153, 8, 1));
         yield return ("110CN B302 separating expired weapon cannot generate a new scent", () => SeparateDeadline(0));
         yield return ("110CN B302 separation returns one scent from an active weapon", () => SeparateDeadline(1));
         yield return ("110CN B301 fusion rejects expired receiver before charging", () => FusionDeadline(true, false));
@@ -1476,6 +1480,27 @@ public static class Client110EquipmentBookTests
             var after = Plan().Assets;
             Check.True(after.Gold == 0 && LocalItemRules.All(after).Single(row => row.Template.TemplateId == scent).Count == 1);
             Check.True(LocalItemRules.All(after).Single(row => row.InstanceId == target.InstanceId).Attributes.Amalgamation is null);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task ScentAccess(ushort slot, ushort material, ushort expansion, int secondsLeft)
+    {
+        const long now = 1_700_000_000;
+        var target = MakeEquip(101001101, 0, slot, LocalItemKind.Weapon, 12, 100,
+            fusion: new LocalAmalgamationState(LocalAmalgamationCore.ScentTemplateId), bakalOpt0: 1, bakalOpt1: 2);
+        target = target with { Attributes = target.Attributes with { ExpiresAt = now + secondsLeft } };
+        var account = ReadyAccount();
+        var before = MakeAssets(account, 0, target, MakeStack(10316031, material, 2)) with { BagExpansion = expansion };
+        LocalAssetsRules.Validate(before, account);
+        var cmd = new LocalClient110FusionRerollCommand(1, slot, 0, 0, material);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, cmd, new FakeGrowthCatalog(), now, 7);
+        if (expansion == 0) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var rows = LocalItemRules.All(Plan().Assets);
+            Check.Equal(1u, rows.Single(row => row.Slot == material).Count);
+            Check.Bytes([8, 1], rows.Single(row => row.InstanceId == target.InstanceId).Raw119.AsSpan(0x72, 2).ToArray());
         }
         return Task.CompletedTask;
     }
