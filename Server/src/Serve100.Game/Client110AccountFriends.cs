@@ -181,7 +181,8 @@ public static class Client110AccountFriendRules
             return (senderState, targetState, 18);
         if (senderState.Friends.Length >= MaxFriends)
             return (senderState, targetState, 4);
-        if (senderState.OutgoingRequests.Any(r => string.Equals(r.PeerAccount, targetAccount, StringComparison.Ordinal)))
+        if (senderState.OutgoingRequests.Any(r => string.Equals(r.PeerAccount, targetAccount, StringComparison.Ordinal))
+            || targetState.IncomingRequests.Any(r => r.PeerAccount == senderAccount))
             return (senderState, targetState, 20);
         if (senderState.OutgoingRequests.Length >= MaxRequests || targetState.IncomingRequests.Length >= MaxRequests)
             return (senderState, targetState, 95);
@@ -196,10 +197,8 @@ public static class Client110AccountFriendRules
         };
         var nextTarget = targetState with
         {
-            IncomingRequests = targetState.IncomingRequests
-                .Where(r => !string.Equals(r.PeerAccount, senderAccount, StringComparison.Ordinal))
-                .Append(new Client110AccountFriendRequestEntry(senderAccount, senderAdventureName, message, 0, "", expireAt) { RequestId = requestId })
-                .ToImmutableArray()
+            IncomingRequests = targetState.IncomingRequests.Add(
+                new Client110AccountFriendRequestEntry(senderAccount, senderAdventureName, message, 0, "", expireAt) { RequestId = requestId })
         };
         return (nextSender, nextTarget, 0);
     }

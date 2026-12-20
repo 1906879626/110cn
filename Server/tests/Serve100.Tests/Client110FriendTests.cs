@@ -11,6 +11,8 @@ internal static partial class Client110FriendTests
 {
     public static IEnumerable<(string Name, Func<Task> Run)> Cases()
     {
+        yield return ("110CN B367 social reissue is allowed at the exact orphan expiry", () => OrphanRequest(true));
+        yield return ("110CN B367 social reissue preserves the recipient side of an active orphan request", () => OrphanRequest(false));
         yield return ("110CN B366 social peer deletion preserves the matching original character name", () => DeletePublicName(false));
         yield return ("110CN B366 social peer deletion names the saved friend after a character switch", () => DeletePublicName(true));
         yield return ("110CN B365 social invitation can use a selected character as the public name", () => FriendPublicName(1431, true));
@@ -242,6 +244,21 @@ internal static partial class Client110FriendTests
         Check.Bytes(Client110AccountFriendPackets.DeleteNotice("Alpha"), received.Single().Body);
         Check.Bytes(Client110AccountFriendPackets.DeleteNotice("Beta"), frames.Last().Body);
         Check.True((await store.ReadAsync(receiver.Account, default)).Friends.IsEmpty);
+    }
+
+    private static Task OrphanRequest(bool expired)
+    {
+        var old = new Client110AccountFriendRequestEntry("a", "Alpha", "old", 0, "", expired ? 1000 : 1001)
+            { RequestId = Guid.NewGuid() };
+        var recipient = new Client110AccountFriendState { IncomingRequests = [old] };
+        var added = Client110AccountFriendRules.AddRequest(Client110AccountFriendState.Empty, recipient,
+            "a", "Alpha", "b", "Beta", "new", 1, "private", 1000);
+        Check.Equal((ushort)(expired ? 0 : 20), added.ErrorCode);
+        Check.Equal(expired ? 1 : 0, added.Sender.OutgoingRequests.Length);
+        var latest = added.Target.IncomingRequests.Single();
+        Check.Equal(expired ? "new" : "old", latest.Message);
+        Check.Equal(expired, latest.RequestId != old.RequestId);
+        return Task.CompletedTask;
     }
 
     private static async Task FriendLookupRace(ushort replacementId)
