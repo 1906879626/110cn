@@ -76,6 +76,8 @@ internal static class LocalGuildTests
         yield return("110CN B248 guild attendance detail preserves an unchanged member",()=>AttendanceName("Cinema"));
         yield return("110CN B249 guild ranking retains the first guild beyond page ten",()=>DirectoryRank(301));
         yield return("110CN B249 guild ranking retains the last guild on page ten",()=>DirectoryRank(300));
+        yield return("110CN B250 guild my rank skips disbanded high scorers",()=>JoinedRank(false));
+        yield return("110CN B250 guild my rank keeps active high scorers",()=>JoinedRank(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -562,6 +564,16 @@ internal static class LocalGuildTests
         var ack = player.Frames.Single().Body;
         Check.Equal(target, BinaryPrimitives.ReadUInt32LittleEndian(ack.AsSpan(6)));
         Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(ack.AsSpan(10)));
+    }
+
+    private static async Task JoinedRank(bool active)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var store = new SelectedGuildStore(player.Guild, directory: active ? [7, 8] : [7]);
+        player.Store.Mutate(8, GuildNow, rec => rec.Experience = 50000);
+        await WithRoster(player, store, 1498, [0, 0]);
+        Check.Equal(active ? 2u : 1u, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Single().Body.AsSpan(1)));
     }
 
     private static Task Registration()

@@ -311,6 +311,9 @@ public static class Client110GuildSocialExtModule
             EnsureCurrentGuildSynced(extStore, membership, coreGuild, now);
 
             var ranking = ComputeGlobalGuildRanking(extStore, now, rankCategory: 0);
+            if (guilds is ILocalGuildPanelStore panelStore
+                && await ReadExistingGuildIdsSafeAsync(panelStore, account, token) is { } live)
+                ranking = FilterRanking(ranking, live);
             uint myRank = FindGuildRank(ranking, membership.Id);
 
             await SendAckAsync(context, Client110GuildSocialExtPackets.JoinedGuildRankingOpcode, packet.Sequence,
@@ -360,10 +363,7 @@ public static class Client110GuildSocialExtModule
                 var existingIds = await ReadExistingGuildIdsSafeAsync(panelStore, capturedAccount, token);
                 if (existingIds is not null)
                 {
-                    ranking = ranking
-                        .Where(r => existingIds.Contains(r.GuildId))
-                        .Select((r, idx) => r with { Rank = (uint)(idx + 1) })
-                        .ToList();
+                    ranking = FilterRanking(ranking, existingIds);
                 }
             }
             ushort totalPages;
@@ -915,6 +915,10 @@ public static class Client110GuildSocialExtModule
         };
         return (float)Math.Clamp(rawScore, 0.0, 1_000_000_000.0);
     }
+
+    private static List<GuildRankRow> FilterRanking(IEnumerable<GuildRankRow> ranking, IReadOnlySet<uint> live)
+        => ranking.Where(row => live.Contains(row.GuildId))
+            .Select((row, index) => row with { Rank = (uint)(index + 1) }).ToList();
 
     private static uint FindGuildRank(IReadOnlyList<GuildRankRow> ranking, uint guildId)
     {
