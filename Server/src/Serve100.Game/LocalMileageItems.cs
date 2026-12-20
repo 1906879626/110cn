@@ -91,7 +91,8 @@ public sealed class LocalMileageItemExecutor(ILocalAssetsStore assetsStore,ILoca
                 LocalPreparedGameplayProof.Validate(write,account,before,plan.Character,plan.Assets);
                 var result=new LocalMileageItemOutcome(LocalMileageItemStatus.Used,write.ProposedAccount,write.ProposedAssets,true,
                     Replay:new(scene,request,write.ProposedAssets.Revision,write.ProposedAssets.AccountRevision));
-                return new("LocalMileageItem",Prepared:new LocalDungeonPreparedEffect(write,new("LocalMileageItem",result),Reject(LocalMileageItemStatus.PersistenceFailure,"Mileage item commit rolled back")));
+                return new("LocalMileageItem",Prepared:new Prepared(write,new("LocalMileageItem",result),
+                    Reject(LocalMileageItemStatus.PersistenceFailure,"Mileage item commit rolled back"),LocalFixedExpirationPolicy.EffectiveDeadline(source),clock));
             }
             catch{write.Dispose();throw;}
         }
@@ -99,5 +100,18 @@ public sealed class LocalMileageItemExecutor(ILocalAssetsStore assetsStore,ILoca
         catch(LocalEntryPersistenceException error){return Reject(LocalMileageItemStatus.PersistenceFailure,error.Phase);}
         catch(InvalidDataException error){return Reject(LocalMileageItemStatus.Rejected,error.Message);}
         catch(OverflowException){return Reject(LocalMileageItemStatus.Rejected,"Mileage exceeds its supported range");}
+    }
+    private sealed class Prepared(IPreparedLocalAssetsWrite write,CommandEffect success,CommandEffect failure,
+        long? expiry,Func<long>? clock):IPreparedCommandEffect
+    {
+        private int _disposed;
+        public CommandEffect Success=>success;
+        public CommandEffect? Commit()
+        {
+            if(expiry is {} end&&(clock?.Invoke()??DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())/1000>=end)
+            {Dispose();return failure;}
+            try{write.Commit();return null;}catch(LocalEntryPersistenceException){Dispose();return failure;}
+        }
+        public void Dispose(){if(Interlocked.Exchange(ref _disposed,1)==0)write.Dispose();}
     }
 }

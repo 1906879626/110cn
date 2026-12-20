@@ -9,6 +9,8 @@ internal static partial class LocalMileageTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B435 mileage box expires before the prepared credit can commit",()=>BoxBoundary(0));
+        yield return ("110CN B435 mileage box permits the final valid millisecond",()=>BoxBoundary(-1));
         yield return ("110CN B345 mileage conflicting offers across pages do not keep the first price",()=>MileagePages(true));
         yield return ("110CN B345 mileage matching offers across pages retain one product",()=>MileagePages(false));
         yield return ("110CN B344 mileage periodic limits cannot alias a lifetime counter or another SKU",()=>MileageAlias(true));
@@ -249,5 +251,47 @@ internal static partial class LocalMileageTests
         Check.Equal(10u,shop.Offers.Single(o=>o.Commodity==8102).MileagePrice);
         if(!changed)Check.Equal(80u,shop.Offers.Single(o=>o.Commodity==8101).MileagePrice);
         return Task.CompletedTask;
+    }
+    private sealed class MileageWrite:ILocalMileageStore,IPreparedLocalAssetsWrite
+    {
+        public LocalAccountSnapshot ProposedAccount {get;private set;}=null!;
+        public LocalAssetsSnapshot ProposedAssets {get;private set;}=null!;
+        public int Commits,Disposals;
+        public ValueTask<IPreparedLocalAssetsWrite> PrepareMileageItemAsync(LocalAccountSnapshot account,LocalAssetsSnapshot before,
+            LocalMileageItemPlan plan,CancellationToken token)
+        {
+            LocalMileageItemRules.ValidatePlan(account,before,plan);
+            ProposedAssets=plan.Assets with {Revision=before.Revision+1,AccountRevision=before.AccountRevision+1};
+            ProposedAccount=LocalAssetsRules.ProposedGameplayAccount(account,before,plan.Character,ProposedAssets);
+            return ValueTask.FromResult<IPreparedLocalAssetsWrite>(this);
+        }
+        public void Commit()=>Commits++;
+        public void Dispose()=>Disposals++;
+    }
+    private static async Task BoxBoundary(long offset)
+    {
+        const long end=2_000_000_000;
+        long now=end*1000-2000;
+        var template=CashCouponPurchaseTests.Template(820201) with {ResourceExpiration=end};
+        var grant=LocalGiftBoxRules.Grant(template,2,DateTimeOffset.FromUnixTimeMilliseconds(now));
+        var item=new LocalItemAsset(Guid.NewGuid(),template,2,0,65,grant.Attributes,grant.Raw119,[]);
+        var user=LocalPlayerTradeTests.Participant(1,"local",100,item);
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(user.Account,user.Assets!);
+        var write=new MileageWrite();
+        var executor=new LocalMileageItemExecutor(store,write,new MileageItems(new(template,600,["village"])),new Towns(),new FoundationExecutor(),()=>now);
+        var states=ImmutableDictionary<Type,IModuleState>.Empty.Add(typeof(LocalAccountSnapshot),user.Account).Add(typeof(LocalAssetsSnapshot),user.Assets!);
+        var effect=await executor.ExecuteAsync(new LocalMileageItemCommand(1,65,0),new(user.Account.OwnerGuid,new(true,0,null,states)),default);
+        using(var prepared=effect.Prepared)
+        {
+            Check.True(prepared is not null);
+            now=end*1000+offset;
+            var failure=prepared!.Commit();
+            if(offset==0)Check.True(failure?.Outcome is LocalMileageItemOutcome {Result:LocalMileageItemStatus.PersistenceFailure,Apply:false});
+            else {Check.True(failure is null);Check.Equal(600,write.ProposedAssets.Mileage.Balance);}
+        }
+        Check.Equal(offset==0?0:1,write.Commits);
+        Check.Equal(1,write.Disposals);
+        Check.Equal(2u,user.Assets!.Items.Single().Count);
     }
 }
