@@ -74,6 +74,9 @@ public static class LocalRubyCurse
             if(input.Advance is {} advance&&(advance.Policy!=LocalRubyRoutes.Policy||advance.First!=input.Floor||advance.Last<input.Floor||advance.Last>60
                 ||advance.Last-input.Floor>3||advance.Boxes.IsDefault||advance.Boxes.Length>2||!ValidNext(input.Dungeon,advance)))
                 throw new InvalidDataException("Ruby frozen transition is invalid");
+            if(input.Advance is {} route&&!LocalRubyRoutes.Hidden(input.Dungeon)
+                &&(route.Last>((route.First+4)/5)*5||route.Boxes.Length!=(route.Last%5==0?1:0)))
+                throw new InvalidDataException("Ruby jump bypassed a checkpoint or lost its box entitlement");
             if(LocalRubyRoutes.Hidden(input.Dungeon))
             {
                 if(entry.FromClear is null||!assets.Receipts.TryGetValue(entry.FromClear,out var previous)

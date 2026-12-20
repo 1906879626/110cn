@@ -45,6 +45,9 @@ internal static class RubyExtensionTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B263 Ruby jump cannot bypass the fifth-floor checkpoint",()=>RubyCheckpoint(6,false));
+        yield return ("110CN B263 Ruby a completed checkpoint requires its box",()=>RubyCheckpoint(5,false));
+        yield return ("110CN B263 Ruby landing on a checkpoint grants one visible box",()=>RubyCheckpoint(5,true));
         yield return ("110CN B262 Ruby a frozen link cannot leap from first to tenth floor",()=>RubyNext(9709,false));
         yield return ("110CN B262 Ruby a valid link continues from the selection entrance",()=>RubyNext(9701,true));
         yield return ("110CN B261 Ruby retired choice rejects treasure queries",()=>RetiredRuby(false));
@@ -53,6 +56,17 @@ internal static class RubyExtensionTests
         yield return("Ruby treasure native1875 payload and1738 list preserve independent bounds and sentinels",Wire);
         yield return("Ruby composition materials quality and native result list use independent exact vectors",CompoundWire);
     }
+    private static Task RubyCheckpoint(byte last,bool box)
+    {
+        var history=RubyHistory(4,clear=>clear.Floor==4?clear with
+        {
+            Advance=clear.Advance! with {Last=last,Next=LocalRubyCurse.Ids[last],Boxes=box?[LocalRubyTreasure.BoxIds[0]]:[]}
+        }:clear);
+        if(box)Check.Equal(LocalRubyTreasure.BoxIds[0],LocalRubyTreasure.Read(history,RubyTime).Boxes.Single());
+        else Check.Throws<InvalidDataException>(()=>LocalRubyTreasure.Read(history,RubyTime));
+        return Task.CompletedTask;
+    }
+
     private static readonly DateTimeOffset RubyTime=new(2026,11,27,12,0,0,TimeSpan.FromHours(8));
     private static LocalAssetsSnapshot RubyHistory(int count,Func<LocalRubyClear,LocalRubyClear>? change=null)
     {
