@@ -39,8 +39,64 @@ internal static class AbaddonTests
     internal static LocalDungeonCatalog Catalog()=>Prepared.Value;
     internal static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return("110CN B279 Abaddon selected prison enters without a retired prerequisite",()=>PrisonEntry(true,false));
+        yield return("110CN B279 Abaddon classic mode still checks the prerequisite",()=>PrisonEntry(false,false));
+        yield return("110CN B279 Abaddon qualified classic character keeps the free first prison",()=>PrisonEntry(false,true));
         yield return("Abaddon independent resource qualification warp and native character-list vectors",Resources);
     }
+
+    private sealed class PrisonRoute(LocalDungeonDefinition definition):ILocalTownRoutes,ILocalDungeonCatalog
+    {
+        public bool IsRoom(ushort town,ushort area)=>false;
+        public bool AllowsPosition(ushort town,ushort area,byte level,ushort x,ushort y)=>true;
+        public bool AllowsTransition(LocalTownPoint from,LocalTownPoint to,byte level)=>false;
+        public LocalTownPoint? RoomExit(ushort town,ushort area,byte level)=>null;
+        public int? DungeonGate(ushort town,ushort area)=>LocalAbaddonRules.Gate;
+        public ImmutableArray<uint> Available(int gate,byte level)=>[definition.Id];
+        public LocalDungeonDefinition? Get(int gate,uint id,byte level)=>id==definition.Id?definition:null;
+    }
+    private sealed class PrisonStore(ILocalAssetsStore inner):ILocalAssetsStore
+    {
+        public Task<ImmutableArray<LocalAbaddonHistory>> ReadAbaddonHistoryAsync(LocalAccountSnapshot expected,CancellationToken token)
+            =>Task.FromResult<ImmutableArray<LocalAbaddonHistory>>([new(expected.Selected!.Id,"Runner",ImmutableDictionary<string,LocalRewardReceipt>.Empty)]);
+        public Task<LocalAssetsSnapshot> ReadAssetsAsync(LocalAccountSnapshot expected,CancellationToken token)
+            =>inner.ReadAssetsAsync(expected,token);
+        public ValueTask<IPreparedLocalAssetsWrite> PrepareAssetsAsync(LocalAccountSnapshot expected,LocalAssetsSnapshot before,LocalAssetsSnapshot next,CancellationToken token)
+            =>inner.PrepareAssetsAsync(expected,before,next,token);
+        public ValueTask<IPreparedLocalAssetsWrite> PrepareGameplayChangeAsync(LocalAccountSnapshot expected,LocalAssetsSnapshot before,LocalCharacter character,LocalAssetsSnapshot next,CancellationToken token)
+            =>inner.PrepareGameplayChangeAsync(expected,before,character,next,token);
+    }
+    private static CommandContext PrisonContext(LocalAccountSnapshot account,LocalAssetsSnapshot assets,LocalDungeonState run)
+        =>new(account.OwnerGuid,new(true,0,null,new IModuleState[]{account,assets,run}.ToImmutableDictionary(row=>row.GetType())));
+    private static async Task<LocalDungeonOutcome> EnterPrison(bool bridge,bool quest)
+    {
+        var template=new LocalEntryTests.SyntheticTemplates().Get(0)!;
+        var quests=LocalQuestState.Empty;
+        if(quest)quests=quests with {Cleared=quests.Cleared.Add(6071,1)};
+        var player=new LocalCharacter(1,0,"Runner",0,110,1,1,template.Stats,75,0,500,210,5,0,template.SourceHash)
+            {Gameplay=new([],new(0,13,0,0,156,156,LocalProgressionRules.DayKey(DateTimeOffset.UtcNow),100,80),quests,true)};
+        var account=new LocalAccountSnapshot(LocalAccountSnapshot.LocalAccount,Guid.NewGuid(),1,LocalEntryPhase.TownReady,[player],player);
+        var assets=new LocalAssetsSnapshot(account.OwnerGuid,account.Epoch,player.Id,player.Revision,[]);
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(account,assets);
+        var definition=Catalog().PreparedDefinitions().Single(d=>d.Id==100000157);
+        var routes=new PrisonRoute(definition);
+        var run=new LocalDungeonState(account.OwnerGuid,account.Epoch,player.Id,LocalDungeonPhase.Selecting,LocalAbaddonRules.Gate,[definition.Id]);
+        var executor=new LocalDungeonExecutor(store,routes,routes,new FoundationExecutor(),new PrisonStore(store),
+            clientDelegatedCombat:true,client110Fame:bridge?(_,_,_)=>0u:null);
+        var effect=await executor.ExecuteAsync(new LocalDungeonEnterCommand(definition.Id,true,0),PrisonContext(account,assets,run),default);
+        using var write=effect.Prepared;
+        if(write is not null)Check.True(write.Commit() is null);
+        return (LocalDungeonOutcome)(write?.Success??effect).Outcome!;
+    }
+    private static async Task PrisonEntry(bool bridge,bool quest)
+    {
+        var outcome=await EnterPrison(bridge,quest);
+        Check.Equal(bridge||quest?LocalDungeonStatus.EntryStarted:LocalDungeonStatus.Rejected,outcome.Result);
+        if(bridge||quest)Check.Equal((ushort)0,outcome.Run.AbaddonEntry!.Fatigue);
+        else Check.True(!outcome.Apply);
+    }
+
     internal static IEnumerable<(string,Func<Task>)> MySqlCases()
     {
         yield return("Abaddon five prisons durable admission shared first fatigue clear progress and free timed revival",LocalDungeonSettlementTests.AbaddonLifecycle);

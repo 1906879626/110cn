@@ -145,9 +145,9 @@ public static class LocalAbaddonRules
         return day;
     }
     public static LocalAbaddonEntry Plan(LocalAccountSnapshot account,LocalAssetsSnapshot assets,LocalDungeonState run,
-        ImmutableArray<LocalAbaddonHistory> history,DateTimeOffset now)
+        ImmutableArray<LocalAbaddonHistory> history,DateTimeOffset now,bool isClient110=false)
     {
-        if(!assets.Current(account)||!Allowed(account.Selected!,run.Definition!.Id)||run.Gate!=Gate||history.IsDefault
+        if(!assets.Current(account)||!Allowed(account.Selected!,run.Definition!.Id,isClient110)||run.Gate!=Gate||history.IsDefault
             ||history.Count(row=>row.Character==assets.CharacterId)!=1)throw new InvalidDataException("Abaddon admission qualification is absent");
         long day=Day(history,now);var profiles=history.Select(row=>Progress(row,day)).ToArray();var self=profiles.Single(row=>row.Character==assets.CharacterId);
         if(First(run.Definition.Id)&&!self.Registered&&profiles.Count(row=>row.Registered)>=3)
