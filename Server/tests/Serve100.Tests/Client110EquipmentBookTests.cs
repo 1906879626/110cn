@@ -16,6 +16,8 @@ public static class Client110EquipmentBookTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B233 carving cannot overwrite unidentified amplification on the recipient", () => CarvingAmplification(true));
+        yield return ("110CN B233 carving transfers purified amplification and charges once", () => CarvingAmplification(false));
         yield return ("110CN portable texture voucher expiry policy, strict original level cap, substitute soul material, Group 6 fusion armor & BS=16 C1538",
             TextureFixAndOriginalLevelCap);
         yield return ("110CN C2134 Seon 105->110 equipment upgrade preserves crafting/options/fusion & enforces Lv80 exp",
@@ -1231,6 +1233,26 @@ public static class Client110EquipmentBookTests
         Check.Equal(110, craft.FindPortableDevice(10336747u)!.MaximumTargetLevel);
         Check.Equal(110, craft.FindPortableDevice(490034081u)!.MaximumTargetLevel);
         Check.True(craft.QuoteTexture(0).Substitutions.Any(s => s.ReplaceMaterialId == 10099775u && s.ReplaceCount == 1));
+        return Task.CompletedTask;
+    }
+
+    private static Task CarvingAmplification(bool unidentified)
+    {
+        var account = ReadyAccount();
+        var source = MakeEquip(100050882, 0, 9, LocalItemKind.Equipment, 14, 100, reinforce: 11, ampType: 1, ampVal: 12);
+        var target = MakeEquip(100051198, 0, 10, LocalItemKind.Equipment, 14, 105, ampType: unidentified ? (byte)0x80 : (byte)0);
+        var before = MakeAssets(account, 50_000, source, target);
+        var command = new LocalClient110CarvingOrFusionUpgradeCommand(1, 0, 9, 100050882, 10, 100051198,
+            1, 1, 1, 0, 0, 0, -1);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, command, new FakeGrowthCatalog(), 1_700_000_000, 1);
+        if (unidentified) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var result = Plan().Assets;
+            Check.Equal(25_000L, result.Gold);
+            var moved = result.Items.Single(row => row.InstanceId == target.InstanceId).Attributes;
+            Check.True(moved.AmplificationType == 1 && moved.AmplificationValue == 12 && moved.Reinforcement == 11);
+        }
         return Task.CompletedTask;
     }
 }

@@ -276,6 +276,8 @@ public static partial class LocalClient110GrowthRules
             throw new InvalidDataException("Carving equipment template changed");
         if (donor.InstanceId == target.InstanceId || donor.Attributes.Locked || target.Attributes.Locked)
             throw NativeError(214, "Carving equipment is locked or identical");
+        if (donor.Attributes.HasUnidentifiedAmplification || target.Attributes.HasUnidentifiedAmplification)
+            throw new InvalidDataException("Carving requires identified amplification on both items");
         if (donor.Template.Kind != target.Template.Kind || donor.Template.WornSlot != target.Template.WornSlot)
             throw new InvalidDataException("Carving requires same-part equipment");
 
