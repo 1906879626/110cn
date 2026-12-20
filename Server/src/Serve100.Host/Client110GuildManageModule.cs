@@ -416,7 +416,7 @@ public static class Client110GuildManageModule
             }
 
             string trimmed = rawName.Trim();
-            if (grade is < 1 or > 5 || !IsValidCp936Text(trimmed, minBytes: 1, maxBytes: 24))
+            if (grade is < 1 or > 5 || !IsValidCp936Text(trimmed, minBytes: 1, maxBytes: 23))
             {
                 await SendAckAsync(context, packet, Client110GuildManagePackets.Rejected(0), token);
                 return new("Client110GuildGradeNameInvalid", $"Invalid grade={grade} or name");

@@ -45,6 +45,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B467 guild queued login survives ordinary movement", () => QueuedLogin(false));
         yield return ("110CN B468 guild reconnected member suppresses a queued logout", () => QueuedLogout(true));
         yield return ("110CN B468 guild another character does not cancel the logout", () => QueuedLogout(false));
+        yield return ("110CN B469 guild grade name exceeding the display field is not stored", () => GradeWidth(true));
+        yield return ("110CN B469 guild grade name fits the full available payload", () => GradeWidth(false));
     }
 
     private static void ChangeAfterFirstFrame(GuildClient player, bool switchActor)
@@ -324,5 +326,18 @@ internal static partial class LocalGuildTests
             await player.Select(player.Account with { Selected = next, Characters = [next] });
         }
         Check.Equal(!changed, guards.Single()());
+    }
+
+    private static async Task GradeWidth(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var initial = player.Store.Read(7, GuildNow, rec => rec.GradeNames[3]);
+        string name = new('X', changed ? 24 : 23);
+        byte[] text = System.Text.Encoding.ASCII.GetBytes(name);
+        await Manage(player, player.Guild, 741, new PacketWriter().U8(3).Block(text).Bytes());
+        Check.Equal(!changed, player.Frames.Single(f => f.Opcode == 741).Body[0] == 1);
+        Check.Equal(changed ? initial : name, player.Store.Read(7, GuildNow, rec => rec.GradeNames[3]));
+        if (!changed) Check.True(player.Frames.Single(f => f.Opcode == 70).Body.AsSpan().IndexOf(text) >= 0);
     }
 }
