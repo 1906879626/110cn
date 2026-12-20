@@ -158,6 +158,8 @@ public static class LocalPlayerMailRules
                 || sourceLocation==0 && !LocalItemQuickSlots.OpenInventory(row,before)
                 || row.Template.Kind!=LocalItemKind.Stackable && input.Count!=1)
                 throw Reject(LocalPlayerMailError.InvalidAttachment,"Player mail source differs from the complete held instance");
+            if(row.Attributes.TradeState is {BoundByWear:true})
+                throw Reject(LocalPlayerMailError.NotTradable,"Equipment bound to its wearer cannot leave that character by mail");
             if(row.Attributes.Locked)throw Reject(LocalPlayerMailError.ItemLocked,"Player mail source is locked");
             if(LocalFixedExpirationPolicy.IsExpired(row,now))
                 throw Reject(LocalPlayerMailError.ExpiredItem,"Expired assets cannot be mailed");

@@ -11,6 +11,8 @@ internal static partial class PlayerMailTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B336 mail keeps wear bound gear with its actual character",()=>WearBinding(true));
+        yield return ("110CN B336 mail distinguishes ordinary account binding from wear binding",()=>WearBinding(false));
         yield return("110CN B40 mail merges consumables before retaining the remainder in the first free quick slot",QuickSlotRemainder);
         yield return("110CN B40 mail accepts the last quick slot with a full page and falls back only within unlocked slots",QuickSlotCapacity);
         yield return("110CN B40 mail keeps materials and dedicated inventories out of new quick stacks",QuickSlotIsolation);
@@ -597,4 +599,27 @@ internal static partial class PlayerMailTests
     }
     private sealed class Templates(LocalItemTemplate template) : ILocalItemTemplates
     {public LocalItemTemplate? Get(uint id)=>id==template.TemplateId?template:null;}
+    private static (LocalAccountSnapshot Account,LocalAssetsSnapshot Assets,LocalPlayerMailSendCommand Request) MailSource(LocalItemAsset source)
+    {
+        var first=LocalPlayerTradeTests.Participant(1,"local",100000);
+        var sender=first.Account.Selected!;
+        var peer=sender with {Id=2,Name="Other",StorageSlot=1};
+        var account=first.Account with {Characters=[sender,peer]};
+        var assets=LocalItemRules.WithItems(first.Assets!,[source]);
+        LocalAssetsRules.Validate(assets,account);
+        return (account,assets,new(10,peer.Name,0,[new(0,source.Slot,source.Template.TemplateId,source.Count)],"item"));
+    }
+
+    private static Task WearBinding(bool worn)
+    {
+        var template=Weapon with {PvfGiftItem=true,AccountAfterFirstTrade=true,TradePolicy=new(1,true,Weapon.ResourceHash)};
+        var state=new LocalItemTradeState(1,1,true,template.ResourceHash){BoundByWear=worn};
+        var row=new LocalItemAsset(Guid.NewGuid(),template,1,0,9,new(100,1){TradeState=state},ImmutableArray.CreateRange(new byte[119]),[]);
+        var f=MailSource(row);
+        var policy=new LocalPlayerTradeTests.Policy{Prepared=template,Rule=LocalMailAttachmentRule.TradeLimit,AllowClient110ExtendedMail=true};
+        LocalPlayerMailPlan SendItem()=>LocalPlayerMailRules.Plan(f.Account,f.Assets,f.Request,policy,1770000000,Guid.NewGuid());
+        if(worn)Check.Throws<LocalPlayerMailRejectedException>(()=>SendItem());
+        else Check.True(LocalItemRules.Same(row,SendItem().Recipient.Gameplay.Mailbox.Mails.Single().Attachments.Single().Asset));
+        return Task.CompletedTask;
+    }
 }
