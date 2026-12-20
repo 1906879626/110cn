@@ -11,6 +11,8 @@ internal static partial class PlayerMailTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B339 mail same account gold waits across the daily reset without committing",()=>MailCommit(false,true));
+        yield return ("110CN B339 mail same account gold commits during the original day",()=>MailCommit(false,false));
         yield return ("110CN B338 mail rejects an active timed stack with a missing native deadline",()=>MailDeadline(false));
         yield return ("110CN B338 mail preserves matching timed stack expiry",()=>MailDeadline(true));
         yield return ("110CN B337 mail rejects stale sealed transfer policy even before the first trade",()=>SealedPolicy(true));
@@ -666,5 +668,58 @@ internal static partial class PlayerMailTests
         if(!complete)Check.Throws<LocalPlayerMailRejectedException>(()=>SendItem());
         else Check.True(LocalItemRules.Same(row,SendItem().Recipient.Gameplay.Mailbox.Mails.Single().Attachments.Single().Asset));
         return Task.CompletedTask;
+    }
+    private sealed class MailClock(DateTimeOffset at):TimeProvider
+    {
+        public DateTimeOffset Now=at;
+        public override DateTimeOffset GetUtcNow()=>Now;
+    }
+
+    // Whole-stack delivery needs no UID allocation. Keep the prepare/commit
+    // boundary explicit so the clock moves only after both revisions are ready.
+    private sealed class WaitingMail(LocalAccountSnapshot account,LocalAssetsSnapshot assets):ILocalPlayerMailStore,IPreparedLocalAssetsWrite
+    {
+        public LocalAccountSnapshot ProposedAccount {get;private set;}=account;
+        public LocalAssetsSnapshot ProposedAssets {get;private set;}=assets;
+        public int Commits,Disposals;
+        public Task<LocalPlayerMailContext> ReadPlayerMailContextAsync(LocalAccountSnapshot expected,CancellationToken token)
+            =>Task.FromResult(new LocalPlayerMailContext(ProposedAccount,ProposedAssets));
+        public ValueTask<IPreparedLocalAssetsWrite> PreparePlayerMailAsync(LocalAccountSnapshot expected,
+            LocalAssetsSnapshot before,LocalPlayerMailPlan plan,CancellationToken token)
+        {
+            ProposedAssets=plan.Assets with {Revision=before.Revision+1};
+            var next=LocalAssetsRules.ProposedGameplayAccount(expected,before,plan.Sender,ProposedAssets);
+            ProposedAccount=next with {Characters=next.Characters.Select(c=>c.Id==plan.Recipient.Id
+                ?plan.Recipient with {Revision=plan.Recipient.Revision+1}:c).ToImmutableArray()};
+            return ValueTask.FromResult<IPreparedLocalAssetsWrite>(this);
+        }
+        public void Commit()=>Commits++;
+        public void Dispose()=>Disposals++;
+    }
+
+    private static async Task MailCommit(bool timed,bool crosses)
+    {
+        var start=new DateTimeOffset(2036,2,1,timed?4:5,59,58,TimeSpan.FromHours(8));
+        var clock=new MailClock(start);
+        var row=timed?TimedStack(start.ToUnixTimeSeconds()+2):LocalPlayerTradeTests.Item(2);
+        var f=MailSource(row);
+        var store=new WaitingMail(f.Account,f.Assets);
+        var executor=new LocalPlayerMailExecutor(store,new Policy{Timed=timed},new Inner(),clock);
+        var states=ImmutableDictionary<Type,IModuleState>.Empty.Add(typeof(LocalAccountSnapshot),f.Account)
+            .Add(typeof(LocalAssetsSnapshot),f.Assets);
+        var command=timed?f.Request:f.Request with {Gold=100,Attachments=[]};
+        var pending=await executor.ExecuteAsync(command,new(f.Account.OwnerGuid,new(true,0,null,states)),default);
+        using(var write=pending.Prepared)
+        {
+            Check.True(write is not null);
+            clock.Now=start.AddSeconds(crosses?2:1);
+            var outcome=write!.Commit();
+            if(crosses)Check.True(outcome?.Outcome is LocalPlayerMailOutcome {Result:LocalPlayerMailStatus.PersistenceFailure,Apply:false});
+            else Check.True(outcome is null);
+        }
+        Check.Equal(crosses?0:1,store.Commits);
+        Check.Equal(1,store.Disposals);
+        Check.True(f.Account.Characters[1].Gameplay.Mailbox.Mails.IsEmpty);
+        Check.Equal(100000L,f.Assets.Gold);
     }
 }

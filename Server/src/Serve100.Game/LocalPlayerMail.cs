@@ -370,7 +370,7 @@ public sealed class LocalPlayerMailExecutor(ILocalPlayerMailStore store,ILocalPl
             long now=(clock??TimeProvider.System).GetUtcNow().ToUnixTimeSeconds();
             var plan=LocalPlayerMailRules.Plan(durable.Account,before,send,policy,now,Guid.NewGuid());
             var write=await store.PreparePlayerMailAsync(account,before,plan,token);
-            try{return new("LocalPlayerMail",Prepared:new Prepared(write,account,before,plan,request));}
+            try{return new("LocalPlayerMail",Prepared:new Prepared(write,account,before,plan,request,clock??TimeProvider.System));}
             catch{write.Dispose();throw;}
         }
         catch(LocalPlayerMailRejectedException ex){return Failure(LocalPlayerMailStatus.Rejected,ex.Error,ex.Message);}
@@ -382,9 +382,13 @@ public sealed class LocalPlayerMailExecutor(ILocalPlayerMailStore store,ILocalPl
     private sealed class Prepared : IPreparedCommandEffect
     {
         private readonly IPreparedLocalAssetsWrite _write;private readonly CommandEffect _failure;private int _disposed;
+        private readonly TimeProvider _clock;
+        private readonly int? _goldDay;
         public CommandEffect Success { get; }
-        public Prepared(IPreparedLocalAssetsWrite write,LocalAccountSnapshot account,LocalAssetsSnapshot before,LocalPlayerMailPlan plan,string request)
+        public Prepared(IPreparedLocalAssetsWrite write,LocalAccountSnapshot account,LocalAssetsSnapshot before,LocalPlayerMailPlan plan,string request,TimeProvider time)
         {
+            _clock=time;
+            _goldDay=plan.Request.Gold>0?LocalPlayerMailRules.DayId(plan.PlannedAt):null;
             _write=write;LocalPlayerMailValidation.ValidatePrepared(account,before,plan,write.ProposedAccount,write.ProposedAssets);
             var recipient=write.ProposedAccount.Characters.Single(c=>c.Id==plan.Recipient.Id);
             var result=new LocalPlayerMailOutcome(LocalPlayerMailStatus.Sent,write.ProposedAccount,write.ProposedAssets,recipient,plan.MailId,plan.Fee,Apply:true);
@@ -392,7 +396,15 @@ public sealed class LocalPlayerMailExecutor(ILocalPlayerMailStore store,ILocalPl
             Success=new("LocalPlayerMail",result with {Replay=replay});
             _failure=new("LocalPlayerMail",new LocalPlayerMailOutcome(LocalPlayerMailStatus.PersistenceFailure,account,before,Reason:"Commit",Error:LocalPlayerMailError.PersistenceFailure));
         }
-        public CommandEffect? Commit(){try{_write.Commit();return null;}catch(LocalEntryPersistenceException){Dispose();return _failure;}}
+        public CommandEffect? Commit()
+        {
+            if(_goldDay is {} day&&day!=LocalPlayerMailRules.DayId(_clock.GetUtcNow().ToUnixTimeSeconds()))
+            {
+                Dispose();return _failure;
+            }
+            try{_write.Commit();return null;}
+            catch(LocalEntryPersistenceException){Dispose();return _failure;}
+        }
         public void Dispose(){if(Interlocked.Exchange(ref _disposed,1)==0)_write.Dispose();}
     }
 }
