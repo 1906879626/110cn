@@ -16,6 +16,9 @@ public static class Client110EquipmentBookTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B238 Bakal furnace cannot open options in a closed bag row", () => DragonFurnaceAccess(0, 1_700_000_001));
+        yield return ("110CN B238 Bakal furnace rejects an expired weapon before spending cube", () => DragonFurnaceAccess(8, 1_700_000_000));
+        yield return ("110CN B238 Bakal furnace opens the third option after expansion", () => DragonFurnaceAccess(8, 1_700_000_001));
         yield return ("110CN B237 legacy fusion reroll cannot write weapon options onto armor", () => ScentRollTarget(false));
         yield return ("110CN B237 legacy fusion reroll accepts a weapon carrying a scent", () => ScentRollTarget(true));
         yield return ("110CN B236 fusion cannot consume a donor carrying another film", () => FusionDonorFilm(true));
@@ -1347,6 +1350,24 @@ public static class Client110EquipmentBookTests
             var rows = LocalItemRules.All(Plan().Assets);
             Check.Equal(9u, rows.Single(row => row.Slot == 121).Count);
             Check.Bytes([8, 1], rows.Single(row => row.InstanceId == target.InstanceId).Raw119.AsSpan(0x72, 2).ToArray());
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task DragonFurnaceAccess(ushort expansion, long deadline)
+    {
+        var weapon = MakeEquip(101001067, 0, 41, LocalItemKind.Weapon, 12, 105, bakalOpt0: 1, bakalOpt1: 2);
+        weapon = weapon with { Attributes = weapon.Attributes with { ExpiresAt = deadline } };
+        var account = ReadyAccount();
+        var before = MakeAssets(account, 0, weapon, MakeStack(10343706, 124, 2)) with { BagExpansion = expansion };
+        var request = new LocalClient110BakalWeaponFlameRollCommand(1, 0, 41, 124);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, DragonCatalog(), 1_700_000_000, 1);
+        if (expansion == 0 || deadline == 1_700_000_000) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var rows = LocalItemRules.All(Plan().Assets);
+            Check.True(rows.Single(row => row.InstanceId == weapon.InstanceId).Raw119[0x74] > 0);
+            Check.Equal(1u, rows.Single(row => row.Slot == 124).Count);
         }
         return Task.CompletedTask;
     }

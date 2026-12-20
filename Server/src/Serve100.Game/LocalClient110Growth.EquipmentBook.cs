@@ -739,6 +739,18 @@ public static partial class LocalClient110GrowthRules
 
     // ======================== 5. 巴卡尔融合武器全系统 (C2074 / C2075 / C2091 / C2092 / C1903) ========================
 
+    private static void RequireBakalWeapon(
+        LocalItemAsset target, LocalAssetsSnapshot before, Client110BakalWeaponRules rules, long now)
+    {
+        if (target.Attributes.Locked)
+            throw NativeError(214, "Bakal weapon is locked");
+        if (!IsBakalWeaponTarget(target, rules))
+            throw new InvalidDataException("Target item is neither a Bakal fusion weapon nor fused with one");
+        if (target.Location == 0 && !LocalItemQuickSlots.OpenInventory(target, before)
+            || LocalFixedExpirationPolicy.IsExpired(target, now))
+            throw new InvalidDataException("Bakal weapon is unavailable for option changes");
+    }
+
     private static bool IsBakalWeaponTarget(LocalItemAsset row, Client110BakalWeaponRules rules)
     {
         if (row.Template.Kind != LocalItemKind.Weapon || row.Count != 1)
@@ -903,13 +915,7 @@ public static partial class LocalClient110GrowthRules
             ?? throw new InvalidDataException("Bakal weapon target is absent");
         if (cmd.TargetItemId != 0 && target.Template.TemplateId != cmd.TargetItemId)
             throw new InvalidDataException("Bakal weapon template mismatch");
-        if (target.Attributes.Locked)
-            throw NativeError(214, "Bakal weapon is locked");
-        if (!IsBakalWeaponTarget(target, rules))
-            throw new InvalidDataException("Target item is neither a Bakal fusion weapon nor fused with one");
-        if (target.Location == 0 && !LocalItemQuickSlots.OpenInventory(target, before)
-            || LocalFixedExpirationPolicy.IsExpired(target, now))
-            throw new InvalidDataException("Bakal weapon is unavailable for option changes");
+        RequireBakalWeapon(target, before, rules, now);
 
         var (opt0, opt1, opt2) = ReadBakalOptions(target, catalog);
         if (cmd.NewOptionId == (cmd.OptionIndex == 0 ? opt0 : opt1))
@@ -956,10 +962,7 @@ public static partial class LocalClient110GrowthRules
         var rows = LocalItemRules.All(before);
         var weapon = rows.SingleOrDefault(r => r.Location == cmd.TargetList && r.Slot == cmd.WeaponSlot)
             ?? throw new InvalidDataException("Bakal flame roll weapon is absent");
-        if (weapon.Attributes.Locked)
-            throw NativeError(214, "Bakal weapon is locked");
-        if (!IsBakalWeaponTarget(weapon, rules))
-            throw new InvalidDataException("Target item is not a Bakal fusion weapon");
+        RequireBakalWeapon(weapon, before, rules, now);
 
         var cube = rows.SingleOrDefault(r => r.Location == 0 && r.Slot == cmd.CubeSlot)
             ?? throw new InvalidDataException("Bakal flame roll cube is absent");
@@ -1030,10 +1033,7 @@ public static partial class LocalClient110GrowthRules
         if (cmd.ExpectedRoll is { } roll && (weapon.Template.TemplateId != roll.WeaponTemplateId
             || !weapon.Raw119.AsSpan(FusionOptionOffset, 3).SequenceEqual(roll.WeaponCore.AsSpan(FusionOptionOffset, 3))))
             throw new InvalidDataException("Bakal weapon or fusion options changed after rolling");
-        if (weapon.Attributes.Locked)
-            throw NativeError(214, "Bakal weapon is locked");
-        if (!IsBakalWeaponTarget(weapon, rules))
-            throw new InvalidDataException("Target item is not a Bakal fusion weapon");
+        RequireBakalWeapon(weapon, before, rules, now);
 
         // DNF.exe 实证: C2092 byte[19]==1 为左按钮「应用当前属性」/关窗放弃(0x140875af0->0x1408761b0)，
         // byte[19]==0 为右按钮「应用转换属性」(0x140875bf0)正式落盘新词条。
@@ -1084,10 +1084,7 @@ public static partial class LocalClient110GrowthRules
         var rows = LocalItemRules.All(before);
         var weapon = rows.SingleOrDefault(r => r.Location == cmd.WeaponList && r.Slot == cmd.WeaponSlot)
             ?? throw new InvalidDataException("Bakal auto-roll weapon is absent");
-        if (weapon.Attributes.Locked)
-            throw NativeError(214, "Bakal weapon is locked");
-        if (!IsBakalWeaponTarget(weapon, rules))
-            throw new InvalidDataException("Target item is not a Bakal fusion weapon");
+        RequireBakalWeapon(weapon, before, rules, now);
 
         var cube = rows.SingleOrDefault(r => r.Location == 0 && r.Slot == cmd.CubeSlot)
             ?? throw new InvalidDataException("Bakal auto-roll cube is absent");
