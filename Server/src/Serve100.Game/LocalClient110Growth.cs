@@ -724,12 +724,7 @@ public static partial class LocalClient110GrowthRules
 
             incomingOptionId = ResolveEffectiveOptions(material, catalog)?.GetOption(cmd.MaterialOptionSlot) ?? 0;
             if (incomingOptionId == 0)
-            {
-                var matPool = catalog.ValidCustomOptions(material.Template.TemplateId, material.Template.WornSlot);
-                if (matPool.IsDefaultOrEmpty)
-                    throw new InvalidDataException("Material equipment has no transferable custom option");
-                incomingOptionId = matPool[cmd.MaterialOptionSlot % matPool.Length];
-            }
+                throw new InvalidDataException("Selected material slot has no transferable custom option");
             debits.Add(new LocalAssetDebit(material.InstanceId, 1, material));
             nextGameplay = LocalCustomOptionCollectionRules.CollectFromCustomEquipment(
                 nextGameplay, material, catalog, excludeOptionSlot: cmd.MaterialOptionSlot);

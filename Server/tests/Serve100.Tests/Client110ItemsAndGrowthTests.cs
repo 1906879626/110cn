@@ -20,6 +20,8 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B311 transfer never invents a missing donor option by pool index", () => TransmitSparse(0));
+        yield return ("110CN B311 transfer uses the actual donor option in a sparse item", () => TransmitSparse(40008));
         yield return ("110CN B310 fixed epic cannot receive a custom option", () => TransmitTemplate(true, false, false));
         yield return ("110CN B310 overlapping fixed option cannot be donated as custom", () => TransmitTemplate(false, true, false));
         yield return ("110CN B310 transfer stops when the target pool is missing", () => TransmitTemplate(false, false, true));
@@ -5228,6 +5230,24 @@ public static class Client110ItemsAndGrowthTests
             var result = Plan().Assets;
             Check.Equal(50_000L, result.Gold);
             Check.True(result.Items.Single().Attributes.Epic110Options is { Option0: 40008, TransferredMask: 1 });
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task TransmitSparse(ushort selected)
+    {
+        var target = MakeEquipment(0, 9, 100051112, 14, 105, new(100, 40005, 40006, 40007, 40004));
+        var donor = MakeEquipment(0, 10, 100051112, 14, 105, new(100, 40001, selected, 0, 40004));
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [target, donor]);
+        LocalAssetsRules.Validate(before, account);
+        var request = new LocalClient110OptionTransmitCommand(1, 0, 9, 100051112, 0, 10, 100051112, 1, 0, 0);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, new MutatedCrystalTestCatalog(), 1_750_000_000, 2);
+        if (selected == 0) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var result = Plan().Assets;
+            Check.Equal(50_000L, result.Gold);
+            Check.True(result.Items.Single().Attributes.Epic110Options?.Option0 == selected);
         }
         return Task.CompletedTask;
     }
