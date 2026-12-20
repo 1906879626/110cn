@@ -16,6 +16,8 @@ public static class Client110EquipmentBookTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B234 carving cannot erase an enchantment with an empty selected field", () => CarvingSelection(true));
+        yield return ("110CN B234 carving reinforcement alone preserves unselected target enchantment", () => CarvingSelection(false));
         yield return ("110CN B233 carving cannot overwrite unidentified amplification on the recipient", () => CarvingAmplification(true));
         yield return ("110CN B233 carving transfers purified amplification and charges once", () => CarvingAmplification(false));
         yield return ("110CN portable texture voucher expiry policy, strict original level cap, substitute soul material, Group 6 fusion armor & BS=16 C1538",
@@ -1252,6 +1254,27 @@ public static class Client110EquipmentBookTests
             Check.Equal(25_000L, result.Gold);
             var moved = result.Items.Single(row => row.InstanceId == target.InstanceId).Attributes;
             Check.True(moved.AmplificationType == 1 && moved.AmplificationValue == 12 && moved.Reinforcement == 11);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task CarvingSelection(bool enchantOnly)
+    {
+        var account = ReadyAccount();
+        var source = MakeEquip(100050882, 0, 9, LocalItemKind.Equipment, 14, 100, reinforce: 11);
+        var target = MakeEquip(100051198, 0, 10, LocalItemKind.Equipment, 14, 105);
+        target = LocalEquipmentCraftRules.WithAttributes(target, target.Attributes with { Enchantment = 50001 });
+        var before = MakeAssets(account, 50_000, source, target);
+        var command = new LocalClient110CarvingOrFusionUpgradeCommand(1, 0, 9, 100050882, 10, 100051198,
+            enchantOnly ? (byte)0 : (byte)1, enchantOnly ? (byte)1 : (byte)0, 0, 0, 0, 0, -1);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, command, new FakeGrowthCatalog(), 1_700_000_000, 1);
+        if (enchantOnly) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var result = Plan().Assets;
+            var changed = result.Items.Single(row => row.InstanceId == target.InstanceId);
+            Check.True(changed.Attributes.Enchantment == 50001 && changed.Attributes.Reinforcement == 11);
+            Check.Equal(25_000L, result.Gold);
         }
         return Task.CompletedTask;
     }

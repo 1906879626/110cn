@@ -292,8 +292,13 @@ public static partial class LocalClient110GrowthRules
             throw new InvalidDataException("Carving level range is ineligible");
 
         var a = donor.Attributes;
+        bool moveAll = cmd.KeepFlag0 == 0 && cmd.KeepFlag1 == 0 && cmd.KeepFlag2 == 0;
+        bool moveUpgrade = moveAll || cmd.KeepFlag0 != 0;
+        bool moveEnchant = moveAll || cmd.KeepFlag1 != 0;
+        bool moveForge = moveAll || cmd.KeepFlag2 != 0;
         bool hasSockets = donor.Raw119.Length == 119 && donor.Raw119[60] > 0;
-        if (!hasSockets && a.Reinforcement == 0 && a.Forge == 0 && a.Enchantment == 0 && a.AmplificationType == 0)
+        if (!hasSockets && !(moveUpgrade && (a.Reinforcement != 0 || a.AmplificationType != 0))
+            && !(moveForge && a.Forge != 0) && !(moveEnchant && a.Enchantment != 0))
             throw new InvalidDataException("Carving donor has no crafting attributes to transfer");
 
         var debits = ImmutableArray.CreateBuilder<LocalAssetDebit>();
@@ -328,10 +333,6 @@ public static partial class LocalClient110GrowthRules
                 throw new InvalidDataException($"Unsupported carving cost option {cmd.CostType}");
             }
         }
-
-        bool moveUpgrade = cmd.KeepFlag0 != 0 || (cmd.KeepFlag0 == 0 && cmd.KeepFlag1 == 0 && cmd.KeepFlag2 == 0);
-        bool moveEnchant = cmd.KeepFlag1 != 0 || (cmd.KeepFlag0 == 0 && cmd.KeepFlag1 == 0 && cmd.KeepFlag2 == 0);
-        bool moveForge = cmd.KeepFlag2 != 0 || (cmd.KeepFlag0 == 0 && cmd.KeepFlag1 == 0 && cmd.KeepFlag2 == 0);
 
         var nextDonorAttr = a with
         {
