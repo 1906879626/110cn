@@ -86,10 +86,13 @@ public static class LocalAuctionMarketRules
         var samples=before.Sales.Add(sale).GroupBy(Key).SelectMany(g=>Newest(g).Take(SamplesPerPriceGroup))
             .OrderBy(s=>s.ListingId).ThenBy(s=>s.ListingRevision).ToImmutableArray();
         long day=Day(sale.OccurredAt);var key=Key(sale);
-        var daily=before.Daily.Where(d=>d.Day>=day-6).ToList();
+        // A late fill may precede the latest day already aggregated. Never move
+        // the seven-day horizon backwards or discard an in-window late fill.
+        long oldest=Math.Max(day,before.Daily.IsEmpty?day:before.Daily.Max(d=>d.Day))-6;
+        var daily=before.Daily.Where(d=>d.Day>=oldest).ToList();
         int existing=daily.FindIndex(d=>d.Day==day&&(d.ItemId,d.Subtype,d.Reinforcement,d.Forge,d.AmplificationType)==key);
         if(existing>=0)daily[existing]=daily[existing] with {Quantity=checked(daily[existing].Quantity+sale.Quantity),Gross=checked(daily[existing].Gross+sale.Gross)};
-        else daily.Add(new(sale.ItemId,sale.Subtype,(byte)(sale.Attributes.Reinforcement&31),sale.Attributes.Forge,sale.Attributes.VisibleAmplificationType,day,sale.Quantity,sale.Gross));
+        else if(day>=oldest)daily.Add(new(sale.ItemId,sale.Subtype,(byte)(sale.Attributes.Reinforcement&31),sale.Attributes.Forge,sale.Attributes.VisibleAmplificationType,day,sale.Quantity,sale.Gross));
         var result=new LocalAuctionMarketState(samples,daily.OrderBy(d=>d.Day).ThenBy(d=>d.ItemId).ThenBy(d=>d.Subtype)
             .ThenBy(d=>d.Reinforcement).ThenBy(d=>d.Forge).ThenBy(d=>d.AmplificationType).ToImmutableArray());
         Validate(result);return result;

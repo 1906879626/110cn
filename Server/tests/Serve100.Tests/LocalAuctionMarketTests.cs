@@ -7,6 +7,8 @@ internal static class LocalAuctionMarketTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B332 auction daily totals do not revive an eighth day after clock rollback",()=>Run(()=>LateFill(7)));
+        yield return ("110CN B332 auction daily totals include a late fill on the oldest retained day",()=>Run(()=>LateFill(6)));
         yield return("Auction market averages real partial fills with volume weights and twenty recent samples",()=>Run(Average));
         yield return("Auction market retains independent attribute windows and seven actual daily aggregates",()=>Run(Retention));
         yield return("Auction market operation identities reject changed payloads and count committed samples once",()=>Run(Identity));
@@ -54,5 +56,16 @@ internal static class LocalAuctionMarketTests
         Check.Throws<InvalidDataException>(()=>LocalAuctionMarketRules.Append(state,first with {ListingRevision=-1}));
         Check.Throws<InvalidDataException>(()=>LocalAuctionMarketRules.Append(state,first with {BuyerCharacter=1}));
         Check.True(LocalAuctionMarketState.Empty.Sales.IsEmpty);
+    }
+    private static void LateFill(int daysBack)
+    {
+        const long now=1780000000;
+        var state=LocalAuctionMarketState.Empty;
+        for(uint i=0;i<7;i++)state=LocalAuctionMarketRules.Append(state,Sale(i+1,1,30,now-i*86400));
+        var next=LocalAuctionMarketRules.Append(state,Sale(8,2,40,now-daysBack*86400));
+        Check.Equal(7,next.Daily.Length);
+        Check.Equal(daysBack==6?3L:1L,next.Daily[0].Quantity);
+        Check.Equal(daysBack==6?110L:30L,next.Daily[0].Gross);
+        Check.Equal(8,next.Sales.Length);
     }
 }
