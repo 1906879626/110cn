@@ -19,6 +19,8 @@ public static partial class Client110EndgameEntryCostTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B294 expired direct reward cannot consume delivery key", () => DeliveryDeadline(true));
+        yield return ("110CN B294 direct reward before expiry keeps the item", () => DeliveryDeadline(false));
         yield return ("110CN B293 complete overflow replay retains original timed mail", RetryFullMail);
         yield return ("110CN B293 bag reward retry through mailbox cannot pay twice", () => DeliveryRetry(true, false, false));
         yield return ("110CN B293 direct reward rejects changed gold", () => DeliveryRetry(true, true, true));
@@ -1429,6 +1431,30 @@ public static partial class Client110EndgameEntryCostTests
         Check.Equal(saved, store.Account);
         Check.Equal(assets.Gold + (direct ? 50 : 0), store.CurrentAssets.Gold);
         Check.Equal(direct ? 0 : 1, store.Account.Selected!.Gameplay.Mailbox.Mails.Length);
+    }
+
+    private static async Task DeliveryDeadline(bool expired)
+    {
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        await using var session = RewardSession(store);
+        var (account, assets) = CreateAccountAndAssets(session.Id, 3103, "Delivery", 156, []);
+        store.Seed(account, assets);
+        await session.SubmitAsync(new SeedSnapshotCommand(account, assets, null));
+        const uint cutoff = 1900000000;
+        var template = MakeTimedStackable(10350759, 10, cutoff);
+        var source = SeedBagItems(assets, (template, 1, cutoff)).Items.Single();
+        var draft = new LocalSystemMailDraft("Raid", "Reward", "Clear", 5,
+            [new(template, 1, source.Attributes, source.Raw119)]);
+        var command = new LocalSystemMailCommand("raid:timed", draft, expired ? cutoff : cutoff - 1, true);
+        var result = (LocalCommerceOutcome)(await session.SubmitAsync(command)).Outcome!;
+        Check.Equal(expired ? LocalCommerceStatus.Rejected : LocalCommerceStatus.MailDelivered, result.Result);
+        if (expired)
+        {
+            Check.Equal(assets, store.CurrentAssets);
+            Check.Equal(account, store.Account);
+        }
+        else
+            Check.Equal(1u, CountItem(store.CurrentAssets, template.TemplateId));
     }
 
 }

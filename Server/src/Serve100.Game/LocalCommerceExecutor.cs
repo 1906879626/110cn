@@ -940,6 +940,10 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                     var overflowAttachments=ImmutableArray.CreateBuilder<LocalAssetGrant>();
                     foreach(var grant in delivery.Draft.Attachments)
                     {
+                        var incoming=new LocalItemAsset(Guid.Empty,grant.Template,grant.Count,0,grant.Template.FirstBagSlot,
+                            grant.Attributes,grant.Raw119,grant.Detail);
+                        if(LocalFixedExpirationPolicy.IsExpired(incoming,delivery.Created))
+                            throw new InvalidDataException("Direct reward has expired at delivery");
                         try
                         {
                             var candidate=LocalAssetMutations.PlanChange(account,currentAssets,[],[grant],new(),nextCharacter:nextCharacter);
