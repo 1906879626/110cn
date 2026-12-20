@@ -956,6 +956,8 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                     {
                         var delivered=LocalMailboxRules.Deliver(character.Id,character.Gameplay.Mailbox,delivery.DeliveryKey,delivery.Draft,delivery.Created);mailId=delivered.MailId;
                         if(!delivered.Created)return new("LocalCommerce",new LocalCommerceOutcome(LocalCommerceStatus.MailDelivered,account,before,MailId:mailId));
+                        itemExpiry=delivered.Next.Mails.Single(m=>m.MailId==mailId).Attachments
+                            .Select(a=>LocalFixedExpirationPolicy.EffectiveDeadline(a.Asset)).Min();
                         nextCharacter=character with {Gameplay=character.Gameplay with {Mailbox=delivered.Next}};status=LocalCommerceStatus.MailDelivered;break;
                     }
                     if(string.IsNullOrWhiteSpace(delivery.DeliveryKey)||delivery.DeliveryKey.Length>200
@@ -973,8 +975,11 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                     {
                         var incoming=new LocalItemAsset(Guid.Empty,grant.Template,grant.Count,0,grant.Template.FirstBagSlot,
                             grant.Attributes,grant.Raw119,grant.Detail);
-                        if(LocalFixedExpirationPolicy.IsExpired(incoming,delivery.Created))
-                            throw new InvalidDataException("Direct reward has expired at delivery");
+                        if(LocalFixedExpirationPolicy.EffectiveDeadline(incoming) is {} cutoff)
+                        {
+                            if(cutoff<=delivery.Created)throw new InvalidDataException("Direct reward has expired at delivery");
+                            itemExpiry=Math.Min(itemExpiry??long.MaxValue,cutoff);
+                        }
                         try
                         {
                             var candidate=LocalAssetMutations.PlanChange(account,currentAssets,[],[grant],new(),nextCharacter:nextCharacter);

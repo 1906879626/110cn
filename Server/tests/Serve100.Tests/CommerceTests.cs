@@ -17,6 +17,8 @@ internal static partial class CommerceTests
         (id==490709586?"2030-04-14":"2030-12-09")+" 06:00:00`\n";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B449 mail and direct grants cancel before writing an expired delivery receipt",()=>DeliveryWindow(true));
+        yield return ("110CN B449 mail and direct grants preserve their normal delivery before expiry",()=>DeliveryWindow(false));
         yield return ("110CN B430 mail claim rolls back the entire transfer when a pending item expires",()=>MailWindow(-5,0));
         yield return ("110CN B430 mail claim commits item and gold together just before expiry",()=>MailWindow(-5,-1));
         yield return ("110CN B429 mail claim uses the frozen command clock when the attachment has expired",()=>MailWindow(0,0));
@@ -471,5 +473,37 @@ internal static partial class CommerceTests
         Check.Equal(startOffset>=0,mailbox.ExpiredDiscards.ContainsKey(124));
         Check.Equal(startOffset<0,mailbox.ClaimTransfers.ContainsKey(124));
         Check.Equal(startOffset<0,store.CurrentAssets.Items.Any(i=>i.InstanceId==item.InstanceId));
+    }
+    private static async Task DeliveryWindow(bool expired)
+    {
+        await using var f=await QuestCinematicTests.Fixture.Create("mail-grant-expiry");
+        await f.Position(38,0,100,100);
+        foreach(bool direct in new[]{true,false})
+        {
+            var now=DateTimeOffset.FromUnixTimeSeconds(2_000_000_000);
+            var template=LocalPlayerTradeTests.Stack with {PvfGiftItem=true,RelativeLifetimeSeconds=5};
+            var grant=LocalGiftBoxRules.Grant(template,2,now);
+            var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+            store.Seed(f.Account,f.Assets);
+            var executor=new LocalCommerceExecutor(store,FixtureCatalog(),new CommerceIntegrationTests.Items(),new FoundationExecutor(),clock:()=>now);
+            var command=new LocalSystemMailCommand("grant:window",new("Sender","Subject","Body",10,[grant]),2_000_000_000,direct);
+            var effect=await executor.ExecuteAsync(command,f.Context(),default);
+            using var write=effect.Prepared;
+            Check.True(write is not null);
+            now=now.AddSeconds(expired?5:4);
+            var failure=write!.Commit();
+            if(expired)
+            {
+                Check.True(failure?.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.PersistenceFailure});
+                Check.True(LocalItemRules.SameAssets(f.Assets,store.CurrentAssets));
+                Check.True(store.Account.Selected!.Gameplay.Mailbox.Mails.IsEmpty);
+            }
+            else
+            {
+                Check.True(failure is null);
+                Check.Equal(direct,store.CurrentAssets.Receipts.ContainsKey("direct-reward:grant:window"));
+                Check.Equal(!direct,store.Account.Selected!.Gameplay.Mailbox.DeliveryReceipts.ContainsKey("grant:window"));
+            }
+        }
     }
 }
