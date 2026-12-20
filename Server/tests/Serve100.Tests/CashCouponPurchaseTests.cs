@@ -61,6 +61,8 @@ internal static class CashCouponPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B440 cash cart rejects an account limit missing its counter identity",()=>MissingCounter(true));
+        yield return ("110CN B440 cash cart without a declared limit stays unrestricted",()=>MissingCounter(false));
         yield return ("110CN B437 coupon redemption reads the explicit archer qualification",()=>ArcherCoupon(true));
         yield return ("110CN B437 coupon redemption still excludes an archer outside the approved jobs",()=>ArcherCoupon(false));
         yield return ("110CN B348 cash purchased item expiring at commit leaves wallet intact",()=>ProductDeadline(true));
@@ -261,6 +263,26 @@ internal static class CashCouponPurchaseTests
         }
         else Check.Throws<InvalidDataException>(()=>Debit());
         Check.Equal(2u,before.Items.Single().Count);
+        return Task.CompletedTask;
+    }
+    private static Task MissingCounter(bool limited)
+    {
+        const uint sku=CashFreeWeeklyPurchaseTests.Sku;
+        var user=LocalPlayerTradeTests.Participant(1,"local",0);
+        var account=user.Account with {Cera=50};
+        var before=user.Assets! with {Cera=50};
+        var catalog=new CashFreeWeeklyPurchaseTests.OfferOverride(new Catalog())
+            {Forged=new(sku,Reward,1,11){AccountLimit=limited?1u:0u}};
+        LocalCashCartPlan Buy()=>LocalCashCartRules.Plan(account,before,[new(sku,0,255,0)],
+            DateTimeOffset.FromUnixTimeSeconds(2_000_000_000),catalog,new CouponItems(),null);
+        if(limited)Check.Throws<InvalidDataException>(()=>Buy());
+        else
+        {
+            var plan=Buy();
+            Check.Equal(39L,plan.Assets.Cera);
+            Check.Equal(Reward,plan.Assets.Items.Single().Template.TemplateId);
+            Check.True(plan.Assets.CashPurchases.IsEmpty);
+        }
         return Task.CompletedTask;
     }
 }

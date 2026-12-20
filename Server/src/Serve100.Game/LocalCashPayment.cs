@@ -4,6 +4,8 @@ public static class LocalCashPaymentRules
 {
     public static void RequireOffer(LocalCashOffer offer)
     {
+        if(offer.AccountLimit!=0&&offer.AccountRestriction==0)
+            throw new InvalidDataException("Cash account purchase limit has no restriction identity");
         if(offer.MileageOnly&&(offer.Cera!=0||offer.Gold!=0||offer.MileagePrice>int.MaxValue||offer.NativeFreePointOnly
             ||offer.TargetBagExpansion!=0||offer.TargetPersonalCargoCapacity!=0||offer.TargetExtendedPersonalCargoCapacity!=0||offer.TargetAccountCargoCapacity!=0||offer.TargetAvatarExpansion!=0
             ||offer.NameTag is not null||offer.RevivalCoins||offer.PetTemplate is not null||offer.Premium is not null||offer.CharacterSlot is not null
