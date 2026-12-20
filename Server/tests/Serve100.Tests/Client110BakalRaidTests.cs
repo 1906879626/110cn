@@ -22,6 +22,8 @@ public static partial class Client110BakalRaidTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B394 CreateRaid invalidates applications even after disband", () => CreateRaid394(true));
+        yield return ("110CN B394 Waiting applicant remains pending", () => CreateRaid394(false));
         yield return ("110CN B393 InvitationExit preserves another raid during rewards", () => InvitationExit393(true));
         yield return ("110CN B393 Free player receives an invitation", () => InvitationExit393(false));
         yield return ("110CN B392 InviteScope stale invitation does not cross a new selection", () => InviteScope392(true));

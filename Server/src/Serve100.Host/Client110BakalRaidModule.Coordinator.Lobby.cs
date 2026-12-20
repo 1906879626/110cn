@@ -198,6 +198,7 @@ public static partial class Client110BakalRaidModule
                         _clock.GetUtcNow().ToUnixTimeSeconds(),
                         _options.MonsterBuffCatalog);
 
+                    ClearPendingEntriesForSessionLocked(context.Session.Id);
                     _raidsByWireId[wireRaidId] = raid;
                     _sessionToRaidId[context.Session.Id] = wireRaidId;
 
