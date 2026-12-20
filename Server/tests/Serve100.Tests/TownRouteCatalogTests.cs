@@ -11,6 +11,8 @@ internal static partial class TownRouteCatalogTests
     // geometry or observed client UI, and do not load production/player data.
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B268 town receipt cannot survive a changed persisted selection",()=>CurrentTrip(false));
+        yield return ("110CN B268 town receipt still reports an unchanged selection",()=>CurrentTrip(true));
         yield return ("110CN B267 town omitted previous area can replay the same NPC arrival",()=>ReplayTrip(uint.MaxValue,byte.MaxValue,true));
         yield return ("110CN B267 town explicit wrong previous area stays invalid",()=>ReplayTrip(38,0,false));
         yield return ("110CN B267 town explicit previous area still replays",()=>ReplayTrip(38,1,true));
@@ -47,6 +49,24 @@ internal static partial class TownRouteCatalogTests
         yield return ("Town catalog Death Valley episode 75/0 enforces active chapter quests level 95 and closing quest 6066", DeathValleyEpisodeQualifications);
         yield return ("Town catalog geometry and teleport metadata summaries preserve identical route decisions", MetadataSummaryPreservesExactRoutingBehavior);
     }
+    private static async Task CurrentTrip(bool current)
+    {
+        var actor=Character(110) with {Town=127,Area=0,X=467,Y=257};
+        var trip=new LocalSceneTransition(actor.Id,new(38,1,750,150,5),LocalTownRules.Point(actor),false){TargetNpcId=500000036};
+        var account=TravelAccount(actor) with {LastSceneTransition=trip};
+        var active=current?actor:actor with {Id=2};
+        var stored=account with {Selected=active,Characters=[active]};
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(stored,new(stored.OwnerGuid,1,active.Id,active.Revision,[]));
+        var executor=new LocalEntryExecutor(store,new LocalEntryTests.SyntheticTemplates(),DumplingRestaurantRoutes());
+        var states=ImmutableDictionary<Type,IModuleState>.Empty.Add(typeof(LocalAccountSnapshot),account);
+        var command=new LocalTownChangeCommand(127,0,467,257,5,38,1){TargetNpcId=trip.TargetNpcId};
+        var effect=await executor.ExecuteAsync(command,new(account.OwnerGuid,new(true,0,null,states)),default);
+        using var write=effect.Prepared;
+        Check.True(write is null);
+        Check.Equal(current?LocalEntryStatus.TownAreaReplay:LocalEntryStatus.LeaseLost,((LocalEntryOutcome)effect.Outcome!).Status);
+    }
+
     private static async Task ReplayTrip(uint previousTown,byte previousArea,bool valid)
     {
         var actor=Character(110) with {Town=127,Area=0,X=500,Y=257};

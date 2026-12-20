@@ -390,6 +390,10 @@ public sealed class LocalEntryExecutor(ILocalEntryStore store,ILocalCharacterTem
             bool duel=channel.Kind is LocalChannelKind.FreeDuel or LocalChannelKind.RankedDuel;
             bool oculusChannel=channel.Kind==LocalChannelKind.Oculus;
             bool isRaidChannel=LocalRaidLobbyRules.TryGetType(channel.Kind,out _);var raidRules=LocalRaidLobbyRules.ForChannel(raids,channel.Kind);
+            if(command is LocalTownChangeCommand or LocalRoomReturnCommand
+                &&(current.Phase!=before.Phase||current.Selected?.Id!=before.Selected?.Id
+                    ||current.Selected?.Revision!=before.Selected?.Revision))
+                return Result(LocalEntryStatus.LeaseLost);
             if(isRaidChannel&&(current.Selected?.Id!=before.Selected?.Id||current.Selected?.Revision!=before.Selected?.Revision))
                 throw new LocalEntryLeaseException();
             if(channel.Kind==LocalChannelKind.Town&&command is LocalTownChangeCommand or LocalRoomReturnCommand
