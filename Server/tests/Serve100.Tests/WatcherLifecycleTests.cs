@@ -8,6 +8,8 @@ internal static partial class WatcherLifecycleTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return("110CN B277 watcher terminal clear rejects an altered clear clock",()=>TerminalClearProof(true));
+        yield return("110CN B277 watcher terminal clear accepts a deferred destruction",()=>TerminalClearProof(false));
         yield return("110CN B276 watcher replay rejects an over-cap stone source",()=>StoneProof(true));
         yield return("110CN B276 watcher replay validates a spent legal stack at entry time",()=>StoneProof(false));
         yield return("Prion Watcher admission commits one effect entry with tickets fatigue and frozen doubled reward and preserves rollback replay",PrionEntry);
@@ -30,6 +32,24 @@ internal static partial class WatcherLifecycleTests
         yield return("110CN B62 dungeon Watcher rejects expired tickets and retains reusable pass priority",
             ()=>WithWatcherExpiry(false,false,WatcherExpiryGuards));
     }
+
+    private static async Task TerminalClearProof(bool drift)
+    {
+        await using var h=Harness.RetryRoom(LocalWatcherRules.Dungeon);
+        await h.Fund((h.Stone,27));
+        await AdmitAndReplay(h);
+        Check.Equal(LocalDungeonStatus.Loaded,(await h.Commit(new LocalDungeonLoadedCommand())).Result);
+        Check.Equal(LocalDungeonStatus.RoomStarted,(await h.Commit(new LocalDungeonMoveCommand(1,0))).Result);
+        Check.Equal(LocalDungeonStatus.Loaded,(await h.Commit(new LocalDungeonLoadedCommand())).Result);
+        ushort boss=LocalDungeonNavigation.ActorBase(h.Run),terminal=checked((ushort)(boss+1));
+        Check.Equal(LocalDungeonCombatStatus.Deferred,(await CombatApply(h,CombatDeath(terminal,ushort.MaxValue,7))).Result);
+        Check.Equal(LocalDungeonCombatStatus.Accepted,(await CombatApply(h,CombatDeath(boss,h.Account.Selected!.Id))).Result);
+        Check.Equal(LocalDungeonCombatStatus.Accepted,(await CombatApply(h,new LocalDungeonDrainCleanupCommand(h.Run.RunId,terminal))).Result);
+        var run=drift?h.Run with {ClearElapsedMilliseconds=h.Run.ClearElapsedMilliseconds^1u}:h.Run;
+        if(drift)Check.Throws<InvalidDataException>(()=>LocalWatcherRules.RequireClear(h.Account,h.Assets,run));
+        else Check.Equal(terminal,LocalWatcherRules.RequireClear(h.Account,h.Assets,run));
+    }
+
 
     private static async Task StoneProof(bool oversized)
     {

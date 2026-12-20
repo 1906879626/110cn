@@ -149,15 +149,18 @@ public static partial class LocalWatcherRules
             ||run.Room is not {} room||!LocalDungeonCombatRules.RoomCleared(run,room))
             throw new InvalidDataException("Watcher has no committed clear");
         RequireEntry(assets,run);
-        ushort first=LocalDungeonNavigation.ActorBase(run),terminal=0;bool clear=false;
+        ushort first=LocalDungeonNavigation.ActorBase(run),terminal=0;
         for(int i=0;i<room.Monsters.Length;i++)
         {
             if(!room.Monsters[i].BlocksRoom)continue;
             ushort actor=checked((ushort)(first+i));
-            clear|=LocalDungeonCombatRules.ReadCommittedDeath(account,assets,run,room,actor).DungeonCleared;
-            if(room.Monsters[i].Code==TerminalCode(run.Definition!.Id))terminal=actor;
+            var death=LocalDungeonCombatRules.ReadCommittedDeath(account,assets,run,room,actor);
+            bool target=LocalWatcherTerminalRules.IsTarget(run,room,room.Monsters[i]);
+            if(death.DungeonCleared!=target||target&&(terminal!=0||death.ClearElapsedMilliseconds!=run.ClearElapsedMilliseconds))
+                throw new InvalidDataException("Watcher clear differs from its terminal destruction receipt");
+            if(target)terminal=actor;
         }
-        if(terminal==0||!clear)throw new InvalidDataException("Watcher clear is absent from its permanent death receipts");
+        if(terminal==0)throw new InvalidDataException("Watcher clear is absent from its permanent death receipts");
         return terminal;
     }
 
