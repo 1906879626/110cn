@@ -78,8 +78,10 @@ public sealed class LocalClient110RecipeEnchantExecutor(ILocalAssetsStore store,
             // 并由打造规则校验原有词条档案与五字节尾部，不能直接丢弃尾部再判断。
             || target.Location != 3 && !LocalItemQuickSlots.OpenInventory(target, before)
             || !LocalEquipmentCraftRules.Ordinary(target, allowMythology: true)
-            || target.Attributes.Mythology is not null && (equipment.Rarity != 7
-                || equipment.ResourceHash != target.Template.ResourceHash || equipment.TargetEquipmentSlot != target.Template.WornSlot)
+            || equipment.ResourceHash != target.Template.ResourceHash
+            || (target.Template.WornSlotIsNative || target.Template.Kind == LocalItemKind.Weapon || target.Attributes.Mythology is not null)
+                && equipment.TargetEquipmentSlot != target.Template.WornSlot
+            || target.Attributes.Mythology is not null && equipment.Rarity != 7
             || enchant.CardTemplateId != card.Template.TemplateId || equipment.TemplateId != target.Template.TemplateId
             || card.Raw119[18] != stage || !enchant.UpgradeLevels.Contains(stage)
             || !LocalItemRules.OrdinaryUsable(card with { Attributes = card.Attributes with { EnchantUpgradeCount = 0 },
