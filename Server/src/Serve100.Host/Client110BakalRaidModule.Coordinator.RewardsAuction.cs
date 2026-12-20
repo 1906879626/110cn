@@ -247,6 +247,7 @@ public static partial class Client110BakalRaidModule
             {
                 if (TryFindSessionRaidLocked(context.Session.Id, out var raid)
                     && raid.Auction is { Closed: false, InBreak: false } auction
+                    && !raid.PendingEndingAuctionSessions.Contains(context.Session.Id)
                     && raid.FindMember(context.Session.Id) is { } bidder
                     && AuctionOwner(context, bidder) is { } owner
                     && context.Session.Snapshot is { Active: true } snapshot

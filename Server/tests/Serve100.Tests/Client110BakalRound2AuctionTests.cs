@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B477 Bakal pending camp replay cannot bid blind", () => PendingAuction(true));
+        yield return ("110CN B477 Bakal bid follows a completed camp replay", () => PendingAuction(false));
         yield return ("110CN B476 Bakal stale wallet cannot raise the price", () => AuctionWallet(true));
         yield return ("110CN B476 Bakal current wallet can start bidding", () => AuctionWallet(false));
         yield return ("110CN B15 raid old Bakal slot cannot bid as another selected character", StaleBidder);

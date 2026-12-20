@@ -31,4 +31,17 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(changed ? "Client110BakalBidRejected" : "Client110BakalBidAccepted", outcome.Outcome);
         Check.Equal(changed ? 0u : lot.StartPrice, lot.HighestPrice);
     }
+
+    private static async Task PendingAuction(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var auction = f.Clear();
+        var lot = auction.CurrentLot!;
+        if (changed) f.Raid.PendingEndingAuctionSessions.Add(f.Anchor.Context.Session.Id);
+        long due = auction.LotDueUtcMs;
+        f.Clock.AdvanceSeconds(1);
+        var outcome = await f.Bid(f.Anchor, 0, lot.StartPrice);
+        Check.Equal(changed ? "Client110BakalBidRejected" : "Client110BakalBidAccepted", outcome.Outcome);
+        Check.Equal(changed, auction.LotDueUtcMs == due);
+    }
 }
