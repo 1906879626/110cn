@@ -11,6 +11,8 @@ internal static partial class Client110FriendTests
 {
     public static IEnumerable<(string Name, Func<Task> Run)> Cases()
     {
+        yield return ("110CN B368 social accepting a request leaves unrelated friendships in place", () => FriendCollision(false));
+        yield return ("110CN B368 social a stale invitation cannot relabel a newer friendship", () => FriendCollision(true));
         yield return ("110CN B367 social reissue is allowed at the exact orphan expiry", () => OrphanRequest(true));
         yield return ("110CN B367 social reissue preserves the recipient side of an active orphan request", () => OrphanRequest(false));
         yield return ("110CN B366 social peer deletion preserves the matching original character name", () => DeletePublicName(false));
@@ -258,6 +260,23 @@ internal static partial class Client110FriendTests
         var latest = added.Target.IncomingRequests.Single();
         Check.Equal(expired ? "new" : "old", latest.Message);
         Check.Equal(expired, latest.RequestId != old.RequestId);
+        return Task.CompletedTask;
+    }
+
+    private static Task FriendCollision(bool overlap)
+    {
+        var empty = Client110AccountFriendState.Empty;
+        var old = Client110AccountFriendRules.AddRequest(empty, empty, "a", "Alpha", "b", "Beta", "old", 1, "", 1000);
+        var existing = new Client110AccountFriendEntry(overlap ? "a" : "c", "Other", 3, "kept", 1001)
+            { FriendshipId = Guid.NewGuid() };
+        var recipient = old.Target with { Friends = [existing] };
+        var accepted = Client110AccountFriendRules.Accept(recipient, old.Sender, "b", "Beta", "a", "Alpha", 2, "memo", 1003);
+        Check.Equal((ushort)(overlap ? 18 : 0), accepted.ErrorCode);
+        Check.Equal(existing, accepted.Accepter.Friends[0]);
+        Check.Equal(overlap ? 0 : 1, accepted.Requester.Friends.Length);
+        var fresh = Client110AccountFriendRules.AddRequest(empty, recipient with { IncomingRequests = [] },
+            "a", "Alpha", "b", "Beta", "new", 1, "", 1003);
+        Check.Equal((ushort)(overlap ? 18 : 0), fresh.ErrorCode);
         return Task.CompletedTask;
     }
 

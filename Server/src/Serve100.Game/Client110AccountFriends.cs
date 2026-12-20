@@ -177,7 +177,8 @@ public static class Client110AccountFriendRules
             return (senderState, targetState, 3);
         senderState = PruneExpired(senderState, nowUnix);
         targetState = PruneExpired(targetState, nowUnix);
-        if (senderState.Friends.Any(f => string.Equals(f.TargetAccount, targetAccount, StringComparison.Ordinal)))
+        if (senderState.Friends.Any(f => string.Equals(f.TargetAccount, targetAccount, StringComparison.Ordinal))
+            || targetState.Friends.Any(f => f.TargetAccount == senderAccount))
             return (senderState, targetState, 18);
         if (senderState.Friends.Length >= MaxFriends)
             return (senderState, targetState, 4);
@@ -229,6 +230,9 @@ public static class Client110AccountFriendRules
         if (incoming is null || outgoing is null || (expected is not null && incoming != expected)
             || !SameRequest(incoming, outgoing))
             return (accepterState, requesterState, 21);
+        if (accepterState.Friends.Any(f => f.TargetAccount == requesterAccount)
+            || requesterState.Friends.Any(f => f.TargetAccount == accepterAccount))
+            return (accepterState, requesterState, 18);
         if (accepterState.Friends.Length >= MaxFriends || requesterState.Friends.Length >= MaxFriends)
             return (accepterState, requesterState, 4);
 
@@ -242,9 +246,6 @@ public static class Client110AccountFriendRules
         ImmutableArray<Client110AccountFriendEntry> Connect(ImmutableArray<Client110AccountFriendEntry> friends,
             string account, string name, byte group, string note)
         {
-            for (int i = 0; i < friends.Length; i++)
-                if (friends[i].TargetAccount == account)
-                    return friends.SetItem(i, friends[i] with { FriendshipId = friendshipId });
             return friends.Add(new(account, name, group, note, nowUnix) { FriendshipId = friendshipId });
         }
 
