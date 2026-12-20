@@ -666,7 +666,10 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                         ?LocalGiftBoxRules.Grant(ordinaryProduct,count,requestTime)
                         :PlainGrant(ordinaryProduct,count);
                     var materials=PurchaseMaterials(before,offer,count,nowUnixSeconds,catalog.AllowsAccountCargoPurchaseMaterials);
-                    itemExpiry=materials.Select(payment=>LocalFixedExpirationPolicy.EffectiveDeadline(payment.Expected!)).Min();
+                    var productDeadline=LocalFixedExpirationPolicy.EffectiveDeadline(new(Guid.Empty,npcGrant.Template,npcGrant.Count,
+                        0,npcGrant.Template.FirstBagSlot,npcGrant.Attributes,npcGrant.Raw119,npcGrant.Detail));
+                    itemExpiry=materials.Select(payment=>LocalFixedExpirationPolicy.EffectiveDeadline(payment.Expected!))
+                        .Append(productDeadline).Min();
                     next=LocalAssetMutations.PlanPurchase(account,before,materials,[npcGrant],new(Gold:-debit));
                     (next,contractGrant)=LocalContractActivation.ActivateNewInventoryContracts(before,next,clock?.Invoke()??DateTimeOffset.UtcNow);
                     status=LocalCommerceStatus.Bought;break;

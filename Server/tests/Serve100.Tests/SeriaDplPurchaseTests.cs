@@ -12,6 +12,8 @@ internal static class SeriaDplPurchaseTests
     private static readonly string Hash=new('A',64);
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B448 seria shop rejects a pending DPL purchase at the product cutoff",()=>PendingProduct(true));
+        yield return ("110CN B448 seria shop confirms a DPL purchase one second before its cutoff",()=>PendingProduct(false));
         yield return("Seria DPL exact two one-gold dated offers retain all unrelated special purchase rejections",Resources);
         yield return("Seria DPL one-gold purchases freeze full expiration cores with atomic debit replay and reconnect",Purchases);
         yield return("Seria DPL insufficient gold full bag expired goods and failed asset insert cannot charge",Refusals);
@@ -120,5 +122,29 @@ internal static class SeriaDplPurchaseTests
         try{await failed.Buy(Box,43,LocalCommerceStatus.PersistenceFailure);await failed.Unchanged(facts,assets);}
         finally{failed.F.Sql("DROP TRIGGER reject_seria_dpl");}
         await failed.Buy(Box,44,LocalCommerceStatus.Bought);Check.Equal(9L,failed.F.Assets.Gold);
+    }
+    private static async Task PendingProduct(bool expires)
+    {
+        var fixture=await Fixture.Create(2);
+        await using var f=fixture.F;
+        var now=DateTimeOffset.FromUnixTimeSeconds(Expiry-2);
+        var executor=new LocalCommerceExecutor(f.Store,fixture.Catalog,new Items(),f.Executor(),clock:()=>now);
+        var facts=f.Facts();
+        var effect=await executor.ExecuteAsync(new LocalNpcBuyCommand(44,Capsule,1,2,15),f.Context(),default);
+        using(var write=effect.Prepared)
+        {
+            Check.True(write is not null);
+            now=now.AddSeconds(expires?2:1);
+            var failure=write!.Commit();
+            if(expires)Check.True(failure?.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.PersistenceFailure});
+            else
+            {
+                Check.True(failure is null);
+                var success=(LocalCommerceOutcome)write.Success.Outcome!;
+                Check.Equal(1L,success.Assets!.Gold);
+                Check.Equal((long?)Expiry,success.Assets.Items.Single(i=>i.Template.TemplateId==Capsule).Attributes.ExpiresAt);
+            }
+        }
+        if(expires)await fixture.Unchanged(facts,f.Assets);
     }
 }
