@@ -347,7 +347,10 @@ public static partial class Client110BakalRaidModule
                             inviteeChar.Gameplay.Progression.GrowType,
                             inviteeChar.Level,
                             serverGroup,
-                            IsInvite: true);
+                            IsInvite: true)
+                            {
+                                Selection = RecruitSelection(inviteePeer)
+                            };
                         recipientSessionId = inviteePeer.Session.Id;
                         pendingKeyUid = inviteeChar.Id;
                         targetWireRaidId = raid.WireRaidId;
@@ -635,6 +638,12 @@ public static partial class Client110BakalRaidModule
                     if (targetRaid is null || !targetRaid.PendingApplicants.TryGetValue(caller.Id, out var invite))
                     {
                         rejectReason = $"No pending Bakal invitation from leader uid={req.TargetUid}";
+                    }
+                    else if (!invite.Matches(context)
+                        || (_options.StrictGates && !PassesStrictEntryGate(caller, context)))
+                    {
+                        targetRaid.PendingApplicants.Remove(caller.Id);
+                        rejectReason = "The invited player selection has changed";
                     }
                     else if (!req.Accepted)
                     {
