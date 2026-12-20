@@ -11,6 +11,9 @@ internal static partial class TownRouteCatalogTests
     // geometry or observed client UI, and do not load production/player data.
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B267 town omitted previous area can replay the same NPC arrival",()=>ReplayTrip(uint.MaxValue,byte.MaxValue,true));
+        yield return ("110CN B267 town explicit wrong previous area stays invalid",()=>ReplayTrip(38,0,false));
+        yield return ("110CN B267 town explicit previous area still replays",()=>ReplayTrip(38,1,true));
         yield return ("110CN B266 town a delayed NPC trip cannot persist during dungeon loading",()=>DungeonTravel(LocalDungeonPhase.Loading));
         yield return ("110CN B266 town a delayed room exit cannot leave an active dungeon",()=>DungeonTravel(LocalDungeonPhase.Ready));
         yield return ("110CN B266 town a normal NPC trip still prepares the change",()=>DungeonTravel(LocalDungeonPhase.Idle));
@@ -44,6 +47,18 @@ internal static partial class TownRouteCatalogTests
         yield return ("Town catalog Death Valley episode 75/0 enforces active chapter quests level 95 and closing quest 6066", DeathValleyEpisodeQualifications);
         yield return ("Town catalog geometry and teleport metadata summaries preserve identical route decisions", MetadataSummaryPreservesExactRoutingBehavior);
     }
+    private static async Task ReplayTrip(uint previousTown,byte previousArea,bool valid)
+    {
+        var actor=Character(110) with {Town=127,Area=0,X=500,Y=257};
+        var trip=new LocalSceneTransition(actor.Id,new(38,1,750,150,5),new(127,0,467,257,5),false){TargetNpcId=500000036};
+        var account=TravelAccount(actor) with {LastSceneTransition=trip};
+        var command=new LocalTownChangeCommand(127,0,467,257,5,previousTown,previousArea){TargetNpcId=trip.TargetNpcId};
+        var effect=await Travel(account,command,DumplingRestaurantRoutes());
+        using var write=effect.Prepared;
+        Check.True(write is null);
+        Check.Equal(valid?LocalEntryStatus.TownAreaReplay:LocalEntryStatus.Invalid,((LocalEntryOutcome)effect.Outcome!).Status);
+    }
+
     private static LocalAccountSnapshot TravelAccount(LocalCharacter actor)
         =>new(LocalAccountSnapshot.LocalAccount,Guid.NewGuid(),1,LocalEntryPhase.TownReady,[actor],actor);
     private static async Task<CommandEffect> Travel(LocalAccountSnapshot account,SessionCommand request,

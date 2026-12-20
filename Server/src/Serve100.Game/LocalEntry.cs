@@ -702,7 +702,8 @@ public sealed class LocalEntryExecutor(ILocalEntryStore store,ILocalCharacterTem
                     var target=new LocalTownPoint((ushort)change.Town,change.Area,change.X,change.Y,change.Direction);
                     bool unsetPrevious=change.PreviousTown==uint.MaxValue||change.PreviousArea==byte.MaxValue;
                     var declared=unsetPrevious?origin:new LocalTownPoint((ushort)change.PreviousTown,change.PreviousArea,0,0,0);
-                    if(LocalTownRules.Replay(before,target,declared,false,change.TransitionKind,change.TargetNpcId,change.NativeNpc))
+                    var replayOrigin=unsetPrevious&&before.LastSceneTransition is {} priorTrip?priorTrip.From:declared;
+                    if(LocalTownRules.Replay(before,target,replayOrigin,false,change.TransitionKind,change.TargetNpcId,change.NativeNpc))
                         return !change.NativeNpc || towns.AllowsNpcTransition(before.LastSceneTransition!.From,target,before.Selected!,change.TargetNpcId)
                             ?Result(LocalEntryStatus.TownAreaReplay):Result(LocalEntryStatus.Invalid);
                     bool seonWarpGate=change is {Client110WarpGateButton:true,TransitionKind:5,TargetNpcId:0,

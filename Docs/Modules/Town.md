@@ -145,7 +145,7 @@ Native普通道路条件来自MapScript+0x5E0，virtual movable area是另一字
 
 ## 状态和保存
 
-普通城镇频道开始加载单人副本后，迟到的城镇换区和房间返回不再写回持久位置。经副本退出流程回城后继续使用原有路由。
+普通城镇频道开始加载单人副本后，迟到的城镇换区和房间返回不再写回持久位置。经副本退出流程回城后继续使用原有路由。C36 未填写前一区域时，同角色、同请求目的地和同传送方式的重发沿用已提交的原出发地，不用抵达后的新位置代替出发地。
 
 复用LocalAccountSnapshot及Selected角色，保存town、area、x、y、direction、state、wire_tail和完整RoomReturnPoint。return_town/area/x/y/direction必须一起为空或一起有效，不接受半个返回点。阶段、前一区域、路由和坐标边界由Game判断，所有角色变化经过既有串行owner及revision事务。
 
