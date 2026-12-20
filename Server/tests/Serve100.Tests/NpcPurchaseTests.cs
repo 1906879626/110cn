@@ -46,6 +46,8 @@ internal static partial class NpcPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B444 ordinary npc refuses a zero cost product outside the quota planner",()=>UnpricedItem(false));
+        yield return ("110CN B444 ordinary npc permits a genuine material only purchase",()=>UnpricedItem(true));
         yield return ("110CN B443 npc material invoice must match the quoted material count",()=>MaterialQuote(true));
         yield return ("110CN B443 npc material invoice consumes exactly the quoted amount",()=>MaterialQuote(false));
         yield return ("110CN B350 valor trace rejects an old unrecorded sale and inconsistent sequence",()=>ValorTraceShop(false,replaySale:true));
@@ -659,5 +661,29 @@ internal static partial class NpcPurchaseTests
         else Check.Equal(1u,Buy().Assets.Items.Single(r=>r.InstanceId==source.InstanceId).Count);
         Check.Equal(4u,before.Items.Single().Count);
         return Task.CompletedTask;
+    }
+    private static async Task UnpricedItem(bool material)
+    {
+        await using var f=await QuestCinematicTests.Fixture.Create("ordinary-quote");
+        await f.Position(38,0,100,100);
+        var item=LocalPlayerTradeTests.Item(2);
+        f.Assets=f.Assets with {Items=f.Assets.Items.Add(item)};
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(f.Account,f.Assets);
+        var offer=new LocalNpcOffer(10,0,false){Materials=material?[new(110,1)]:[]};
+        var executor=new LocalCommerceExecutor(store,new MaterialShop(offer),new CommerceIntegrationTests.Items(),new FoundationExecutor());
+        var effect=await executor.ExecuteAsync(new LocalNpcBuyCommand(2,10,1,1,2),f.Context(),default);
+        using var write=effect.Prepared;
+        if(material)
+        {
+            Check.True(write is not null&&write.Commit() is null);
+            Check.Equal(1u,store.CurrentAssets.Items.Single(x=>x.InstanceId==item.InstanceId).Count);
+            Check.Equal(f.Assets.Gold,store.CurrentAssets.Gold);
+        }
+        else
+        {
+            Check.True(write is null&&effect.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.Rejected});
+            Check.True(LocalItemRules.SameAssets(f.Assets,store.CurrentAssets));
+        }
     }
 }

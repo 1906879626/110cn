@@ -1164,7 +1164,8 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
         =>[new(LocalSeriaExchangeRules.Product,(int)Math.Min(1u,LocalSeriaExchangeRules.Purchased(assets,now)))];
     private static ImmutableArray<LocalAssetDebit> PurchaseMaterials(LocalAssetsSnapshot assets,LocalNpcOffer offer,uint count,long now,bool allowAccountCargo=false)
     {
-        if(offer.Materials.IsDefault || offer.Materials.Length>2 || offer.Materials.Any(m=>m.TemplateId==0 || m.Count==0)
+        if(offer.Materials.IsDefault || offer.Materials.Length>2 || offer.UnitPrice==0&&offer.Materials.IsEmpty
+            || offer.Materials.Any(m=>m.TemplateId==0 || m.TemplateId==offer.TemplateId || m.Count==0)
             || offer.Materials.Select(m=>m.TemplateId).Distinct().Count()!=offer.Materials.Length)
             throw new InvalidDataException("NPC material purchase cost is invalid");
         var debits=ImmutableArray.CreateBuilder<LocalAssetDebit>();
