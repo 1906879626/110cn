@@ -1024,7 +1024,8 @@ public static partial class Client110BakalRaidModule
                 if (req.RaidType == Client110BakalRaidPackets.RaidType
                     && TryFindSessionRaidLocked(context.Session.Id, out var raid)
                     && raid.LeaderSessionId == context.Session.Id
-                    && raid.StateRaw == RaidStateRecruiting)
+                    && raid.StateRaw == RaidStateRecruiting
+                    && raid.PendingAdmissionId == Guid.Empty)
                 {
                     if (req.TitleBytes.Length > 0)
                         raid.TitleBytes = req.TitleBytes;
