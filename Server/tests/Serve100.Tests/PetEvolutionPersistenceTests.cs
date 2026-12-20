@@ -15,6 +15,9 @@ internal static partial class PetEvolutionPersistenceTests
 
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B422 evolution applies relative lifetime to both pet representations", () => EvolveAt(7, 80, false, lifetime: 600, expectedEnd: 1900000600));
+        yield return ("110CN B422 evolution cannot produce an already expired pet", () => EvolveAt(7, 80, true, end: 1900000000));
+        yield return ("110CN B422 pet evolution keeps the shorter original lifetime", () => EvolveAt(7, 80, false, lifetime: 600, original: 1900000030, expectedEnd: 1900000030));
         yield return ("110CN B421 worn evolution refuses a result above character level", () => EvolveAt(3, 26, true, level: 23));
         yield return ("110CN B421 worn evolution checks the new pet job mask", () => EvolveAt(3, 26, true, jobs: 2));
         yield return ("110CN B421 bag evolution leaves a restricted pet in storage", () => EvolveAt(7, 80, false, jobs: 2, level: 23));
@@ -535,15 +538,22 @@ internal static partial class PetEvolutionPersistenceTests
             id == Input ? new(input, "PET") : id == Output ? new(output, "NEW") : null;
     }
 
-    private static Task EvolveAt(byte list, ushort slot, bool reject, ushort jobs = ushort.MaxValue, byte level = 1)
+    private static Task EvolveAt(byte list, ushort slot, bool reject, ushort jobs = ushort.MaxValue, byte level = 1,
+        uint lifetime = 0, long? end = null, int? original = null, long? expectedEnd = null)
     {
         var (account, empty) = AvatarServiceTestSeed.Empty();
         var pet = SpecialAssetsTests.Asset(LocalSpecialItemKind.Pet, id: Input) with { Location = list, Slot = slot };
+        if (original is { } prior)
+        {
+            byte[] core = pet.Core153.ToArray();
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(core.AsSpan(56), prior);
+            pet = pet with { Attributes = pet.Attributes with { ExpiresAt = prior }, Core153 = core.ToImmutableArray() };
+        }
         var hero = account.Selected!;
         hero = hero with { Gameplay = hero.Gameplay with { PetSkinUnlocked = true, SpecialAssets = new([pet]) } };
         account = account with { Selected = hero, Characters = [hero] };
         var output = SpecialAssetsTests.Template(LocalSpecialItemKind.Pet, id: Output)
-            with { UsableJobs = jobs, MinimumLevel = level };
+            with { UsableJobs = jobs, MinimumLevel = level, RelativeLifetimeSeconds = lifetime, ResourceExpiration = end };
         var catalog = new PetConversion(pet.Template, output);
         var before = empty with { Items = [StackConverter.Row(catalog.Voucher, 65)] };
         LocalAssetsRules.Validate(before, account);
@@ -559,6 +569,8 @@ internal static partial class PetEvolutionPersistenceTests
             Check.Equal(pet.InstanceId, result.InstanceId);
             Check.Equal(pet.Pet!.DetailId, result.Pet!.DetailId);
             Check.Equal(pet.Pet.NativeSerial, result.Pet.NativeSerial);
+            Check.True(expectedEnd == result.Attributes.ExpiresAt);
+            Check.Equal((int)(expectedEnd ?? 0), System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(result.Core153.AsSpan(56, 4)));
             Check.Equal(list, result.Location);
             Check.Equal(slot, result.Slot);
             Check.True(plan.Assets.Items.IsEmpty);

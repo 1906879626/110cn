@@ -187,6 +187,12 @@ public static class LocalPetEvolutionRules
         BinaryPrimitives.WriteUInt32LittleEndian(core.AsSpan(2), outputDef.Template.TemplateId);
         byte binding = outputDef.Template.InitialSealed ? (byte)1 : (byte)0;
         core[13] = binding;
+        long? petExpiry = target.Attributes.ExpiresAt;
+        if (LocalGiftSpecialRewards.Expiration(outputDef.Template, DateTimeOffset.FromUnixTimeSeconds(now)) is { } deadline)
+        {
+            petExpiry = LocalFixedExpirationPolicy.EffectiveExpiry(target) is { } original ? Math.Min(original, deadline) : deadline;
+            BinaryPrimitives.WriteInt32LittleEndian(core.AsSpan(56), checked((int)petExpiry.Value));
+        }
         string nextName = string.IsNullOrEmpty(detail.Name) || detail.Name == inputDef.Name ? outputDef.Name : detail.Name;
         var nextDetail = definition.ResetLevel
             ? detail with { Name = nextName, Level = 1, Exp = 0 }
@@ -195,7 +201,7 @@ public static class LocalPetEvolutionRules
         {
             Template = outputDef.Template,
             Core153 = core.ToImmutableArray(),
-            Attributes = target.Attributes with { Binding = binding },
+            Attributes = target.Attributes with { Binding = binding, ExpiresAt = petExpiry },
             Pet = nextDetail
         };
         var nextSpecial = state with { Items = state.Items.Select(x => x.InstanceId == target.InstanceId ? evolved : x).ToImmutableArray() };

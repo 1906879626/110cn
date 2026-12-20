@@ -69,7 +69,7 @@ public static class LocalGiftSpecialRewards
         var (attributes,core)=Core(template,template.MaximumDurability,qualitySeed,now);
         return new(template,attributes,core,Artifact:new(Guid.Empty,checked((byte)template.WornSlot)));
     }
-    private static long? Expiration(LocalSpecialTemplate template,DateTimeOffset now)
+    internal static long? Expiration(LocalSpecialTemplate template,DateTimeOffset now)
     {
         long? expiry=LocalFixedExpirationPolicy.EffectiveResourceExpiration(template);
         if(template.RelativeLifetimeSeconds>0)
