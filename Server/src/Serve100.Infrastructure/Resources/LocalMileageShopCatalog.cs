@@ -106,8 +106,20 @@ public static class LocalMileageShopCatalog
         for(int i=0;i<restrictions.Length;i+=5)
         {
             uint code=restrictions[i],sku=restrictions[i+1],period=restrictions[i+2],count=restrictions[i+3];
-            if(code is 0 or >int.MaxValue||!codes.Add(code)||period is not (1 or 101)||count is 0 or >byte.MaxValue||restrictions[i+4]!=1||annual.ContainsKey(sku))continue;
-            periodic.TryAdd(sku,(code,count,period==1?LocalCashPurchasePeriod.Daily:LocalCashPurchasePeriod.Weekly));
+            if(code is 0 or >int.MaxValue||period is not (1 or 101)||count is 0 or >byte.MaxValue
+                ||restrictions[i+4]!=1||annual.ContainsKey(sku))
+            {
+                unsupported.Add(sku);
+                continue;
+            }
+            var policy=(code,count,period==1?LocalCashPurchasePeriod.Daily:LocalCashPurchasePeriod.Weekly);
+            if(periodic.TryGetValue(sku,out var prior))
+            {
+                if(prior!=policy)unsupported.Add(sku);
+                continue;
+            }
+            if(!codes.Add(code)){unsupported.Add(sku);continue;}
+            periodic.Add(sku,policy);
         }
         var offers=ImmutableArray.CreateBuilder<LocalCashOffer>();var skus=new HashSet<uint>();
         foreach(string name in new[]{"item","item second"})

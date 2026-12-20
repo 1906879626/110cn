@@ -9,6 +9,8 @@ internal static partial class LocalMileageTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B343 mileage shop never discards unsupported periodic limits on paid rows",()=>MileagePeriod(true));
+        yield return ("110CN B343 mileage day and week limits remain independent",()=>MileagePeriod(false));
         yield return ("110CN B342 mileage invalid total limits do not turn into unlimited products",()=>MileageTotal(true));
         yield return ("110CN B342 mileage fixed total still uses the lifetime counter",()=>MileageTotal(false));
         yield return ("110CN B341 mileage shop refuses mixed currencies without losing valid offers",()=>MileageCurrency(true));
@@ -211,6 +213,18 @@ internal static partial class LocalMileageTests
             Check.Equal(3u,limited.AccountLimit);
             Check.Equal(LocalCashPurchasePeriod.Lifetime,limited.AccountPeriod);
             Check.Equal(LocalMileagePurchaseRules.Counter(8101),limited.AccountRestriction);
+        }
+        return Task.CompletedTask;
+    }
+    private static Task MileagePeriod(bool changed)
+    {
+        var shop=MileageShop("8101 820302 1 0 80 0 `` 101 0\n8102 820302 1 0 10 0 `` 0 0",
+            periodic:changed?"41 8101 102 1 1 42 8102 1 1 1 43 8102 101 3 1":"41 8101 1 2 1 42 8102 101 3 1");
+        if(changed)Check.True(shop.Offers.IsEmpty);
+        else
+        {
+            Check.Equal(2u,shop.Offers.Single(o=>o.AccountPeriod==LocalCashPurchasePeriod.Daily).AccountLimit);
+            Check.Equal(3u,shop.Offers.Single(o=>o.AccountPeriod==LocalCashPurchasePeriod.Weekly).AccountLimit);
         }
         return Task.CompletedTask;
     }
