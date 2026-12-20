@@ -700,8 +700,9 @@ public static partial class LocalClient110GrowthRules
         var target = rows.SingleOrDefault(r => r.Location == cmd.TargetList && r.Slot == cmd.TargetSlot)
             ?? throw new InvalidDataException("Option transmit target equipment is absent");
         RequireGrowthEquipment(target, cmd.TargetItemId);
-        if (target.Location == 0 && !LocalItemQuickSlots.OpenInventory(target, before))
-            throw new InvalidDataException("Option transmit target slot is not open");
+        if (target.Location == 0 && !LocalItemQuickSlots.OpenInventory(target, before)
+            || target.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(target, now))
+            throw new InvalidDataException("Option transmit target is inaccessible, locked or expired");
 
         var debits = ImmutableArray.CreateBuilder<LocalAssetDebit>();
         var nextGameplay = character.Gameplay;
@@ -723,8 +724,8 @@ public static partial class LocalClient110GrowthRules
             var material = rows.SingleOrDefault(r => r.Location == 0 && r.Slot == cmd.MaterialSlot)
                 ?? throw new InvalidDataException("Option transmit material equipment is absent");
             RequireGrowthEquipment(material, cmd.MaterialItemId);
-            if (material.InstanceId == target.InstanceId || material.Attributes.Locked)
-                throw new InvalidDataException("Option transmit material is locked or identical to target");
+            if (material.InstanceId == target.InstanceId || material.Attributes.Locked || LocalFixedExpirationPolicy.IsExpired(material, now))
+                throw new InvalidDataException("Option transmit material is locked, expired or identical to target");
             if (!LocalItemQuickSlots.OpenInventory(material, before) || material.Attributes.Amalgamation is not null)
                 throw new InvalidDataException("Option transmit cannot consume fused or inaccessible equipment");
 

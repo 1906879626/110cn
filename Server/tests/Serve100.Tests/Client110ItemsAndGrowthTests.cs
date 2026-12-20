@@ -20,6 +20,9 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B229 transmit preserves a locked target and the selected donor", () => TransmitEligibility(true, 1_750_000_001));
+        yield return ("110CN B229 transmit cannot consume a donor for an expired target", () => TransmitEligibility(false, 1_750_000_000));
+        yield return ("110CN B229 transmit can replace an unlocked option immediately before the deadline", () => TransmitEligibility(false, 1_750_000_001));
         yield return ("110CN B228 growth cannot consume a closed bag source", () => GrowthEndpoints(9, 41, 0));
         yield return ("110CN B228 growth cannot upgrade an inaccessible target", () => GrowthEndpoints(41, 9, 0));
         yield return ("110CN B228 growth cannot reset an expired transfer donor", () => GrowthEndpoints(9, 10, 0, true));
@@ -4966,6 +4969,25 @@ public static class Client110ItemsAndGrowthTests
             Check.Equal(500UL, next.Items.Single(row => row.InstanceId == target.InstanceId).Attributes.Epic110Options!.OptionExp);
             Check.True(next.Items.All(row => row.InstanceId != material.InstanceId));
             Check.Equal(1u, next.Items.Single(row => row.InstanceId == ticket.InstanceId).Count);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task TransmitEligibility(bool locked, long deadline)
+    {
+        var target = MakeEquipment(0, 9, 100051112, 14, 105, new(100, 40001, 40002, 40003, 40004));
+        target = target with { Attributes = target.Attributes with { Locked = locked, ExpiresAt = deadline } };
+        var donor = MakeEquipment(0, 10, 100051112, 14, 105, new(100, 40005, 40006, 40007, 40008));
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [target, donor]);
+        var request = new LocalClient110OptionTransmitCommand(1, 0, 9, 100051112, 0, 10, 100051112, 1, 0, 0);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, new MutatedCrystalTestCatalog(), 1_750_000_000, 2);
+        if (locked || deadline == 1_750_000_000) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var result = Plan().Assets;
+            Check.Equal(50_000L, result.Gold);
+            var changed = result.Items.Single();
+            Check.True(changed.InstanceId == target.InstanceId && changed.Attributes.Epic110Options?.Option0 == 40006);
         }
         return Task.CompletedTask;
     }
