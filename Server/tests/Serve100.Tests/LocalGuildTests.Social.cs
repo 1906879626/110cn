@@ -39,6 +39,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B464 guild complete directory excludes missing guilds", () => RankDirectory(false));
         yield return ("110CN B465 guild reward details stop when the ACK changes selection", () => RewardFrames(true));
         yield return ("110CN B465 guild reward details continue across a normal save", () => RewardFrames(false));
+        yield return ("110CN B466 guild late attendance cannot occupy the new day", () => LateAttendance(true));
+        yield return ("110CN B466 guild same day attendance is credited once", () => LateAttendance(false));
     }
 
     private static void ChangeAfterFirstFrame(GuildClient player, bool switchActor)
@@ -263,5 +265,20 @@ internal static partial class LocalGuildTests
         Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1241));
         Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1242));
         Check.Equal(100u, player.Store.Read(7, GuildNow, rec => rec.Members[2].GuildCoin));
+    }
+
+    private static async Task LateAttendance(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var today = GuildNow.AddDays(1);
+        player.Store.Mutate(7, today, rec => rec.TodayAttendedMembers.Add(3));
+        await Client110GuildManageModule.ProjectTownEntryAsync(player.Context, player.Guild, player.Store, 1, default, changed ? GuildNow : today);
+        Check.Equal(!changed, player.Store.Read(7, today, rec => rec.TodayAttendedMembers.Contains(2)));
+        await Client110GuildManageModule.ProjectTownEntryAsync(player.Context, player.Guild, player.Store, 2, default, today);
+        var saved = player.Store.Read(7, today, rec => rec);
+        Check.Equal(Client110GuildRules.CurrentDayKey(today), saved.Members[2].TodayAttendanceDay);
+        Check.Equal(1, saved.MileageHistory.Count);
+        Check.Equal(today.ToUnixTimeSeconds(), saved.MileageHistory.Single().Timestamp);
     }
 }

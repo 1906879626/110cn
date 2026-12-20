@@ -94,7 +94,7 @@ public static class Client110GuildManageModule
         var chatEntries = extStore.Mutate(membership.Id, ts, rec =>
         {
             var member = Client110GuildStateStore.EnsureMember(rec, actor.Id, actor.Name, ts);
-            if (rec.TodayAttendedMembers.Add(actor.Id))
+            if (rec.TodayAttendanceDay == todayKey && rec.TodayAttendedMembers.Add(actor.Id))
             {
                 member.TodayAttendanceDay = todayKey;
 
