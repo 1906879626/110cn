@@ -25,6 +25,9 @@ internal static class PetGrowthTests
     {public string Hash=>PetGrowthTests.Hash;public uint Reward(uint monsterLevel,uint playerLevel,uint type,decimal multiplier)=>0;}
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B317 pet with nonzero starting rank cannot regress to level one", () => SpeciesStart(5, 1, 5));
+        yield return ("110CN B317 ordinary pet still follows absolute thresholds", () => SpeciesStart(1, 5, 3));
+        yield return ("110CN B317 higher starting level still respects the maximum", () => SpeciesStart(5, 315, 20));
         yield return("Pet growth PVF cumulative level thresholds maximum20 and native N102 six-byte contract",Rules);
         yield return("Pet growth ValidateAndRestore admits Client110 non-ordinary dungeon clear and shared party planning store",SharedDungeonValidateAndRestore);
     }
@@ -293,6 +296,14 @@ internal static class PetGrowthTests
         using var config=EffectiveConfiguration.Load(Program.Root);using var provider=new PvfResourceProvider(config.PvfPath,config.ClientProfilePath);
         var care=new LocalPetCareCatalog(provider);care.Prepare();var growth=new LocalPetGrowthCatalog(provider,care);growth.Prepare();var definition=growth.Get(100330838)!;
         Check.Equal(55,definition.Thresholds.Length);Check.Equal(315u,definition.Thresholds[18]);Check.Equal((byte)20,LocalPetGrowthRules.Level(definition,315));Check.True(growth.Get(63023) is null);
+        return Task.CompletedTask;
+    }
+
+    private static Task SpeciesStart(byte start, uint experience, byte expected)
+    {
+        var catalog = new Catalog(isClient110: true);
+        catalog.Pet = catalog.Pet with { StartLevel = start };
+        Check.Equal(expected, LocalPetGrowthRules.Level(catalog.Definition, experience, true));
         return Task.CompletedTask;
     }
 }

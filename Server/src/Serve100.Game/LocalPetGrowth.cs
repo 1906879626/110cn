@@ -36,7 +36,7 @@ public static class LocalPetGrowthRules
     }
     public static byte Level(LocalPetGrowthDefinition definition,uint experience,bool isClient110=false)
     {
-        ValidateDefinition(definition,isClient110);byte level=1;
+        ValidateDefinition(definition,isClient110);byte level=definition.Pet.StartLevel;
         while(level<definition.Pet.MaximumLevel&&experience>=definition.Thresholds[level-1])level++;
         return level;
     }
