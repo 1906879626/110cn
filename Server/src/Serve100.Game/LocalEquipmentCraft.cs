@@ -335,6 +335,9 @@ public static partial class LocalEquipmentCraftRules
                 titleEnchant=new(title.TableId,option.Id,title.TableHash);
             }
             else if(enchant.CardTemplateId==0)throw new InvalidDataException("Ordinary enchanting requires its card identity");
+            else if(source.Attributes.TitleEnchant is null && source.Attributes.Enchantment==enchant.CardTemplateId
+                && source.Attributes.EnchantUpgradeCount==bead.Attributes.EnchantUpgradeCount)
+                throw new InvalidDataException("Equipment already has this enchantment and upgrade level");
             quote=new(0,bead.Template.TemplateId,1,0,1,0,ImmutableDictionary<uint,uint>.Empty){ResourceHash=enchant.ResourceHash};
         }
         else

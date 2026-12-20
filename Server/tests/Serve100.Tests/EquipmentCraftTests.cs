@@ -70,6 +70,8 @@ internal static class EquipmentCraftTests
         foreach(var test in EpicExchangeTests.Cases())yield return test;
         foreach(var test in LocalTitleEnchantTransactionTests.Cases())yield return test;
         foreach(var test in EquipmentCraftPreparationTests.Cases())yield return test;
+        yield return ("110CN B416 equipment avoids a duplicate bead debit", () => ReplaceCard(0));
+        yield return ("110CN B416 a higher bead level can replace the same card", () => ReplaceCard(1));
         yield return ("110CN B415 random amplification twist excludes the old property", () => WeightedTwist(0, false, 2));
         yield return ("110CN B415 random twist refuses a table containing only the old property", () => WeightedTwist(0, true, 0));
         yield return ("110CN B415 random twist shifts the eligible weight boundary", () => WeightedTwist(2, false, 3));
@@ -1001,6 +1003,29 @@ internal static class EquipmentCraftTests
             Check.Equal(expected,result.Attributes.AmplificationType);
             Check.Equal((byte)5,result.Attributes.Reinforcement);
             Check.Equal((ushort)12,result.Attributes.AmplificationValue);
+            LocalEquipmentCraftRules.ValidateTransition(account,before,account.Selected!,plan.Assets,catalog,templates);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task ReplaceCard(byte stage)
+    {
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var templates=new Templates();var catalog=new Catalog();
+        var blank=new LocalItemAsset(Guid.NewGuid(),templates.Get(Armor)!,1,0,9,new(123456,50),new byte[119].ToImmutableArray(),[]);
+        var armor=LocalEquipmentCraftRules.WithAttributes(blank,blank.Attributes with {Enchantment=Card});
+        var bead=new LocalItemAsset(Guid.NewGuid(),templates.Get(Bead)!,2,0,65,new(0,0){EnchantUpgradeCount=stage},
+            new byte[119].ToImmutableArray().SetItem(18,stage),[]);
+        var before=empty with {Items=[armor,bead]};
+        LocalAssetsRules.Validate(before,account);
+        LocalEquipmentCraftPlan Apply()=>LocalEquipmentCraftRules.Plan(account,before,
+            Command(before,LocalEquipmentCraftMethod.Enchant,Armor),catalog,templates,0);
+        if(stage==0)Check.Throws<InvalidDataException>(()=>Apply());
+        else
+        {
+            var plan=Apply();
+            Check.Equal(stage,Item(plan.Assets,Armor).Attributes.EnchantUpgradeCount);
+            Check.True(LocalItemRules.Same(bead with {Count=1},Item(plan.Assets,Bead)));
             LocalEquipmentCraftRules.ValidateTransition(account,before,account.Selected!,plan.Assets,catalog,templates);
         }
         return Task.CompletedTask;
