@@ -135,13 +135,15 @@ public static partial class LocalClient110GrowthRules
     }
 
     private static LocalItemAsset UpgradeEquipmentAt(
-        LocalAssetsSnapshot before, ImmutableArray<LocalItemAsset> rows, byte list, ushort slot)
+        LocalAssetsSnapshot before, ImmutableArray<LocalItemAsset> rows, byte list, ushort slot, long now)
     {
         var item = rows.SingleOrDefault(r => r.Location == list && r.Slot == slot)
             ?? throw new InvalidDataException("Upgrade or carving equipment is absent");
         if (item.Template.Kind is not (LocalItemKind.Weapon or LocalItemKind.Equipment) || item.Count != 1
             || !(LocalItemQuickSlots.OpenInventory(item, before) || list == 3 && LocalItemRules.WearSlot(item)))
             throw new InvalidDataException("Upgrade or carving requires equipment in an open inventory or worn slot");
+        if (LocalFixedExpirationPolicy.IsExpired(item, now))
+            throw new InvalidDataException("Upgrade or carving equipment has expired");
         return item;
     }
 
@@ -157,7 +159,7 @@ public static partial class LocalClient110GrowthRules
         int seed)
     {
         var rows = LocalItemRules.All(before);
-        var source = UpgradeEquipmentAt(before, rows, cmd.TargetList, cmd.TargetSlot);
+        var source = UpgradeEquipmentAt(before, rows, cmd.TargetList, cmd.TargetSlot, now);
         if (source.Attributes.Locked)
             throw NativeError(214, "Seon upgrade equipment is locked");
 
@@ -219,7 +221,7 @@ public static partial class LocalClient110GrowthRules
         int seed)
     {
         var rows = LocalItemRules.All(before);
-        var source = UpgradeEquipmentAt(before, rows, cmd.SourceList, cmd.SourceSlot);
+        var source = UpgradeEquipmentAt(before, rows, cmd.SourceList, cmd.SourceSlot, now);
         if (cmd.SourceItemId != 0 && source.Template.TemplateId != cmd.SourceItemId)
             throw new InvalidDataException("Fusion upgrade source template mismatch");
         if (source.Attributes.Locked)
@@ -283,8 +285,8 @@ public static partial class LocalClient110GrowthRules
             throw new InvalidDataException("Equipment carving source and target slots are invalid");
 
         var rows = LocalItemRules.All(before);
-        var donor = UpgradeEquipmentAt(before, rows, cmd.SourceList, cmd.SourceSlot);
-        var target = UpgradeEquipmentAt(before, rows, cmd.TargetList, cmd.TargetSlot);
+        var donor = UpgradeEquipmentAt(before, rows, cmd.SourceList, cmd.SourceSlot, now);
+        var target = UpgradeEquipmentAt(before, rows, cmd.TargetList, cmd.TargetSlot, now);
         if (cmd.SourceItemId != 0 && donor.Template.TemplateId != cmd.SourceItemId
             || cmd.TargetItemId != 0 && target.Template.TemplateId != cmd.TargetItemId)
             throw new InvalidDataException("Carving equipment template changed");

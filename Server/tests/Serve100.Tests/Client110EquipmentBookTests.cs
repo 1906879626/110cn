@@ -16,6 +16,8 @@ public static class Client110EquipmentBookTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B240 Seon upgrade cannot revive an expired source template", () => SeonSourceDeadline(1_700_000_000));
+        yield return ("110CN B240 Seon upgrade accepts the last valid second of source template", () => SeonSourceDeadline(1_700_000_001));
         yield return ("110CN B239 Seon upgrade merges main and substitute debits from one stack", () => UpgradeSharedStack(6));
         yield return ("110CN B239 Seon upgrade still refuses insufficient shared stack", () => UpgradeSharedStack(4));
         yield return ("110CN B238 Bakal furnace cannot open options in a closed bag row", () => DragonFurnaceAccess(0, 1_700_000_001));
@@ -1393,6 +1395,34 @@ public static class Client110EquipmentBookTests
             Check.Equal(100051204u, next.Items.Single(row => row.InstanceId == source.InstanceId).Template.TemplateId);
             Check.Equal(1u, next.Items.Single(row => row.Slot == 121).Count);
         }
+        return Task.CompletedTask;
+    }
+
+    private static Task SeonSourceDeadline(long deadline)
+    {
+        var source = MakeEquip(100051198, 0, 9, LocalItemKind.Equipment, 14, 105,
+            epic110: new(2_808_799, 101, 102, 103, 104));
+        source = source with { Template = source.Template with { PvfGiftItem = true, ResourceExpiration = deadline } };
+        var account = ReadyAccount();
+        var before = MakeAssets(account, 500_000, source);
+        var catalog = new FakeGrowthCatalog();
+        catalog.Templates[100051204] = EquipTemplate(100051204, LocalItemKind.Equipment, 14, 110);
+        catalog.SeonUpgrades[100051198] = new(100051198, 100051204, 2_808_798, 200_000, []);
+        var request = new LocalClient110SeonUpgradeCommand(1, 0, 9);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, catalog, 1_700_000_000, 1);
+        bool prior = LocalFixedExpirationPolicy.DisableFixedExpirations;
+        try
+        {
+            LocalFixedExpirationPolicy.DisableFixedExpirations = false;
+            if (deadline == 1_700_000_000) Check.Throws<InvalidDataException>(() => Plan());
+            else
+            {
+                var result = Plan().Assets;
+                Check.Equal(100051204u, result.Items.Single().Template.TemplateId);
+                Check.Equal(300_000L, result.Gold);
+            }
+        }
+        finally { LocalFixedExpirationPolicy.DisableFixedExpirations = prior; }
         return Task.CompletedTask;
     }
 }
