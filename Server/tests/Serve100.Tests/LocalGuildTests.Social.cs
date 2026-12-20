@@ -17,6 +17,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B453 guild expired dated gift remains unavailable", () => PacketExpiry(false));
         yield return ("110CN B454 guild last claim refreshes other online guild members", () => PacketLastShare(true));
         yield return ("110CN B454 guild partial claim refreshes only the claimant", () => PacketLastShare(false));
+        yield return ("110CN B455 guild removed character cannot claim through chat", () => PacketMember(true));
+        yield return ("110CN B455 guild verified member keeps chat claim access", () => PacketMember(false));
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -82,5 +84,20 @@ internal static partial class LocalGuildTests
         Check.Equal(1, player.Frames.Count(f => f.Opcode == 1256));
         Check.Equal(changed ? 1 : 0, peer.Frames.Count(f => f.Opcode == 1256));
         if (changed) Check.Bytes(Client110GuildSocialExtPackets.TakableHongbaoCountNotice(0, 0), peer.Frames.Single().Body);
+    }
+
+    private static async Task PacketMember(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        SeedHongbao(player);
+        var guild = changed ? player.Guild with { Members = [new(3, "Peer", 0, 0, 22, 1)] } : player.Guild;
+        var builder = new RouteTableBuilder();
+        builder.AddUnique(RouteTableBuilder.GameKey(17), new InnerRoute(() => Task.CompletedTask, "Unused"), "Chat");
+        Client110GuildRuntimeBridge.Apply(builder, player.Store, new SelectedGuildStore(guild));
+        await builder.Build().Single(r => r.Key.Opcode == 17).Value.HandleAsync(
+            LocalGuildGrowthHostTests.Packet(17, 10, LocalGuildGrowthHostTests.ChatBody("/抢红包 15", 6)), player.Context, default);
+        Check.Equal(changed ? 5 : 4, player.Store.Read(7, GuildNow, rec => (int)rec.Hongbaos.Single().RemainingShares));
+        Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1298));
     }
 }

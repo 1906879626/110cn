@@ -54,7 +54,7 @@ internal static class Client110GuildRuntimeBridge
         WrapIfPresent(builder, 46, inner => new DungeonClearGuildAwardHandler(inner, extStore, guilds));
 
         // 6. 110CN 聊天记录（N2081 回放）、/公会捐献扩展同步、/抢红包命令钩子（C17）
-        WrapIfPresent(builder, Client110SocialPackets.ChatOpcode, inner => new GuildChatHookHandler(inner, extStore));
+        WrapIfPresent(builder, Client110SocialPackets.ChatOpcode, inner => new GuildChatHookHandler(inner, extStore, guilds));
 
         // 7. 退回选角(C7) / 退出游戏(C3) 向同公会成员广播 N64 下线
         WrapIfPresent(builder, 7, inner => new OfflineBroadcastWrapHandler(inner, extStore));
@@ -181,7 +181,7 @@ internal static class Client110GuildRuntimeBridge
         return speaker.Matches(account, current) && selected.Gameplay.Guild?.Id == actor.Gameplay.Guild?.Id;
     }
 
-    private sealed class GuildChatHookHandler(IFrameHandler inner, Client110GuildStateStore extStore) : IFrameHandler
+    private sealed class GuildChatHookHandler(IFrameHandler inner, Client110GuildStateStore extStore, ILocalGuildStore? guilds) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
@@ -227,7 +227,7 @@ internal static class Client110GuildRuntimeBridge
                         token);
                     if (!OriginalMember())
                         return new("Client110GuildHongbaoStale");
-                    var take = await Client110GuildSocialExtModule.TryTakeLatestHongbaoAsync(context, extStore, packet.Sequence, token, targetHongbaoId: targetId);
+                    var take = await Client110GuildSocialExtModule.TryTakeLatestHongbaoAsync(context, extStore, packet.Sequence, token, targetHongbaoId: targetId, guilds: guilds);
                     return new("Client110GuildHongbaoCommand", take.Message);
                 }
             }

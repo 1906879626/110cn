@@ -138,17 +138,29 @@ public static class Client110GuildSocialExtModule
         ushort sequence,
         CancellationToken token,
         DateTimeOffset? now = null,
-        uint? targetHongbaoId = null)
+        uint? targetHongbaoId = null,
+        ILocalGuildStore? guilds = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(extStore);
 
-        if (!TryCaptureCharacter(context, out _, out var character)
+        var original = context.Session.Snapshot;
+        if (!TryCaptureCharacter(context, out var account, out var character)
             || character.Gameplay.Guild is not { Id: > 0 } membership)
         {
             const string noGuildMsg = "请先加入公会后再抢公会红包。";
             await SendAnnouncementAsync(context, noGuildMsg, token);
             return new(false, 0, "", 0, 0, 0, 0, noGuildMsg);
+        }
+
+        var roster = await ReadCoreGuildSafeAsync(guilds, account, membership.Id, token);
+        if (!Client110GuildRuntimeBridge.SameMember(original, context.Session)
+            || guilds is not null && (roster is null || !roster.Members.Any(m => m.Id == character.Id)))
+        {
+            const string stale = "公会成员身份发生变化，请重新打开公会面板。";
+            if (Client110GuildRuntimeBridge.SameMember(original, context.Session))
+                await SendAnnouncementAsync(context, stale, token);
+            return new(false, 0, "", 0, 0, 0, 0, stale);
         }
 
         DateTimeOffset resolvedNow = now ?? DateTimeOffset.UtcNow;
@@ -1164,7 +1176,7 @@ public static class Client110GuildSocialExtModule
             var snapshot = await guilds.ReadGuildAsync(account, token);
             return snapshot is not null && snapshot.Id == expectedGuildId ? snapshot : null;
         }
-        catch
+        catch (Exception) when (!token.IsCancellationRequested)
         {
             return null;
         }
