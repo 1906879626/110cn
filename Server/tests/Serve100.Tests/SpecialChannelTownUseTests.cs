@@ -14,6 +14,9 @@ internal static partial class SpecialChannelTownUseTests
 
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return("110CN B269 town lobby ignores wrapped X while awaiting placement",()=>LobbyEdge(65532,220,true,false));
+        yield return("110CN B269 town lobby ignores wrapped Y while walking",()=>LobbyEdge(660,65535,false,false));
+        yield return("110CN B269 town lobby permits positive placement without a route catalog",()=>LobbyEdge(660,220,true,true));
         yield return("Black Purgatory cleared dungeon purchase uses the member scene and rejects mixed or stale proofs",DungeonPurchase);
         yield return("Weiyang lobby merchant and paid quick repair preserve Selected town and exact price",Repair);
         yield return("Special lobby special assets clone appearance rune socket and conqueror contract preserve Selected and guard phase",SpecialLobbySpecialAssetsAndClones);
@@ -32,6 +35,19 @@ internal static partial class SpecialChannelTownUseTests
             yield return($"Native {kind} town scene preserves TownReady and rejects armed party without published run",()=>NativeSceneGuards(native));
         }
     }
+
+    private static Task LobbyEdge(ushort x,ushort y,bool placement,bool pass)
+    {
+        var definition=LocalSpecialChannelRules.Find(80)!;
+        var lobby=Channel(definition,1) with {PendingPlacement=placement};
+        var effect=LocalSpecialChannelRules.Move(Account(definition),lobby,x,y,null,placement);
+        var result=(LocalEntryOutcome)effect.Outcome!;
+        Check.Equal(pass?LocalEntryStatus.SpecialLobbyMovement:LocalEntryStatus.Invalid,result.Status);
+        var expected=lobby with {Position=lobby.Position! with {X=x,Y=y},PendingPlacement=false};
+        Check.Equal(pass?expected:null,result.Channel);
+        return Task.CompletedTask;
+    }
+
     public static IEnumerable<(string,Func<Task>)> MySqlCases()
     {
         yield return("Special lobby MySQL personal and account cargo sorting preserves UID rollback replay and cold restore",CargoTransfersMySql);

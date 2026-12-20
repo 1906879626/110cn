@@ -158,6 +158,8 @@ public static class LocalSpecialChannelRules
     public static CommandEffect Move(LocalAccountSnapshot account,LocalChannelState channel,ushort x,ushort y,ILocalTownRoutes? routes,bool placement=false)
     {
         if(!Ready(account,channel,routes))return Outcome(LocalEntryStatus.InvalidPhase,account);
+        // A transient negative coordinate arrives as the low 16 bits, even in a relaxed lobby.
+        if(x>short.MaxValue||y>short.MaxValue)return Outcome(LocalEntryStatus.Invalid,account);
         if(placement&&channel.PendingPlacement&&x==0&&y==0)
             return Outcome(LocalEntryStatus.SpecialLobbyArrival,account,channel with {PendingPlacement=false});
         var target=channel.Position! with {X=x,Y=y};
