@@ -186,8 +186,8 @@ public static class LocalSpecialChannelRules
         bool replay=channel.LastTransition is {} prior&&prior.CharacterId==account.Selected!.Id
             &&(prior.To==target&&origin==target
                 ||isClient110&&LocalTownRules.SameArea(origin,target)
-                    &&(prior.To==target||channel.SpecialChannelId==80&&!unsetPrevious&&prior.RequestedDestination==target)
-                    &&prior.TransitionKind==change.TransitionKind&&prior.TargetNpcId==change.TargetNpcId)
+                    &&(prior.To==target||channel.SpecialChannelId==80&&!unsetPrevious&&prior.RequestedDestination==target))
+            &&prior.TransitionKind==change.TransitionKind&&prior.TargetNpcId==change.TargetNpcId
             &&(unsetPrevious||prior.From.Town==change.PreviousTown&&prior.From.Area==change.PreviousArea);
         if(!replay&&!unsetPrevious&&(change.PreviousTown!=origin.Town||change.PreviousArea!=origin.Area)
             ||(routes?.AllowsTransition(account.Selected!,replay?channel.LastTransition!.From:origin,target)!=true

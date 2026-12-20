@@ -14,6 +14,9 @@ internal static partial class SpecialChannelTownUseTests
 
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return("110CN B270 town lobby stationary replay rejects a substituted NPC",()=>StationaryReplay(0,1,false));
+        yield return("110CN B270 town lobby stationary replay rejects a different transition kind",()=>StationaryReplay(5,0,false));
+        yield return("110CN B270 town lobby stationary replay accepts the exact command",()=>StationaryReplay(0,0,true));
         yield return("110CN B269 town lobby ignores wrapped X while awaiting placement",()=>LobbyEdge(65532,220,true,false));
         yield return("110CN B269 town lobby ignores wrapped Y while walking",()=>LobbyEdge(660,65535,false,false));
         yield return("110CN B269 town lobby permits positive placement without a route catalog",()=>LobbyEdge(660,220,true,true));
@@ -35,6 +38,21 @@ internal static partial class SpecialChannelTownUseTests
             yield return($"Native {kind} town scene preserves TownReady and rejects armed party without published run",()=>NativeSceneGuards(native));
         }
     }
+
+    private static Task StationaryReplay(byte kind,uint npc,bool pass)
+    {
+        var definition=LocalSpecialChannelRules.Find(80)!;
+        var account=Account(definition);
+        var request=new LocalTownChangeCommand(141,2,25,218,5,141,1);
+        var first=(LocalEntryOutcome)LocalSpecialChannelRules.Change(account,Channel(definition,1),request,null).Outcome!;
+        Check.Equal(LocalEntryStatus.SpecialLobbyAreaChanged,first.Status);
+        var retry=request with {TransitionKind=kind,TargetNpcId=npc};
+        var result=(LocalEntryOutcome)LocalSpecialChannelRules.Change(account,first.Channel!,retry,null).Outcome!;
+        Check.Equal(pass?LocalEntryStatus.SpecialLobbyAreaChanged:LocalEntryStatus.Invalid,result.Status);
+        Check.Equal(pass?first.Channel:null,result.Channel);
+        return Task.CompletedTask;
+    }
+
 
     private static Task LobbyEdge(ushort x,ushort y,bool placement,bool pass)
     {
