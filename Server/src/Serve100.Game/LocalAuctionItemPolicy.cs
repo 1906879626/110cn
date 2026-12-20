@@ -72,6 +72,9 @@ public static class LocalAuctionItemRules
         var effectiveRow=NormalizeLegacyClient110Trade(row,rule,policy);
         if(rule.TradeLimit!=0)
         {
+            if(policy.TradeTemplate(effectiveRow.Template.TemplateId) is {} current
+                &&(current.TradePolicy!=effectiveRow.Template.TradePolicy||!LocalItemRules.SameBoxSourceTemplate(effectiveRow.Template,current)))
+                throw new InvalidDataException("Auction finite trade no longer matches the current item definition");
             if(rule.TradeLimit is <1 or >15||effectiveRow.Attributes.TradeState is not {} state||state.Completed>=state.Limit
                 ||state.Limit!=rule.TradeLimit||state.ResourceHash!=rule.ResourceHash||state.AccountAfterTrade!=rule.AccountAfterTrade)
                 throw new InvalidDataException("Auction finite trade has no initial creation proof or is exhausted");

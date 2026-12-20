@@ -9,6 +9,8 @@ internal static class LocalAuctionItemTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B427 auction finite permanent offer rejects a stale source template",()=>Run(()=>FiniteCatalog(true)));
+        yield return ("110CN B427 auction verified permanent offer advances only on transfer",()=>Run(()=>FiniteCatalog(false)));
         yield return("Auction134 preserves enchant upgrade and native title pairs without hiding unknown bytes",()=>Run(EnchantDisplay));
         yield return("Auction134 preserves sockets and complete magic option triples",()=>Run(OptionDisplay));
         yield return("Equipment details preserve opened sockets and ordinary or platinum emblems",EquipmentEmblemDetailTests.Detail);
@@ -225,5 +227,25 @@ internal static class LocalAuctionItemTests
         Check.Throws<InvalidDataException>(()=>LocalAuctionItemRules.Transfer(selected,policy,100));
         Check.Throws<InvalidDataException>(()=>LocalAuctionRules.Validate(state with {Listings=[listing with {Item=selected}]},1));
         Check.Equal(row.InstanceId,selected.InstanceId);Check.True(LocalItemRules.Bytes(row.Raw119,selected.Raw119));
+    }
+    private static void FiniteCatalog(bool changed)
+    {
+        var hash=LocalPlayerTradeTests.Stack.ResourceHash;
+        var template=LocalPlayerTradeTests.Stack with {PvfGiftItem=true,AccountAfterFirstTrade=true,TradePolicy=new(1,true,hash)};
+        var grant=LocalGiftBoxRules.Grant(template,2,DateTimeOffset.FromUnixTimeSeconds(100));
+        var source=LocalPlayerTradeTests.Item(2) with {Template=template,Attributes=grant.Attributes,Raw119=grant.Raw119};
+        var policy=new Policy{Permission=new(110,hash,LocalMailAttachmentRule.Free,TradeLimit:1,AccountAfterTrade:true),
+            Prepared=changed?template with {TradePolicy=new(2,true,hash)}:template};
+        if(changed)
+        {
+            Check.Throws<InvalidDataException>(()=>LocalAuctionRules.RequireTradable(source,policy,100));
+            Check.Throws<InvalidDataException>(()=>LocalAuctionItemRules.Transfer(source,policy,100));
+        }
+        else
+        {
+            LocalAuctionRules.RequireTradable(source,policy,100);
+            Check.Equal(1,LocalAuctionItemRules.Transfer(source,policy,100).Attributes.TradeState!.Completed);
+        }
+        Check.Equal(0,source.Attributes.TradeState!.Completed);
     }
 }
