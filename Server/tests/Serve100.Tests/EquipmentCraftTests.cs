@@ -70,6 +70,10 @@ internal static class EquipmentCraftTests
         foreach(var test in EpicExchangeTests.Cases())yield return test;
         foreach(var test in LocalTitleEnchantTransactionTests.Cases())yield return test;
         foreach(var test in EquipmentCraftPreparationTests.Cases())yield return test;
+        yield return ("110CN B415 random amplification twist excludes the old property", () => WeightedTwist(0, false, 2));
+        yield return ("110CN B415 random twist refuses a table containing only the old property", () => WeightedTwist(0, true, 0));
+        yield return ("110CN B415 random twist shifts the eligible weight boundary", () => WeightedTwist(2, false, 3));
+        yield return ("110CN B415 random twist keeps a valid alternative on its original draw", () => WeightedTwist(3, false, 3));
         yield return ("110CN B227 craft rejects a device or ticket above the character level", ()=>CraftUseQualification(false,true));
         yield return ("110CN B227 craft rejects class-restricted enchant beads and devices", ()=>CraftUseQualification(false,false));
         yield return ("110CN B227 craft accepts qualified consumables at their exact character level", ()=>CraftUseQualification(true,false));
@@ -966,6 +970,38 @@ internal static class EquipmentCraftTests
                 Check.True(result.Result.Succeeded);
                 Check.True(LocalItemRules.Same(item with {Count=1},Item(result.Assets,id)));
             }
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task WeightedTwist(int seed,bool exhausted,byte expected)
+    {
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var templates=new Templates();
+        var definition=new LocalEquipmentTicketDefinition(TwistBook,LocalEquipmentTicketKind.Book,0,[],Hash)
+        {
+            BookAction=1,BookOption=6,BookMaximumUpgradeLevel=10,
+            BookTypeWeights=exhausted?[(1,1)]:[(1,1),(2,2),(3,4)]
+        };
+        var catalog=new Catalog{Tickets=ImmutableDictionary<uint,LocalEquipmentTicketDefinition>.Empty.Add(TwistBook,definition)};
+        var blank=new LocalItemAsset(Guid.NewGuid(),templates.Get(Armor)!,1,0,9,new(123456,50),new byte[119].ToImmutableArray(),[]);
+        var armor=LocalEquipmentCraftRules.WithAttributes(blank,blank.Attributes with
+            {Reinforcement=5,AmplificationType=1,AmplificationValue=12});
+        var ticket=new LocalItemAsset(Guid.NewGuid(),templates.Get(TwistBook)!,1,0,65,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var before=empty with {Items=[armor,ticket]};
+        LocalAssetsRules.Validate(before,account);
+        var command=new LocalEquipmentCraftCommand(1,LocalEquipmentCraftMethod.Ticket,0,9,Armor,MaterialSlot:65,Selection:6)
+            {BookAction=1};
+        LocalEquipmentCraftPlan Apply()=>LocalEquipmentCraftRules.Plan(account,before,command,catalog,templates,0,seed);
+        if(exhausted)Check.Throws<InvalidDataException>(()=>Apply());
+        else
+        {
+            var plan=Apply();
+            var result=plan.Assets.Items.Single();
+            Check.Equal(expected,result.Attributes.AmplificationType);
+            Check.Equal((byte)5,result.Attributes.Reinforcement);
+            Check.Equal((ushort)12,result.Attributes.AmplificationValue);
+            LocalEquipmentCraftRules.ValidateTransition(account,before,account.Selected!,plan.Assets,catalog,templates);
         }
         return Task.CompletedTask;
     }

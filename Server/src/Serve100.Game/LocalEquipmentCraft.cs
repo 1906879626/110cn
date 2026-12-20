@@ -738,11 +738,18 @@ public static partial class LocalEquipmentCraftRules
         if(ticket.BookOption==6)
         {
             if(selected!=6)throw new InvalidDataException("Random amplification book requires the random option");
-            long total=0;foreach(var pair in ticket.BookTypeWeights)total+=pair.Weight;
-            if(total<=0)throw new InvalidDataException("Amplification book random attributes are unavailable");
-            long target=(long)(unchecked((uint)rewardSeed)&int.MaxValue)%total;long cumulative=0;
-            foreach(var pair in ticket.BookTypeWeights){cumulative+=pair.Weight;if(target<cumulative)return checked((byte)pair.Value);}
-            return checked((byte)ticket.BookTypeWeights[^1].Value);
+            long total=0;
+            foreach(var pair in ticket.BookTypeWeights)
+                if(pair.Value!=old)total+=pair.Weight;
+            if(total<=0)throw new InvalidDataException("Amplification book has no alternative random attribute");
+            long target=(long)(unchecked((uint)rewardSeed)&int.MaxValue)%total;
+            foreach(var pair in ticket.BookTypeWeights)
+            {
+                if(pair.Value==old)continue;
+                if(target<pair.Weight)return checked((byte)pair.Value);
+                target-=pair.Weight;
+            }
+            throw new InvalidDataException("Amplification book attribute weights are inconsistent");
         }
         int type=ticket.BookOption==5?selected:ticket.BookOption;
         if(type is not (1 or 2 or 3 or 4))
