@@ -8,6 +8,8 @@ internal static partial class WatcherLifecycleTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return("110CN B276 watcher replay rejects an over-cap stone source",()=>StoneProof(true));
+        yield return("110CN B276 watcher replay validates a spent legal stack at entry time",()=>StoneProof(false));
         yield return("Prion Watcher admission commits one effect entry with tickets fatigue and frozen doubled reward and preserves rollback replay",PrionEntry);
         foreach(var test in EndGuideCases())yield return test;
         yield return("Watcher entry atomically debits27 stones and fatigue and fences loading replay and reconnect",StoneEntry);
@@ -28,6 +30,25 @@ internal static partial class WatcherLifecycleTests
         yield return("110CN B62 dungeon Watcher rejects expired tickets and retains reusable pass priority",
             ()=>WithWatcherExpiry(false,false,WatcherExpiryGuards));
     }
+
+    private static async Task StoneProof(bool oversized)
+    {
+        await using var h=Harness.RetryRoom(LocalWatcherRules.Dungeon);
+        await h.Fund((h.Stone,27));
+        var paid=await AdmitAndReplay(h);
+        var debit=paid.Debits.Single();
+        var original=debit.Expected!;
+        var row=oversized?original with {Count=LocalItemRules.StackCapacity(original.Template)+1}:original;
+        var key=LocalWatcherRules.EntryKey(h.Run.RunId);
+        var receipt=h.Assets.Receipts[key];
+        var input=JsonSerializer.Deserialize<LocalWatcherEntryInput>(receipt.Input)!;
+        var ticket=paid with {Debits=[debit with {Expected=row}]};
+        var changed=receipt with {Input=JsonSerializer.Serialize(input with {Tickets=ticket})};
+        var assets=h.Assets with {Receipts=h.Assets.Receipts.SetItem(key,changed)};
+        if(oversized)Check.Throws<InvalidDataException>(()=>LocalWatcherRules.RequireEntry(assets,h.Run));
+        else LocalWatcherRules.RequireEntry(assets,h.Run);
+    }
+
     public static IEnumerable<(string,Func<Task>)> MySqlCases()
     {
         yield return("Prion Watcher MySQL entry rollback replay and reconnect preserve tickets fatigue and one effect debit",()=>PrionEntry(true));

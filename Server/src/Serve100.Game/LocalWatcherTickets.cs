@@ -66,12 +66,15 @@ public static class LocalWatcherTicketRules
         bool UsableStone(LocalItemAsset row)
             =>Usable(row,tickets.Stone)
                 ||(!tickets.ExtraStones.IsDefaultOrEmpty&&tickets.ExtraStones.Any(stone=>Usable(row,stone)));
-        bool Usable(LocalItemAsset row,LocalWatcherPass source)=>row.InstanceId!=Guid.Empty&&row.Template.Kind==LocalItemKind.Stackable
+        bool Usable(LocalItemAsset row,LocalWatcherPass source)=>Qualified(row,source,assets,now);
+    }
+
+    internal static bool Qualified(LocalItemAsset row,LocalWatcherPass source,LocalAssetsSnapshot assets,long now)
+        =>row is {Template:not null,Attributes:not null}&&row.InstanceId!=Guid.Empty&&row.Template.Kind==LocalItemKind.Stackable
             &&row.Template.TemplateId==source.Item&&row.Template.ResourceHash==source.ResourceHash
             &&row.Count>0&&row.Count<=LocalItemRules.StackCapacity(row.Template)&&LocalItemRules.ValidTemplate(row.Template)
             &&!row.Template.FateCollection&&!row.Template.AccountCommonInventory&&!row.Template.PetConsumable
             &&LocalItemQuickSlots.OpenInventory(row,assets)&&!row.Attributes.Locked&&LocalItemRules.OrdinaryUsable(row)
             &&!LocalFixedExpirationPolicy.IsExpired(row,now);
-    }
     private static bool Hash(string? value)=>value is {Length:64}&&value.All(Uri.IsHexDigit);
 }

@@ -124,7 +124,7 @@ public static partial class LocalWatcherRules
 
     private static void ValidateTickets(LocalWatcherTickets policy,LocalWatcherTicketSelection selection,long when,LocalAssetsSnapshot assets)
     {
-        if(selection.Debits.IsDefault)throw new InvalidDataException("Watcher ticket proof is incomplete");
+        if(selection is null||selection.Debits.IsDefault||selection.Debits.Any(d=>d is null))throw new InvalidDataException("Watcher ticket proof is incomplete");
         if(selection.ReusablePass is {} reusable)
         {
             if(!selection.Debits.IsEmpty||!policy.Passes.Any(p=>p.Reusable&&Source(reusable,p)))
@@ -140,10 +140,7 @@ public static partial class LocalWatcherRules
             ||selection.Debits.Any(d=>!Source(d.Expected!,policy.Stone)
                 &&(policy.ExtraStones.IsDefaultOrEmpty||!policy.ExtraStones.Any(s=>Source(d.Expected!,s)))))
             throw new InvalidDataException("Watcher stone debit differs from its prepared cost");
-        bool Source(LocalItemAsset item,LocalWatcherPass pass)=>item.InstanceId!=Guid.Empty&&item.Template.TemplateId==pass.Item
-            &&item.Template.ResourceHash==pass.ResourceHash&&item.Template.Kind==LocalItemKind.Stackable&&LocalItemRules.OrdinaryUsable(item)
-            &&LocalItemQuickSlots.OpenInventory(item,assets)&&!item.Attributes.Locked&&item.Count>0
-            &&!LocalFixedExpirationPolicy.IsExpired(item,when);
+        bool Source(LocalItemAsset item,LocalWatcherPass pass)=>LocalWatcherTicketRules.Qualified(item,pass,assets,when);
     }
 
     public static ushort RequireClear(LocalAccountSnapshot account,LocalAssetsSnapshot assets,LocalDungeonState run)
