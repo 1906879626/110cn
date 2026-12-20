@@ -91,6 +91,18 @@ public sealed record LocalEndgameAdmissionCommand(
 }
 public static class LocalEndgameAdmissionRules
 {
+    internal sealed record Payment(uint Ticket,ushort Fatigue);
+
+    internal static string Input(LocalEndgameAdmissionCommand request)
+        =>JsonSerializer.Serialize(new
+        {
+            request.ContentName,request.FatigueCost,request.RequireFullFatigue,
+            Required=request.RequiredTicketIds.IsDefault?ImmutableArray<uint>.Empty:request.RequiredTicketIds,
+            Optional=request.OptionalTicketIds.IsDefault?ImmutableArray<uint>.Empty:request.OptionalTicketIds,
+            Free=request.FreeFatigueTicketIds.IsDefault?ImmutableArray<uint>.Empty:request.FreeFatigueTicketIds,
+            Priority=request.PriorityTicketIds.IsDefault?ImmutableArray<uint>.Empty:request.PriorityTicketIds
+        });
+
     public static bool UsableTicket(LocalAssetsSnapshot assets,LocalItemAsset row,long nowUnix)
         =>row.Template.Kind==LocalItemKind.Stackable&&row.Count>0&&LocalItemQuickSlots.OpenInventory(row,assets)
             &&!row.Raw119.IsDefault&&!row.Detail.IsDefault&&LocalItemRules.OrdinaryUsable(row)
@@ -950,8 +962,24 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                         ||admission.DeliveryKey!=admission.DeliveryKey.Trim()||admission.DeliveryKey.Any(char.IsControl))
                         throw new InvalidDataException("Endgame admission identity is invalid");
                     string admissionKey=$"endgame-admission:{admission.DeliveryKey}";
-                    if(before.Receipts.ContainsKey(admissionKey))
-                        return new("LocalCommerce",new LocalCommerceOutcome(LocalCommerceStatus.EndgameAdmitted,account,before));
+                    string admissionInput=LocalEndgameAdmissionRules.Input(admission);
+                    if(before.Receipts.TryGetValue(admissionKey,out var paid))
+                    {
+                        // Legacy markers contain no price or ticket identity. Never charge again or invent a ticket.
+                        if(paid.Input=="{}"&&paid.Result=="{}")
+                            return new("LocalCommerce",new LocalCommerceOutcome(LocalCommerceStatus.EndgameAdmitted,account,before));
+                        if(paid.Input!=admissionInput)
+                            throw new InvalidDataException("Entry receipt belongs to different admission rules");
+                        LocalEndgameAdmissionRules.Payment payment;
+                        try
+                        {
+                            payment=JsonSerializer.Deserialize<LocalEndgameAdmissionRules.Payment>(paid.Result)
+                                ??throw new InvalidDataException("Missing entry payment");
+                        }
+                        catch(JsonException error){throw new InvalidDataException("Invalid entry payment",error);}
+                        return new("LocalCommerce",new LocalCommerceOutcome(LocalCommerceStatus.EndgameAdmitted,account,before)
+                            {ConsumedTicketId=payment.Ticket,ChargedFatigue=payment.Fatigue});
+                    }
                     var admissionNow=clock?.Invoke()??_time.GetUtcNow();
                     long admissionUnix=admissionNow.ToUnixTimeSeconds();
                     var admissionDebits=ImmutableArray.CreateBuilder<LocalAssetDebit>();
@@ -1021,7 +1049,8 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                         ticketExpiry=LocalFixedExpirationPolicy.EffectiveDeadline(admissionDebits[0].Expected!);
                     if(admissionDebits.Count>0 || chargedFatigue>0)
                         next=LocalAssetMutations.PlanChange(account,before,admissionDebits.ToImmutable(),[],new(),nextCharacter:nextCharacter,debitTime:admissionNow);
-                    next=LocalReceiptChanges.Add(next,new(admissionKey,"{}","{}"));
+                    next=LocalReceiptChanges.Add(next,new(admissionKey,admissionInput,
+                        JsonSerializer.Serialize(new LocalEndgameAdmissionRules.Payment(consumedTicketId,chargedFatigue))));
                     status=LocalCommerceStatus.EndgameAdmitted;break;
                 default:throw new InvalidDataException("Commerce operation is unsupported");
             }

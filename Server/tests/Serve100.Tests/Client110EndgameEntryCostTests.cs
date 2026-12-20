@@ -19,6 +19,9 @@ public static partial class Client110EndgameEntryCostTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B289 entry replay returns actual enhanced pass and fatigue", () => AdmissionReceipt(0));
+        yield return ("110CN B289 same key cannot authorize changed entry fee", () => AdmissionReceipt(1));
+        yield return ("110CN B289 ordinary entry still debits just once", () => AdmissionReceipt(2));
         yield return ("110CN B288 entry fatigue plan cannot cross 06:00 reset", () => AdmissionCommit(false, true));
         yield return ("110CN B288 fatigue debit stays valid before reset", () => AdmissionCommit(false, false));
         yield return ("110CN B287 entry ticket expiring before commit preserves ticket and fatigue", () => AdmissionCommit(true, true));
@@ -1274,6 +1277,33 @@ public static partial class Client110EndgameEntryCostTests
         }
     }
 
-
+    private static async Task AdmissionReceipt(int scenario)
+    {
+        var now = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.FromHours(8));
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        var template = MakeStackable(10345569, 100);
+        var templates = new SimpleItemTemplates();
+        templates.Add(template);
+        var commerce = new LocalCommerceExecutor(store, new Client110BakalRaidTests.DummyCommerceCatalog(),
+            templates, new FoundationExecutor(), clock: () => now);
+        await using var session = new GameSession(8, new SeededExecutor(commerce));
+        var (account, inventory) = CreateAccountAndAssets(session.Id, 3051, "PaidEntry", 20, []);
+        store.Seed(account, SeedBagItems(inventory, (template, 1, null)));
+        await session.SubmitAsync(new SeedSnapshotCommand(account, store.CurrentAssets, null));
+        var command = new LocalEndgameAdmissionCommand("entry:once:3051", "毁坏的寂静城", 30, [template.TemplateId]);
+        var first = (LocalCommerceOutcome)(await session.SubmitAsync(command)).Outcome!;
+        Check.Equal(LocalCommerceStatus.EndgameAdmitted, first.Result);
+        Check.Equal((ushort)20, first.ChargedFatigue);
+        var paid = store.CurrentAssets;
+        var replay = (LocalCommerceOutcome)(await session.SubmitAsync(scenario == 1 ? command with { FatigueCost = 60 } : command)).Outcome!;
+        Check.Equal(scenario == 1 ? LocalCommerceStatus.Rejected : LocalCommerceStatus.EndgameAdmitted, replay.Result);
+        if (scenario == 0)
+        {
+            Check.Equal(template.TemplateId, replay.ConsumedTicketId);
+            Check.Equal(first.ChargedFatigue, replay.ChargedFatigue);
+        }
+        Check.Equal(paid, store.CurrentAssets);
+        Check.True(paid.Items.IsEmpty);
+    }
 
 }
