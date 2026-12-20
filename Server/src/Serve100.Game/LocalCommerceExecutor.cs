@@ -439,6 +439,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
             LocalSeriaExchangeProof? seriaPurchase=null;
             LocalCashFreePurchaseProof? freePurchase=null;
             (long Start,long End)? cashWindow=null;
+            long? ticketExpiry=null;
             LocalPremiumPurchase? premiumPurchase=null;
             LocalSkillStylePurchase? skillStylePurchase=null;
             LocalCommerceStatus status;ImmutableArray<(long Mail,long Claim)> claims=[];long mailId=0;bool refreshPets=false;
@@ -950,7 +951,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                     string admissionKey=$"endgame-admission:{admission.DeliveryKey}";
                     if(before.Receipts.ContainsKey(admissionKey))
                         return new("LocalCommerce",new LocalCommerceOutcome(LocalCommerceStatus.EndgameAdmitted,account,before));
-                    var admissionNow=clock?.Invoke()??DateTimeOffset.UtcNow;
+                    var admissionNow=clock?.Invoke()??_time.GetUtcNow();
                     long admissionUnix=admissionNow.ToUnixTimeSeconds();
                     var admissionDebits=ImmutableArray.CreateBuilder<LocalAssetDebit>();
                     var bagRows=LocalItemRules.All(before);
@@ -1014,6 +1015,8 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                         chargedFatigue=checked((ushort)(refreshedBefore.Fatigue-charged.Fatigue));
                         nextCharacter=character with {Gameplay=character.Gameplay with {Progression=charged}};
                     }
+                    if(admissionDebits.Count>0)
+                        ticketExpiry=LocalFixedExpirationPolicy.EffectiveDeadline(admissionDebits[0].Expected!);
                     if(admissionDebits.Count>0 || chargedFatigue>0)
                         next=LocalAssetMutations.PlanChange(account,before,admissionDebits.ToImmutable(),[],new(),nextCharacter:nextCharacter,debitTime:admissionNow);
                     next=LocalReceiptChanges.Add(next,new(admissionKey,"{}","{}"));
@@ -1054,7 +1057,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                 :await store.PrepareGameplayChangeAsync(account,before,nextCharacter,next,token);
             try{return new("LocalCommerce",Prepared:new Prepared(write,account,before,nextCharacter,next,status,claims,mailId,
                 commerce is LocalSystemMailCommand or LocalGoldDebitCommand or LocalEndgameAdmissionCommand?null:request,scene,refreshPets,openedBoxTemplate,giftAttachments,giftRewards,giftDebits,seriaPurchase,
-                cashWindow is null&&returnedItem is null?clock:clock??_time.GetUtcNow,catalog,consumedTicketId,chargedFatigue,cashWindow,repurchase,returnedItem));}catch{write.Dispose();throw;}
+                clock??_time.GetUtcNow,catalog,consumedTicketId,chargedFatigue,cashWindow,repurchase,returnedItem,ticketExpiry));}catch{write.Dispose();throw;}
         }
         catch(LocalEntryLeaseException){return Failure(LocalCommerceStatus.LeaseLost);}
         catch(LocalEntryPersistenceException ex){return Failure(LocalCommerceStatus.PersistenceFailure,ex.Phase);}
@@ -1121,15 +1124,15 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
         private readonly IPreparedLocalAssetsWrite _write;private readonly CommandEffect _failure;private int _disposed;
         private readonly LocalSeriaExchangeProof? _seria;private readonly Func<DateTimeOffset>? _clock;
         private readonly (long Start,long End)? _cashWindow;
-        private readonly long? _repurchaseDeadline;
+        private readonly long? _itemDeadline;
         public CommandEffect Success {get;}
         public Prepared(IPreparedLocalAssetsWrite write,LocalAccountSnapshot beforeAccount,LocalAssetsSnapshot before,LocalCharacter plannedCharacter,
             LocalAssetsSnapshot planned,LocalCommerceStatus status,ImmutableArray<(long Mail,long Claim)> claims,long mailId,string? request,string scene,bool refreshPets,
             uint openedBoxTemplate,ImmutableDictionary<uint,byte> giftAttachments,ImmutableArray<LocalGiftBoxReward> giftRewards,ImmutableArray<LocalAssetDebit> giftDebits,LocalSeriaExchangeProof? seria,Func<DateTimeOffset>? clock,ILocalCommerceCatalog catalog,uint consumedTicketId=0,ushort chargedFatigue=0,
-            (long Start,long End)? cashWindow=null,Client110RepurchaseLedger? repurchase=null,Client110RepurchaseEntry? returnedItem=null)
+            (long Start,long End)? cashWindow=null,Client110RepurchaseLedger? repurchase=null,Client110RepurchaseEntry? returnedItem=null,long? ticketExpiry=null)
         {
             _seria=seria;_clock=clock;_cashWindow=cashWindow;
-            _repurchaseDeadline=returnedItem is null?null:LocalFixedExpirationPolicy.EffectiveDeadline(returnedItem.Sold);
+            _itemDeadline=returnedItem is null?ticketExpiry:LocalFixedExpirationPolicy.EffectiveDeadline(returnedItem.Sold);
             _write=write;var account=write.ProposedAccount;var assets=write.ProposedAssets;
             planned=LocalBattlePassGameplayProgress.Normalize(write,beforeAccount,before,plannedCharacter,planned);
             ValidatePrepared(beforeAccount,before,plannedCharacter,planned,account,assets);
@@ -1167,7 +1170,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
         }
         public CommandEffect? Commit()
         {
-            if(_repurchaseDeadline is {} deadline&&deadline<=(_clock?.Invoke()??DateTimeOffset.UtcNow).ToUnixTimeSeconds())
+            if(_itemDeadline is {} deadline&&deadline<=(_clock?.Invoke()??DateTimeOffset.UtcNow).ToUnixTimeSeconds())
             {Dispose();return _failure;}
             if(_cashWindow is {} window)
             {

@@ -19,6 +19,8 @@ public static partial class Client110EndgameEntryCostTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B287 entry ticket expiring before commit preserves ticket and fatigue", () => AdmissionCommit(true, true));
+        yield return ("110CN B287 entry ticket can commit just before expiry", () => AdmissionCommit(true, false));
         yield return ("110CN B197 dungeon deferred entry bag retires after a wallet change", () => EntryProjection(true, false));
         yield return ("110CN B197 dungeon deferred entry fatigue retires after a refill", () => EntryProjection(false, true));
         yield return ("110CN B197 dungeon unrelated revision keeps the entry projection", () => EntryProjection(false, false));
@@ -1231,4 +1233,43 @@ public static partial class Client110EndgameEntryCostTests
         public void Add(LocalItemTemplate tpl) => _map[tpl.TemplateId] = tpl;
         public LocalItemTemplate? Get(uint id) => _map.GetValueOrDefault(id);
     }
+
+    private static async Task AdmissionCommit(bool ticket, bool cross)
+    {
+        var now = new DateTimeOffset(2026, 11, 28, ticket ? 12 : 5, 59, 59, TimeSpan.FromHours(8));
+        var (account, assets) = CreateAccountAndAssets(Guid.NewGuid(), 3011, "EntryCommit", 156, []);
+        var templates = new SimpleItemTemplates();
+        var command = new LocalEndgameAdmissionCommand("entry:waiting", "白云溪谷", 30);
+        if (ticket)
+        {
+            long until = now.AddSeconds(1).ToUnixTimeSeconds();
+            var pass = MakeTimedStackable(10350759, 10, until);
+            templates.Add(pass);
+            assets = SeedBagItems(assets, (pass, 1, until));
+            command = command with { RequiredTicketIds = [pass.TemplateId] };
+        }
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(account, assets);
+        var executor = new LocalCommerceExecutor(store, new Client110BakalRaidTests.DummyCommerceCatalog(),
+            templates, new FoundationExecutor(), clock: () => now);
+        var context = new CommandContext(account.OwnerGuid, new(true, 0, null,
+            new IModuleState[] { account, assets }.ToImmutableDictionary(s => s.GetType())));
+        var effect = await executor.ExecuteAsync(command, context, default);
+        using var prepared = effect.Prepared ?? throw new InvalidOperationException((effect.Outcome as LocalCommerceOutcome)?.Reason);
+        if (cross) now = now.AddSeconds(1);
+        var failure = prepared.Commit();
+        Check.Equal(cross, failure is not null);
+        if (cross)
+        {
+            Check.True(failure!.Outcome!.StateChanges.IsEmpty);
+            Check.Equal(assets, store.CurrentAssets);
+            Check.Equal(account, store.Account);
+        }
+        else
+        {
+            Check.True(store.CurrentAssets.Items.IsEmpty);
+            Check.Equal((ushort)126, store.Account.Selected!.Gameplay.Progression.Fatigue);
+        }
+    }
+
 }
