@@ -177,7 +177,9 @@ public static partial class LocalMailboxRules
         {
             var receipt=pair.Value;var (mail,attachment)=claims.GetValueOrDefault(pair.Key);
             if(receipt.ClaimId!=pair.Key || receipt.Source.InstanceId==Guid.Empty || receipt.DiscardedAt==0
-                || receipt.Source.Attributes.ExpiresAt is not {} expiry || expiry>receipt.DiscardedAt
+                // Replaying the ledger validates the frozen dates even if expiration is suppressed today.
+                || !(receipt.Source.Attributes.ExpiresAt is {} expiry&&expiry<=receipt.DiscardedAt
+                    ||receipt.Source.Template.ResourceExpiration is {} end&&end<=receipt.DiscardedAt)
                 || mail is null || !mail.Deleted && !mail.Read
                 || attachment is not {Claimed:true}
                 || !LocalItemRules.Same(receipt.Source,attachment.Asset) || mailbox.ClaimTransfers.ContainsKey(pair.Key))

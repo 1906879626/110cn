@@ -8,6 +8,8 @@ internal static class MailboxManagementTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B428 mail supports discarding at the earlier resource deadline",()=>Run(()=>ResourceDiscard(200)));
+        yield return ("110CN B428 mail keeps the attachment claimable before the resource deadline",()=>Run(()=>ResourceDiscard(199)));
         yield return("110CN B9 trade mailbox protects a suppressed weekly attachment through delete and claim",()=>Run(()=>SuppressedDiscard(false)));
         yield return("110CN B9 trade mailbox protects a suppressed fixed attachment without changing prior receipts",()=>Run(()=>SuppressedDiscard(true)));
         yield return("Mailbox oldest page keeps historical IDs saved overflow and complete unread facts",()=>Run(Page));
@@ -173,5 +175,29 @@ internal static class MailboxManagementTests
         Check.Equal<int?>(null,LocalMailAlarmRules.Plan(nextAccount,sent,true,false).Count);
         Check.Equal(2,LocalMailAlarmRules.Plan(nextAccount,newMail.Next,false,true).Count);
         var other=nextCharacter with {Id=2};Check.Equal(2,LocalMailAlarmRules.Plan(nextAccount with {Characters=[other],Selected=other},newMail.Next,false,false).Count);
+    }
+    private static void ResourceDiscard(uint at)
+    {
+        var source=LocalPlayerTradeTests.Item(2);
+        var item=source with {Template=source.Template with {PvfGiftItem=true,ResourceExpiration=200}};
+        var mail=Letter(1) with {Attachments=[new(2001,item)]};
+        var before=State(mail);
+        var take=LocalMailboxRules.Claim(before,[2001],at);
+        LocalMailboxRules.Validate(take.Mailbox);
+        if(at<200)
+        {
+            Check.Equal(1,take.Grants.Length);
+            Check.Throws<InvalidDataException>(()=>LocalMailboxRules.ChangeVisible(before,[mail.MailId],0,at));
+        }
+        else
+        {
+            Check.True(take.Grants.IsEmpty);
+            Check.Equal(item,take.Mailbox.ExpiredDiscards[2001].Source);
+            var removed=LocalMailboxRules.ChangeVisible(before,[mail.MailId],0,at);
+            LocalMailboxRules.Validate(removed);
+            Check.Equal(item,removed.ExpiredDiscards[2001].Source);
+            Check.True(removed.Mails.Single().Deleted);
+        }
+        Check.True(before.ExpiredDiscards.IsEmpty);
     }
 }

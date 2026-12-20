@@ -252,7 +252,7 @@ public static partial class LocalAssetsRules
             if(receipt.ClaimId!=pair.Key || old is null || current is not {Claimed:true} || mail is null || !mail.Deleted && !mail.Read
                 || !LocalItemRules.Same(old.Asset,receipt.Source) || !LocalItemRules.Same(current.Asset,receipt.Source)
                 // Only new discards must qualify under the active policy. Historical receipts remain immutable.
-                || LocalFixedExpirationPolicy.EffectiveExpiry(receipt.Source) is not {} expiry || expiry>receipt.DiscardedAt
+                || !LocalFixedExpirationPolicy.IsExpired(receipt.Source,receipt.DiscardedAt)
                 || receipt.DiscardedAt>DateTimeOffset.UtcNow.ToUnixTimeSeconds() || !sources.Add(receipt.Source.InstanceId)
                 || oldInventory.Any(a=>a.InstanceId==receipt.Source.InstanceId) || inventory.Any(a=>a.InstanceId==receipt.Source.InstanceId))
                 throw new InvalidDataException("Expired mail discard does not consume one exact expired escrow asset");
