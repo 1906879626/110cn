@@ -83,6 +83,8 @@ public sealed class LocalClient110RecipeEnchantExecutor(ILocalAssetsStore store,
                 && equipment.TargetEquipmentSlot != target.Template.WornSlot
             || target.Attributes.Mythology is not null && equipment.Rarity != 7
             || enchant.CardTemplateId != card.Template.TemplateId || equipment.TemplateId != target.Template.TemplateId
+            || target.Attributes.TitleEnchant is null && target.Attributes.Enchantment == card.Template.TemplateId
+                && target.Attributes.EnchantUpgradeCount == stage
             || card.Raw119[18] != stage || !enchant.UpgradeLevels.Contains(stage)
             || !LocalItemRules.OrdinaryUsable(card with { Attributes = card.Attributes with { EnchantUpgradeCount = 0 },
                 Raw119 = card.Raw119.SetItem(18, 0) })

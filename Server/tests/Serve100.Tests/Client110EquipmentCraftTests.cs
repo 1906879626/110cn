@@ -18,6 +18,8 @@ public static class Client110EquipmentCraftTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B406 portable enchant cannot charge twice for the same card and stage", () => PortableRepeat(0));
+        yield return ("110CN B406 portable enchant can raise the existing card by a stage", () => PortableRepeat(1));
         yield return ("110CN B405 portable enchant refuses a stale ordinary equipment hash", () => PortableResource(true, false));
         yield return ("110CN B405 portable enchant checks the native target part", () => PortableResource(false, true));
         yield return ("110CN B405 portable enchant keeps the ordinary target and reinforcement", () => PortableResource(false, false));
@@ -1364,5 +1366,13 @@ public static class Client110EquipmentCraftTests
         var (account, before, request) = PortableInputs();
         var rule = request.Equipment with { ResourceHash = stale ? HashB : HashA, TargetEquipmentSlot = (short)(wrongPart ? 15 : 14) };
         return VerifyPortable(account, before, request with { Equipment = rule }, !stale && !wrongPart);
+    }
+
+    private static Task PortableRepeat(byte stage)
+    {
+        var (account, before, request) = PortableInputs(
+            cardChange: x => x with { Attributes = x.Attributes with { EnchantUpgradeCount = stage }, Raw119 = x.Raw119.SetItem(18, stage) },
+            targetChange: x => LocalEquipmentCraftRules.WithAttributes(x, x.Attributes with { Enchantment = 3601 }));
+        return VerifyPortable(account, before, request, stage != 0);
     }
 }
