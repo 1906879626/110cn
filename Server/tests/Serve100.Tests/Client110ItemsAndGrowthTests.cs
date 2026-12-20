@@ -20,6 +20,10 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B308 packed list cannot wrap to inventory", () => PackedCrystal(324, 256, 0));
+        yield return ("110CN B308 packed mask cannot truncate to unlocked", () => PackedCrystal(325, 0, 16));
+        yield return ("110CN B308 packed mask rejects a high word before spending", () => PackedCrystal(342, 0, 257));
+        yield return ("110CN B308 valid packed request preserves the locked option", () => PackedCrystal(324, 0, 1));
         yield return ("110CN B307 MistGear conversion cannot spend collection on a closed row", () => MistSourceAccess(0, 1));
         yield return ("110CN B307 MistGear conversion excludes expired gear", () => MistSourceAccess(8, 0));
         yield return ("110CN B307 MistGear conversion debits the collection after expansion", () => MistSourceAccess(8, 1));
@@ -5153,5 +5157,34 @@ public static class Client110ItemsAndGrowthTests
             Check.True(plan.Character.Gameplay.CustomOptionCollection.Values.All(n => n == 0));
         }
         return Task.CompletedTask;
+    }
+
+    private static async Task PackedCrystal(uint action, uint list, uint mask)
+    {
+        var store = new InMemoryGrowthStore();
+        var executor = new LocalClient110GrowthExecutor(store, new StubGrowthCatalog(), new SeedOnlyExecutor(),
+            clock: () => 1_750_000_000, seedGenerator: () => 1);
+        await using var session = new GameSession(8, executor);
+        var target = MakeEquipment(0, 9, 10510001, 14, 105, new(123, 1001, 1002, 1003, 1004));
+        var crystal = MakeStackable(65, 3600003, 2);
+        var (account, assets) = BuildTownSessionState(session.Id, [target, crystal]);
+        store.Seed(account, assets);
+        await session.SubmitAsync(new SeedCommand(account, assets));
+        var context = new RouteContext(session, (_, _) => ValueTask.CompletedTask, (_, _) => ValueTask.CompletedTask)
+            { Client110Bridge = true };
+        var result = await Client110GrowthModule.HandleCrystalAction507Async(
+            new(65, 0, 0, action, (9u << 16) | list, mask), 1, context, default);
+        if (list != 0 || mask > 15)
+        {
+            Check.Equal("Client110OptionCrystalRejected", result.Outcome);
+            Check.True(LocalItemRules.SameAssets(assets, store.CurrentAssets));
+        }
+        else
+        {
+            Check.Equal("Client110OptionCrystalUsed", result.Outcome);
+            var rows = LocalItemRules.All(store.CurrentAssets);
+            Check.Equal(1u, rows.Single(r => r.InstanceId == crystal.InstanceId).Count);
+            Check.True(rows.Single(r => r.InstanceId == target.InstanceId).Attributes.Epic110Options?.Option0 == 1001);
+        }
     }
 }

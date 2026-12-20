@@ -52,6 +52,14 @@ public static partial class Client110GrowthModule
             return new("Client110OptionCrystalRejected", "Crystal must be in ordinary bag");
         }
 
+        bool packed = dto.Action is 325 or 342 || dto.Action == 324 && dto.Argument0 > ushort.MaxValue;
+        if (packed && ((dto.Argument0 & 0xFFFF) > byte.MaxValue || dto.Argument1 > 0x0F))
+        {
+            await Client110FestivalItemsModule.SendAckAsync(context, Client110FestivalItemsPackets.ItemActionOpcode, sequence,
+                LocalQuestTicketPackets.Rejected(dto), token);
+            return new("Client110OptionCrystalRejected", "Packed crystal list or locked option mask is out of range");
+        }
+
         LocalClient110OptionLotteryCommand command;
         switch (dto.Action)
         {
