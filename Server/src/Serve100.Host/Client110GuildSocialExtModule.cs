@@ -1005,12 +1005,12 @@ public static class Client110GuildSocialExtModule
     }
 
     private static int GetMemberTodayTakenCount(Client110GuildRecord rec, ushort characterId, uint todayKey)
-        => rec.Members.TryGetValue(characterId, out var member) && member.HongbaoTodayDay == todayKey
+        => rec.Members.TryGetValue(characterId, out var member) && member.HongbaoTodayDay >= todayKey
             ? member.HongbaoTodayTakenCount
             : 0;
 
     private static int GetMemberTodayGiveCount(Client110GuildRecord rec, ushort characterId, uint todayKey)
-        => rec.Members.TryGetValue(characterId, out var member) && member.HongbaoTodayDay == todayKey
+        => rec.Members.TryGetValue(characterId, out var member) && member.HongbaoTodayDay >= todayKey
             ? member.HongbaoTodayGiveCount
             : 0;
 

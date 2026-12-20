@@ -96,6 +96,8 @@ internal static class LocalGuildTests
         yield return("110CN B258 guild hall refresh with a current roster sends member data",()=>RefreshHall(true));
         yield return("110CN B259 guild a role switch during contribution lookup prevents stale rewards",()=>ClearCredit(true));
         yield return("110CN B259 guild a stable selection earns the contribution and coins",()=>ClearCredit(false));
+        yield return("110CN B260 guild late prior-week request cannot reset new contributions and daily limits",()=>LateReset(true));
+        yield return("110CN B260 guild forward reset clears old contributions and limits",()=>LateReset(false));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -735,6 +737,29 @@ internal static class LocalGuildTests
         Check.Equal(switched ? 0u : 5000u, player.Store.Read(7, GuildNow, rec => rec.WeeklyContribution));
         Check.Equal(switched ? 0u : 30u, player.Store.Read(7, GuildNow, rec => rec.Members.GetValueOrDefault((ushort)2)?.GuildCoin ?? 0));
         Check.Equal(!switched, player.Frames.Any(f => f.Opcode == 70));
+    }
+
+    private static Task LateReset(bool delayed)
+    {
+        var store = new Client110GuildStateStore();
+        var later = GuildNow.AddDays(7);
+        var first = delayed ? later : GuildNow;
+        var second = delayed ? GuildNow : later;
+        store.Mutate(7, first, rec =>
+        {
+            rec.TodayAttendedMembers.Add(2);
+            rec.WeeklyContribution = 500;
+            var member = Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", first);
+            member.HongbaoTodayTakenCount = 5;
+            return member.WeeklyContribution = 500;
+        });
+        store.Mutate(7, second, rec => Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", second));
+        var saved = store.Read(7, later, rec => rec);
+        Check.Equal(delayed, saved.TodayAttendedMembers.Contains(2));
+        Check.Equal(delayed ? 500u : 0u, saved.WeeklyContribution);
+        Check.Equal(saved.WeeklyContribution, saved.Members[2].WeeklyContribution);
+        Check.Equal(delayed ? 5 : 0, saved.Members[2].HongbaoTodayTakenCount);
+        return Task.CompletedTask;
     }
 
     private static Task Registration()

@@ -538,7 +538,7 @@ public sealed class Client110GuildStateStore
             member.TrainerBuffStates = new byte[16];
 
         uint today = Client110GuildRules.CurrentDayKey(now);
-        if (member.HongbaoTodayDay != today)
+        if (member.HongbaoTodayDay < today)
         {
             member.HongbaoTodayDay = today;
             member.HongbaoTodayTakenCount = 0;
@@ -640,9 +640,9 @@ public sealed class Client110GuildStateStore
             member.IndividualBenefits.RemoveAll(e => e.ExpireAt > 0 && e.ExpireAt <= unix);
         }
 
-        // 4. 每周四重置周贡献
+        // 4. 每周四重置周贡献。请求可能在等候名册或事务期间跨过重置点，旧时间不能回拨已结算的周期。
         uint thuKey = Client110GuildRules.CurrentThursdayResetKey(now);
-        if (rec.WeeklyResetKey != thuKey)
+        if (rec.WeeklyResetKey < thuKey)
         {
             rec.WeeklyResetKey = thuKey;
             rec.WeeklyContribution = 0;
@@ -652,7 +652,7 @@ public sealed class Client110GuildStateStore
 
         // 5. 每日重置出勤集合
         uint today = Client110GuildRules.CurrentDayKey(now);
-        if (rec.TodayAttendanceDay != today)
+        if (rec.TodayAttendanceDay < today)
         {
             rec.TodayAttendanceDay = today;
             rec.TodayAttendedMembers.Clear();
