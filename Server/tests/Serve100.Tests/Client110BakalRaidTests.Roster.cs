@@ -258,4 +258,17 @@ public static partial class Client110BakalRaidTests
         var expected = Client110BakalRaidPackets.BakalVoteOpenN2351(ballot.ToView(voteStatus: 0));
         Check.Equal(changed, frames.Any(p => p.Opcode == Client110BakalRaidPackets.VoteOpenNoticeOpcode && p.Body.SequenceEqual(expected)));
     }
+
+    private static async Task LeaveTarget390(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        var reply = await a.SendAsync(657, new PacketWriter(2).U16(changed ? (ushort)1010 : leader.CharacterId).Bytes(), 2);
+        Check.Equal(changed, coordinator.TryGetRaidId(a.Context.Session.Id).HasValue);
+        Check.Equal((byte)(changed ? 0 : 1), reply.Single(x => x.Opcode == 657).Body[0]);
+    }
 }

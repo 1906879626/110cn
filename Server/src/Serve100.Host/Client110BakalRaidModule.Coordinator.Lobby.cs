@@ -1503,7 +1503,8 @@ public static partial class Client110BakalRaidModule
 
             lock (_gate)
             {
-                if (!TryFindSessionRaidLocked(context.Session.Id, out var raid))
+                if (!TryFindSessionRaidLocked(context.Session.Id, out var raid)
+                    || (requestedUid != 0 && raid.FindMember(context.Session.Id)?.CharacterId != requestedUid))
                 {
                     n577List = [];
                 }
@@ -1535,7 +1536,7 @@ public static partial class Client110BakalRaidModule
                         bool wasLeader = raid.LeaderSessionId == context.Session.Id;
                         partyLeaderChanged = wasRunning && leaver is not null && oldParty is >= 1 and <= 3
                             && raid.Parties[oldParty - 1].LeaderSlot == leaver.PartySlot;
-                        raid.Members.RemoveAll(m => m.SessionId == context.Session.Id || (requestedUid != 0 && m.CharacterId == requestedUid && m.SessionId == context.Session.Id));
+                        raid.Members.RemoveAll(m => m.SessionId == context.Session.Id);
                         if (leaver is not null)
                             raid.DisconnectedSlots.Remove((leaver.Account, leaver.CharacterId));
                         _sessionToRaidId.Remove(context.Session.Id);
