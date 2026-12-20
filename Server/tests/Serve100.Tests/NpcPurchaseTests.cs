@@ -46,6 +46,8 @@ internal static partial class NpcPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B443 npc material invoice must match the quoted material count",()=>MaterialQuote(true));
+        yield return ("110CN B443 npc material invoice consumes exactly the quoted amount",()=>MaterialQuote(false));
         yield return ("110CN B350 valor trace rejects an old unrecorded sale and inconsistent sequence",()=>ValorTraceShop(false,replaySale:true));
         yield return ("110CN B350 valor trace fresh sale charges two traces and updates weekly usage",()=>ValorTraceShop(false,replaySale:false));
         yield return ("110CN B328 npc refund restores the shared source quota only",()=>RefundWindow(210));
@@ -640,6 +642,22 @@ internal static partial class NpcPurchaseTests
         Check.Equal(2u,plan.Assets.CashPurchases[key].Count);
         if(shared!=0)Check.Equal(1u,plan.Assets.CashPurchases[own].Count);
         Check.Equal(2,LocalNpcPurchaseRules.Counts(buyer,plan.Assets,[source],Now).Single().Purchased);
+        return Task.CompletedTask;
+    }
+    private static Task MaterialQuote(bool changed)
+    {
+        var buyer=CashOwlPurchaseTests.Character;
+        var account=new LocalAccountSnapshot("local",Guid.NewGuid(),1,LocalEntryPhase.TownReady,[buyer],buyer);
+        var offer=Offer(Catalog(common:false),buyer);
+        var cost=offer.Purchase!.Payments.Single();
+        var grant=LocalGiftBoxRules.Grant(cost.Template,4,Now);
+        var source=new LocalItemAsset(Guid.NewGuid(),cost.Template,4,0,121,grant.Attributes,grant.Raw119,[]);
+        var before=new LocalAssetsSnapshot(account.OwnerGuid,1,buyer.Id,0,[]){Items=[source],Gold=500};
+        var catalog=new MaterialShop(offer with {Materials=[new(cost.Template.TemplateId,changed?cost.Count-1:cost.Count)]});
+        LocalNpcPurchasePlan Buy()=>LocalNpcPurchaseRules.Plan(account,before,new(new(1,10,1,1,2),Now,0),catalog);
+        if(changed)Check.Throws<InvalidDataException>(()=>Buy());
+        else Check.Equal(1u,Buy().Assets.Items.Single(r=>r.InstanceId==source.InstanceId).Count);
+        Check.Equal(4u,before.Items.Single().Count);
         return Task.CompletedTask;
     }
 }

@@ -72,6 +72,8 @@ public static class LocalNpcPurchaseRules
             ||proof.QualitySeed!=(product.Kind==LocalItemKind.Stackable?0:proof.QualitySeed)
             ||product.Kind!=LocalItemKind.Stackable&&proof.QualitySeed is 0 or >=999999999
             ||rule.Payments.IsDefault||rule.Payments.Length>2
+            ||!offer.Materials.IsDefaultOrEmpty&&!offer.Materials.OrderBy(m=>m.TemplateId).SequenceEqual(
+                rule.Payments.Select(p=>new LocalNpcMaterialCost(p.Template.TemplateId,p.Count)).OrderBy(m=>m.TemplateId))
             ||rule.Payments.Select(p=>p.Template.TemplateId).Distinct().Count()!=rule.Payments.Length
             ||rule.Payments.Any(p=>p.Count==0||p.Template.Kind!=LocalItemKind.Stackable||p.Template.TemplateId==product.TemplateId)
             ||offer.UnitPrice==0&&rule.Payments.IsEmpty&&limits.IsEmpty)
