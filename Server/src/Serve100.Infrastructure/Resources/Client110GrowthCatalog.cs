@@ -81,6 +81,7 @@ public sealed partial class Client110GrowthCatalog : ILocalClient110GrowthCatalo
 
     private readonly CommerceResourceTexts? _resources;
     private readonly LocalPvfItemTemplates? _templates;
+    public ILocalItemTemplates? WearTemplates => _templates;
     private readonly Lazy<OptionTables> _levelTables;
     private readonly Lazy<CollectionTables> _collections;
     private readonly Lazy<WeaponCloneTables> _weaponClones;

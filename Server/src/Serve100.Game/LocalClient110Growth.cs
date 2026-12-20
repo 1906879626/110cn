@@ -52,6 +52,7 @@ public sealed record Client110GrowthEquipmentMeta(
 
 public interface ILocalClient110GrowthCatalog
 {
+    ILocalItemTemplates? WearTemplates => null;
     ulong Lv75Exp { get; }
     ulong ExpForLevel(int level, bool isSeon110 = false);
     int LevelForExp(ulong exp, bool isSeon110 = false);
@@ -836,7 +837,8 @@ public static partial class LocalClient110GrowthRules
                 mutable.Remove(oldWorn);
                 var (swappedNew, swappedOld) = SwapCraftAndOptionExp(newEquip, oldWorn, catalog);
                 toWear = swappedNew;
-                mutable.Add(swappedOld with { Location = 0, Slot = (ushort)bagSlot });
+                mutable.Add(LocalItemTradeRules.BindByWear(swappedOld, 0, catalog.WearTemplates)
+                    with { Location = 0, Slot = (ushort)bagSlot });
             }
             // Swapping across Seon tiers can replace the incoming template.
             var template = toWear.Template;
@@ -846,7 +848,7 @@ public static partial class LocalClient110GrowthRules
                 || template.Kind == LocalItemKind.Weapon && !template.WeaponQualification.Allows(character.Job, character.Gameplay.Skills)
                 || !LocalQuestRewardWeapons.CanEquip(template.TemplateId, character))
                 throw new InvalidDataException("One-click equipment change requires an eligible wearer");
-            mutable.Add(toWear with { Location = 3, Slot = wornSlot });
+            mutable.Add(LocalItemTradeRules.BindByWear(toWear, 3, catalog.WearTemplates) with { Location = 3, Slot = wornSlot });
             changedParts++;
         }
 

@@ -20,6 +20,8 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B314 one click equip records first-wear binding on each eligible item", () => OneClickBinding(true));
+        yield return ("110CN B314 one click equip leaves unrestricted gear unbound", () => OneClickBinding(false));
         yield return ("110CN B313 max growth equipment keeps its material and ticket", () => GrowthAtCap(0));
         yield return ("110CN B313 growth one point below cap still completes", () => GrowthAtCap(1));
         yield return ("110CN B312 repeating dictionary transfer cannot spend the next copy", () => TransmitRepeated(40001));
@@ -3733,6 +3735,7 @@ public static class Client110ItemsAndGrowthTests
 
     private sealed class StubGrowthCatalog : ILocalClient110GrowthCatalog
     {
+        public ILocalItemTemplates? WearTemplates { get; init; }
         private readonly Client110GrowthCatalog _inner = Client110GrowthCatalog.Default;
 
         public ulong Lv75Exp => _inner.Lv75Exp;
@@ -5292,6 +5295,34 @@ public static class Client110ItemsAndGrowthTests
             Check.True(rows.Single(row => row.Slot == 9).Attributes.Epic110Options?.OptionExp == max);
             Check.Equal(1u, rows.Single(row => row.Slot == 65).Count);
             Check.False(rows.Any(row => row.InstanceId == donor.InstanceId));
+        }
+        return Task.CompletedTask;
+    }
+
+    private sealed class WearCatalog(bool binds) : ILocalItemTemplates
+    {
+        public LocalItemTemplate? Get(uint id) => null;
+        public bool BindsOnWear(LocalItemTemplate saved) => binds && saved.ResourceHash == HashB;
+    }
+
+    private static Task OneClickBinding(bool binds)
+    {
+        var old = MakeEquipment(3, 14, 10510001, 14, 105, reinforcement: 10);
+        var fresh = MakeEquipment(0, 9, 10510003, 14, 105);
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [fresh, old, MakeStackable(65, 3600002, 2)]);
+        var catalog = new StubGrowthCatalog { WearTemplates = new WearCatalog(binds) };
+        var request = new LocalClient110EquipChangeCommand(1, Enumerable.Repeat(-1, 14).ToImmutableArray().SetItem(2, 9),
+            Enumerable.Repeat(0, 14).ToImmutableArray().SetItem(2, 10510003), 0, 65);
+        var plan = LocalClient110GrowthRules.Plan(account, before, request, catalog, 1_750_000_000, 1);
+        LocalClient110GrowthRules.ValidatePlan(account, before, plan);
+        var worn = plan.Assets.Worn.Single();
+        var returned = plan.Assets.Items.Single(row => row.Slot == 9);
+        Check.True(worn.InstanceId == fresh.InstanceId && returned.InstanceId == old.InstanceId);
+        Check.Equal((byte)10, worn.Attributes.Reinforcement);
+        foreach (var row in new[] { worn, returned })
+        {
+            if (binds) Check.True(row.Attributes.TradeState is { BoundByWear: true, Completed: 1, Limit: 1 });
+            else Check.True(row.Attributes.TradeState is null);
         }
         return Task.CompletedTask;
     }
