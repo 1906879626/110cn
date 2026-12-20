@@ -27,6 +27,8 @@ public static class Client110HostWeiyangTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B357 party funding duplicate amount still permits the same price notice", () => FundingRegistration(false, projection: "repeat"));
+        yield return ("110CN B357 party funding withdrawn amount invalidates its queued price", () => FundingRegistration(false, projection: "replace"));
         yield return ("110CN B356 party funding queued price survives an unrelated title update", () => FundingRegistration(false, projection: "rename"));
         yield return ("110CN B356 party funding queued price cannot follow a new occupant of the same slot", () => FundingRegistration(false, projection: "rejoin"));
         yield return ("110CN B355 party funding permits a member returning to the lobby", () => FundingRegistration(false, LocalDungeonPhase.Loading, resumed: true));
@@ -1153,14 +1155,16 @@ public static class Client110HostWeiyangTests
             var sent = await handler!.HandleAsync(packet, context, default);
             Check.Equal("LocalWeiyangCompassFunding", sent.Outcome);
             Check.True(guard!());
-            if (projection == "rejoin")
+            if (projection is "replace" or "repeat")
+                world.SetWeiyangFunding(roster.Generation, member.Session.Id, projection == "repeat" ? 100 : 0);
+            else if (projection == "rejoin")
             {
                 Check.True((await world.LeaveAsync(member)).Accepted);
                 Check.True((await world.InviteAsync(host, member, 2)).Accepted);
                 Check.True((await world.AnswerAsync(member, host.Character, true)).Accepted);
             }
             else Check.True((await world.SetAsync(host, roster.Settings with { TitleBytes = [65] })).Accepted);
-            Check.Equal(projection == "rename", guard());
+            Check.Equal(projection is "rename" or "repeat", guard());
             return;
         }
         var result = await handler!.HandleAsync(packet, payer.Context, default);

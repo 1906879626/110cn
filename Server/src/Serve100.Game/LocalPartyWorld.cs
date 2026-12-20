@@ -51,6 +51,18 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
         }
     }
 
+    public bool WeiyangFundingCurrent(LocalPartyRoster observed,LocalPartyMember member,int amount)
+    {
+        lock(_weiyangFundingGate)
+        {
+            if(FundingRoster(observed.Generation) is not {} roster
+                ||roster.LeadershipVersion!=observed.LeadershipVersion
+                ||!roster.Members.Any(m=>ReferenceEquals(m,member))||!member.Identity.IsCurrent(false))return false;
+            var pledge=_weiyangFunding.GetValueOrDefault(observed.Generation)?.GetValueOrDefault(member.Identity.Session.Id);
+            return (pledge is not null&&pledge.Current(roster)?pledge.Price:0)==amount;
+        }
+    }
+
     public void ClearWeiyangFunding(Guid partyGeneration)
     {
         if(partyGeneration==Guid.Empty)return;

@@ -301,7 +301,8 @@ public static class LocalWeiyangModule
             await Notice(context,packet.Sequence,488,LocalServerNoticePackets.Announcement("持有金币不足，无法设置该司南赏金出资额。"),token);
             return new("LocalWeiyangRejected","Insufficient gold for compass funding");
         }
-        if(roster is not null&&roster.Members.FirstOrDefault(m=>m.Identity.Session.Id==context.Session.Id) is {} selfMember)
+        var selfMember=roster?.Members.FirstOrDefault(m=>m.Identity==identity);
+        if(roster is not null&&selfMember is not null)
         {
             memberSlot=selfMember.Slot;
             if(!parties!.TrySetWeiyangFunding(roster.Generation,context.Session.Id,request.FundingPrice,roster))
@@ -321,11 +322,10 @@ public static class LocalWeiyangModule
                 if(member.Identity.Session.Id==context.Session.Id)continue;
                 var peer=context.OnlinePeers().FirstOrDefault(p=>p.Session==member.Identity.Session&&p.ChannelId==member.Identity.Channel);
                 if(peer is null)continue;
-                bool Current()=>member.Identity.IsCurrent(false)&&identity.IsCurrent(false)
+                bool Current()=>member.Identity.IsCurrent(false)
                     &&parties!.For(identity) is {} live&&live.Generation==roster.Generation
-                    &&live.LeadershipVersion==roster.LeadershipVersion
                     &&live.Members.Any(m=>ReferenceEquals(m,member))
-                    &&live.Members.Any(m=>m.Identity==identity&&ReferenceEquals(m,roster.Members.First(x=>x.Identity==identity)));
+                    &&parties.WeiyangFundingCurrent(roster,selfMember!,request.FundingPrice);
                 if(!Current())continue;
                 if(peer.TrySendBatch is {} queue)
                     queue([peerFrame],Current);
