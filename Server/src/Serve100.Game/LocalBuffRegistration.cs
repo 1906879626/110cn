@@ -70,6 +70,7 @@ public static class LocalBuffRegistrationRules
     {
         foreach(var row in LocalItemRules.All(assets))
             if(row.Location is 0 or 2 or 3&&row.Template.Kind is LocalItemKind.Weapon or LocalItemKind.Equipment
+                &&(row.Location!=0||LocalItemQuickSlots.OpenInventory(row,assets))
                 &&row.Template.WornSlot is >=12 and <PartCount
                 &&(row.Template.Kind==LocalItemKind.Weapon||row.Template.WornSlotIsNative)
                 &&(row.Attributes.ExpiresAt is null||row.Attributes.ExpiresAt>now))

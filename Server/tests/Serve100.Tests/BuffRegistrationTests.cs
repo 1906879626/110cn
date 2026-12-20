@@ -12,6 +12,8 @@ internal static class BuffRegistrationTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B322 buff registration hides unexpanded gear and refuses new links", () => BuffVisibleBag(0));
+        yield return ("110CN B322 buff registration resolves the original item after expansion", () => BuffVisibleBag(8));
         yield return("BUFF registration independent native1421 1360 1361 bytes and UID source rules",Rules);
         yield return("BUFF registration Mode1 full and lightweight preserve learned selection in native field",ActorSelection);
         yield return("BUFF registration restores equipment after town and dungeon actor rebuild without toggling selection",ActorRefresh);
@@ -192,4 +194,32 @@ internal static class BuffRegistrationTests
     {using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Pooling=false}.ToString());db.Open();using var cmd=db.CreateCommand();cmd.CommandText=text;cmd.ExecuteNonQuery();}
     private static string Facts(string path)
     {using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Mode=SqliteOpenMode.ReadOnly,Pooling=false}.ToString());db.Open();using var cmd=db.CreateCommand();cmd.CommandText="SELECT revision||':'||gameplay_json FROM local_entry_characters";return (string)cmd.ExecuteScalar()!;}
+
+    private static Task BuffVisibleBag(ushort expansion)
+    {
+        var (account, empty) = AvatarServiceTestSeed.Empty();
+        var catalog = new CargoTransportTests.Catalog();
+        var planned = LocalAssetsRules.PlanGrant(account, empty, LocalGiftBoxRules.Grant(catalog.Target, 1, DateTimeOffset.UtcNow));
+        var item = LocalItemRules.All(planned).Single() with { InstanceId = Guid.NewGuid(), Slot = 41 };
+        var before = LocalItemRules.WithItems(empty with { BagExpansion = expansion }, [item]);
+        LocalAssetsRules.Validate(before, account);
+        byte part = checked((byte)item.Template.WornSlot);
+        var hero = account.Selected!;
+        var saved = hero with { Gameplay = hero.Gameplay with
+            { BuffRegistration = new(0, ImmutableDictionary<byte, Guid>.Empty.Add(part, item.InstanceId)) } };
+        var slots = LocalBuffRegistrationRules.Slots(saved, before, 1);
+        LocalCharacter Register() => LocalBuffRegistrationRules.Plan(account, before, new(0, part, 0, item.Slot),
+            new LocalGameplayRulesTests.SkillsCatalog(), 1);
+        if (expansion == 0)
+        {
+            Check.True(slots.IsEmpty);
+            Check.Throws<InvalidDataException>(() => Register());
+        }
+        else
+        {
+            Check.Equal(item.InstanceId, Register().Gameplay.BuffRegistration!.Items[part]);
+            Check.Equal(item.Slot, slots.Single().Slot);
+        }
+        return Task.CompletedTask;
+    }
 }
