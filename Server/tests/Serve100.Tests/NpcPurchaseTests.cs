@@ -46,6 +46,8 @@ internal static partial class NpcPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B446 ordinary npc daily item freezes the next reset instead of a permanent grant",()=>ProductCalendar(true));
+        yield return ("110CN B446 ordinary npc permanent item keeps an empty expiration core",()=>ProductCalendar(false));
         yield return ("110CN B445 ordinary npc cannot debit one quote but grant another item",()=>ProductBinding(true));
         yield return ("110CN B445 ordinary npc delivers the exact selected item and unit price",()=>ProductBinding(false));
         yield return ("110CN B444 ordinary npc refuses a zero cost product outside the quota planner",()=>UnpricedItem(false));
@@ -714,5 +716,25 @@ internal static partial class NpcPurchaseTests
             Check.Equal(36L,store.CurrentAssets.Gold);
             Check.Equal(2u,store.CurrentAssets.Items.Single(x=>x.Template.TemplateId==110).Count);
         }
+    }
+    private static async Task ProductCalendar(bool timed)
+    {
+        await using var f=await QuestCinematicTests.Fixture.Create("ordinary-grant");
+        await f.Position(38,0,100,100);
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        f.Assets=f.Assets with {Gold=50};
+        store.Seed(f.Account,f.Assets);
+        var product=LocalPlayerTradeTests.Stack with {PvfGiftItem=true,DailyDeletion=timed};
+        var now=new DateTimeOffset(2032,3,4,5,59,58,TimeSpan.FromHours(8));
+        var executor=new LocalCommerceExecutor(store,new MaterialShop(new LocalNpcOffer(110,7,false)),
+            new ProductLookup(product),new FoundationExecutor(),clock:()=>now);
+        var effect=await executor.ExecuteAsync(new LocalNpcBuyCommand(2,110,2,1,2),f.Context(),default);
+        using var write=effect.Prepared;
+        Check.True(write is not null&&write.Commit() is null);
+        var granted=store.CurrentAssets.Items.Single(x=>x.Template.TemplateId==110);
+        long expected=timed?now.AddSeconds(2).ToUnixTimeSeconds():0;
+        Check.Equal(expected,granted.Attributes.ExpiresAt??0);
+        Check.Equal((int)expected,System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(granted.Raw119.AsSpan(56,4)));
+        Check.Equal(36L,store.CurrentAssets.Gold);
     }
 }

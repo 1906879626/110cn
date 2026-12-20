@@ -647,7 +647,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                             ||(product.ResourceExpiration is not null&&product.ResourceExpiration!=expiry)
                             ||product.RelativeLifetimeSeconds!=0||product.DailyDeletion||product.WeeklyDeletionDay is not null)
                             throw new InvalidDataException("DPL lifetime purchase requires its exact Seria product and acquisition policy");
-                        npcGrant=product.PvfGiftItem?LocalGiftBoxRules.Grant(product,count,clock?.Invoke()??DateTimeOffset.UtcNow):PlainGrant(ordinaryProduct,count);
+                        npcGrant=product.PvfGiftItem?LocalGiftBoxRules.Grant(product,count,requestTime):PlainGrant(ordinaryProduct,count);
                     }
                     else if(offer.TemplateId is 10312870 or 10313330 or 10313331 or 10313949
                         or 490015880 or 490015881 or 490015882 or 490015883)
@@ -660,9 +660,11 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                             ||product.Kind!=LocalItemKind.Stackable||product.WeeklyDeletionDay!=4
                             ||product.DailyDeletion||product.RelativeLifetimeSeconds!=0)
                             throw new InvalidDataException("Oculus recovery purchase requires its exact dungeon merchant and deletion policy");
-                        npcGrant=LocalGiftBoxRules.Grant(product,count,clock?.Invoke()??DateTimeOffset.UtcNow);
+                        npcGrant=LocalGiftBoxRules.Grant(product,count,requestTime);
                     }
-                    else npcGrant=PlainGrant(ordinaryProduct,count);
+                    else npcGrant=ordinaryProduct.PvfGiftItem
+                        ?LocalGiftBoxRules.Grant(ordinaryProduct,count,requestTime)
+                        :PlainGrant(ordinaryProduct,count);
                     next=LocalAssetMutations.PlanPurchase(account,before,PurchaseMaterials(before,offer,count,nowUnixSeconds,catalog.AllowsAccountCargoPurchaseMaterials),[npcGrant],new(Gold:-debit));
                     (next,contractGrant)=LocalContractActivation.ActivateNewInventoryContracts(before,next,clock?.Invoke()??DateTimeOffset.UtcNow);
                     status=LocalCommerceStatus.Bought;break;
