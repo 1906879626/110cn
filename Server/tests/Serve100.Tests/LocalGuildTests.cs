@@ -90,6 +90,8 @@ internal static class LocalGuildTests
         yield return("110CN B255 guild cargo history records the current depositor once",()=>CargoActor(false));
         yield return("110CN B256 guild queued packet count expires when a character ID is reused",()=>PacketNotice(true));
         yield return("110CN B256 guild queued packet count tolerates movement",()=>PacketNotice(false));
+        yield return("110CN B257 guild cancel cannot remove another hall station craft",()=>StationCancel(false));
+        yield return("110CN B257 guild cancel accepts the station that started the craft",()=>StationCancel(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -692,6 +694,17 @@ internal static class LocalGuildTests
         var next = replaced ? actor with { Created = actor.Created + 1 } : actor with { X = 77 };
         await peer.Select(account with { Selected = next, Characters = [next] });
         Check.Equal(!replaced, pending.Single()());
+    }
+
+    private static async Task StationCancel(bool same)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec => rec.PublicFunds = 50000);
+        uint stone = Client110GuildRules.GuardianStoneNpcId;
+        Check.Equal("Client110GuildHallChanged", (await Hall(player, 4, 1004, npc: stone)).Outcome);
+        await Hall(player, 5, 1004, npc: same ? stone : Client110GuildRules.GuardianSpriteNpcId);
+        Check.Equal(same ? 0 : 1, player.Store.Read(7, GuildNow, rec => rec.CommonBenefits.Count));
     }
 
     private static Task Registration()

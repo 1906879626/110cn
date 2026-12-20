@@ -476,7 +476,7 @@ public static class Client110GuildHallModule
             2 => ExecuteContractNpcLocked(rec, coreGuild, actor, membership, grade, req.NpcId, req.Arg0, unix),
             3 => ExecutePurchaseBenefitLocked(rec, member, coreGuild, actor, membership, grade, req.NpcId, req.Arg0, unix),
             4 => ExecuteCraftStartLocked(rec, member, coreGuild, actor, membership, grade, req.NpcId, req.Arg0, unix),
-            5 => ExecuteCraftCancelLocked(rec, member, grade, req.Arg0),
+            5 => ExecuteCraftCancelLocked(rec, member, grade, req.NpcId, req.Arg0),
             6 => ExecuteTrainerSaveSlotsLocked(member, req.TrainerActiveIds, unix),
             _ => RejectAction(req.Action, 14, "不支持的公会大厅操作。", "unsupported_action")
         };
@@ -756,10 +756,14 @@ public static class Client110GuildHallModule
         Client110GuildRecord rec,
         Client110GuildMemberExtState member,
         byte grade,
+        uint requestedNpcId,
         uint benefitId)
     {
         if (!Client110GuildRules.BenefitSpecs.TryGetValue(benefitId, out var spec) || !IsCraftBenefit(spec))
             return RejectAction(5, 14, "未找到对应的制作项目。", "unknown_craft_benefit");
+
+        if (requestedNpcId != 0 && requestedNpcId != spec.NpcId)
+            return RejectAction(5, 14, "制作配方与目标大厅 NPC 不匹配。", "npc_craft_mismatch");
 
         int removed;
         if (spec.IsCommon)
