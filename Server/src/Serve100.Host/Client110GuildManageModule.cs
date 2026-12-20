@@ -948,15 +948,20 @@ public static class Client110GuildManageModule
         if (mark32 is >= 1 and <= 15)
             view = view with { Mark = mark32 };
 
+        var grades = coreGuild.Members.ToDictionary(m => m.Id, m => m.Grade);
         foreach (var (peer, grade) in CollectOnlineGuildPeers(context, guildId, includeSelf: true))
         {
+            var initial = peer.Session.Snapshot;
+            if (initial.Get<LocalAccountSnapshot>()?.Selected is not { } actor
+                || !grades.TryGetValue(actor.Id, out var currentGrade) || currentGrade != grade)
+                continue;
             byte[] n70 = NoticeFrame(
                 70,
                 peer.Client110Bridge ? Client110GuildHallPackets.BuildGuildInfo110(view, grade, updated)
                     : LocalGuildPackets.Info(view, grade),
                 sequence);
             await SendMemberFramesAsync(peer, guildId, [n70],
-                ReferenceEquals(peer.Session, context.Session) ? token : CancellationToken.None, peer.Session.Snapshot, grade);
+                ReferenceEquals(peer.Session, context.Session) ? token : CancellationToken.None, initial, grade);
         }
     }
 }

@@ -55,6 +55,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B472 guild position change in hall keeps entry sync", () => HallEntry(false));
         yield return ("110CN B473 guild hall payload stops when the member switches during refresh", () => HallFrames(true));
         yield return ("110CN B473 guild hall payload survives movement between frames", () => HallFrames(false));
+        yield return ("110CN B474 guild stale master projection cannot replace current grade", () => GradeProjection(true));
+        yield return ("110CN B474 guild rostered officer still receives management updates", () => GradeProjection(false));
     }
 
     private static void ChangeAfterFirstFrame(GuildClient player, bool switchActor)
@@ -405,5 +407,18 @@ internal static partial class LocalGuildTests
         await Hall(player, 3, 5001);
         Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1822));
         Check.Equal(0u, player.Store.Read(7, GuildNow, rec => rec.Members[2].GuildCoin));
+    }
+
+    private static async Task GradeProjection(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        await using var peer = new GuildClient();
+        await SelectPeer(peer, grade: changed ? (byte)1 : (byte)2);
+        player.Context = player.Context with { OnlinePeers = () => [peer.Context] };
+        var guild = player.Guild with { Members = player.Guild.Members.Add(new(3, "Peer", 0, 0, 22, 2)) };
+        await Manage(player, guild, 740, [3, 52, 18, 0, 0]);
+        Check.Equal(!changed, peer.Frames.Any(f => f.Opcode == 70));
+        Check.Equal(1, player.Frames.Count(f => f.Opcode == 70));
     }
 }
