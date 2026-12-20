@@ -26,22 +26,28 @@ public sealed partial class LocalPartyWorld : IAsyncDisposable
     }
 
     public void SetWeiyangFunding(Guid partyGeneration,Guid sessionId,int price)
+        =>TrySetWeiyangFunding(partyGeneration,sessionId,price,null);
+
+    public bool TrySetWeiyangFunding(Guid partyGeneration,Guid sessionId,int price,LocalPartyRoster? expected)
     {
-        if(partyGeneration==Guid.Empty||sessionId==Guid.Empty||price<0)return;
+        if(partyGeneration==Guid.Empty||sessionId==Guid.Empty||price<0)return false;
         lock(_weiyangFundingGate)
         {
             var roster=FundingRoster(partyGeneration);
             var member=roster?.Members.FirstOrDefault(m=>m.Identity.Session.Id==sessionId);
-            if(roster is null||member is null||!member.Identity.IsCurrent(false))return;
+            if(roster is null||member is null||!member.Identity.IsCurrent()
+                ||expected is not null&&(expected.LeadershipVersion!=roster.LeadershipVersion
+                    ||!expected.Members.Any(m=>ReferenceEquals(m,member))))return false;
             if(!_weiyangFunding.TryGetValue(partyGeneration,out var map))
             {
-                if(price==0)return;
+                if(price==0)return true;
                 map=[];
                 _weiyangFunding[partyGeneration]=map;
             }
             if(price==0)map.Remove(sessionId);
             else map[sessionId]=new(roster.LeadershipVersion,member,price);
             if(map.Count==0)_weiyangFunding.Remove(partyGeneration);
+            return true;
         }
     }
 

@@ -282,15 +282,18 @@ public static class LocalWeiyangModule
         }
         if(request.FundingPrice<0)
             return await Reject(packet,context,"Compass funding price cannot be negative",token);
-        var account=context.Session.Snapshot.Get<LocalAccountSnapshot>();
-        if(account is null||!LocalEntryRules.Owns(account,context.Session.Id))
-            return await Reject(packet,context,"Compass funding requires an active character",token);
+        var snapshot=context.Session.Snapshot;
+        var account=snapshot.Get<LocalAccountSnapshot>();
+        var identity=LocalPartyModule.CaptureScope(context.Session,context.ChannelId);
+        if(account?.Selected is null||identity is null||identity.Account!=account.Account||identity.Epoch!=account.Epoch
+            ||identity.Character!=account.Selected.Id||identity.SelectionGeneration!=snapshot.Get<LocalChannelState>()?.SelectionGeneration
+            ||!LocalEntryRules.Owns(account,context.Session.Id))
+            return await Reject(packet,context,"Compass funding requires a ready character",token);
         short memberSlot=0;
-        LocalPartyRoster? roster=parties is null?null
-            :LocalPartyModule.CaptureScope(context.Session,context.ChannelId,ready:false) is {} identity?parties.For(identity):null;
+        var roster=parties?.For(identity);
         bool isFundingPayer=roster is not null&&roster.Leader!=context.Session.Id;
         if(isFundingPayer&&request.FundingPrice>0
-            &&(context.Session.Snapshot.Get<LocalAssetsSnapshot>() is not {} assets
+            &&(snapshot.Get<LocalAssetsSnapshot>() is not {} assets
                ||!assets.BelongsTo(account)||assets.Gold<request.FundingPrice))
         {
             await context.RecordResultAsync("LocalWeiyangRejected",System.Text.Json.JsonSerializer.Serialize(new {packet.Opcode,Reason="Insufficient gold for compass funding",UI="NOT_OBSERVED"}));
@@ -301,7 +304,8 @@ public static class LocalWeiyangModule
         if(roster is not null&&roster.Members.FirstOrDefault(m=>m.Identity.Session.Id==context.Session.Id) is {} selfMember)
         {
             memberSlot=selfMember.Slot;
-            parties!.SetWeiyangFunding(roster.Generation,context.Session.Id,request.FundingPrice);
+            if(!parties!.TrySetWeiyangFunding(roster.Generation,context.Session.Id,request.FundingPrice,roster))
+                return await Reject(packet,context,"Party changed before compass funding registration",token);
         }
         byte[] noticeBody=Client110WeiyangPackets.CompassFundingPrice(memberSlot,request.FundingPrice);
         await context.RecordResultAsync("LocalWeiyangCompassFunding",

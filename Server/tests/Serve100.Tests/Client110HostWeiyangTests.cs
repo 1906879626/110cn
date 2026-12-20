@@ -27,6 +27,8 @@ public static class Client110HostWeiyangTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B355 party funding permits a member returning to the lobby", () => FundingRegistration(false, LocalDungeonPhase.Loading, resumed: true));
+        yield return ("110CN B355 party funding cannot change after room loading begins", () => FundingRegistration(false, LocalDungeonPhase.Loading));
         yield return ("110CN B354 party funding accepts a pledge up to the exact current balance", () => FundingRegistration(false));
         yield return ("110CN B354 party funding requires the current wallet before accepting a positive amount", () => FundingRegistration(true));
         yield return ("110CN B182 Weiyang compass spends one traded fragment", () => TradedFragment(false));
@@ -1111,7 +1113,7 @@ public static class Client110HostWeiyangTests
         }
     }
 
-    private static async Task FundingRegistration(bool staleWallet)
+    private static async Task FundingRegistration(bool staleWallet, LocalDungeonPhase phase = LocalDungeonPhase.Idle, bool resumed = false)
     {
         await using var world = new LocalPartyWorld();
         var channel = new LocalChannelState(LocalChannelKind.SpecialLobby, true, new LocalTownPoint(126, 2, 600, 300, 5))
@@ -1131,6 +1133,16 @@ public static class Client110HostWeiyangTests
         Check.True(routes.TryGet(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 1891), out var handler));
         byte[] body = BuildCompassFunding110Body(100);
         var packet = new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, 1891, 1, false, body, body);
+        if (phase != LocalDungeonPhase.Idle)
+        {
+            await payer.PublishAsync(LocalDungeonState.Empty with
+                { Phase = phase, Owner = member.Owner, Epoch = member.Epoch, CharacterId = member.Character });
+            if (resumed) await payer.PublishAsync(LocalDungeonState.Empty);
+            var busy = await handler!.HandleAsync(packet, payer.Context, default);
+            Check.Equal(resumed ? "LocalWeiyangCompassFunding" : "LocalWeiyangRejected", busy.Outcome);
+            Check.Equal(resumed ? 1 : 0, world.SnapshotWeiyangFunding(roster.Generation).Count);
+            return;
+        }
         var result = await handler!.HandleAsync(packet, payer.Context, default);
         Check.Equal(staleWallet ? "LocalWeiyangRejected" : "LocalWeiyangCompassFunding", result.Outcome);
         Check.Equal(staleWallet ? 0 : 100, world.SnapshotWeiyangFunding(roster.Generation).GetValueOrDefault(payer.Session.Id));
