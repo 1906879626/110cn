@@ -93,17 +93,17 @@ public static class LocalNpcPurchaseRules
             ulong left=checked((ulong)payment.Count*count);
             if(payment.Template.AccountMaterialInventory)
             {
-                DebitLocation(allItems,LocalAccountMaterialInventory.Location,payment,ref left,debits,proof.PurchasedAt);
+                DebitLocation(before,allItems,LocalAccountMaterialInventory.Location,payment,ref left,debits,proof.PurchasedAt);
             }
             else if(payment.Template.AccountCommonInventory)
             {
-                DebitLocation(allItems,45,payment,ref left,debits,proof.PurchasedAt);
+                DebitLocation(before,allItems,45,payment,ref left,debits,proof.PurchasedAt);
             }
             else
             {
-                DebitLocation(allItems,0,payment,ref left,debits,proof.PurchasedAt);
+                DebitLocation(before,allItems,0,payment,ref left,debits,proof.PurchasedAt);
                 if(left!=0&&catalog.AllowsAccountCargoPurchaseMaterials)
-                    DebitLocation(allItems,12,payment,ref left,debits,proof.PurchasedAt);
+                    DebitLocation(before,allItems,12,payment,ref left,debits,proof.PurchasedAt);
             }
             if(left!=0)throw new InvalidDataException("Insufficient eligible NPC purchase material: "+payment.Template.TemplateId);
         }
@@ -152,12 +152,13 @@ public static class LocalNpcPurchaseRules
         }
     }
 
-    private static void DebitLocation(ImmutableArray<LocalItemAsset> allItems,byte location,LocalNpcPayment payment,
+    private static void DebitLocation(LocalAssetsSnapshot before,ImmutableArray<LocalItemAsset> allItems,byte location,LocalNpcPayment payment,
         ref ulong left,ImmutableArray<LocalAssetDebit>.Builder debits,DateTimeOffset purchasedAt)
     {
         foreach(var row in allItems.Where(r=>r.Location==location&&r.Template.TemplateId==payment.Template.TemplateId).OrderBy(r=>r.Slot))
         {
             // NPC 兑换消耗已有材料。合法交易后转为账号绑定的实例仍可使用。
+            if(location==0&&!LocalSharedMaterialRules.IsShared(row)&&!LocalItemQuickSlots.OpenInventory(row,before))continue;
             if(row.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(row,purchasedAt.ToUnixTimeSeconds())
                 ||!LocalItemRules.SameBoxSourceTemplate(row.Template,payment.Template)||!LocalItemRules.OrdinaryUsable(row))continue;
             uint take=(uint)Math.Min(left,row.Count);if(take==0)continue;

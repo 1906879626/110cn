@@ -46,6 +46,9 @@ internal static partial class NpcPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B326 npc exchange cannot debit an unopened material slot",()=>PaymentSlot(153,0,false));
+        yield return ("110CN B326 npc exchange uses an expanded stack",()=>PaymentSlot(153,8,true));
+        yield return ("110CN B326 npc exchange still accepts a quick stack",()=>PaymentSlot(3,0,true));
         yield return("110CN B43 shop dragon flame exchange consumes a traded crystal and preserves the residual stack",()=>DragonFlameExchange(false));
         yield return("110CN B43 shop dragon flame exchange combines bag and traded cargo crystals and checks their identity",()=>DragonFlameExchange(true));
         yield return("110CN B97 shop repurchase skips a closed original stack in favor of an open stack",()=>ReturnCapacity(0,false));
@@ -546,6 +549,28 @@ internal static partial class NpcPurchaseTests
             if(found?.Purchase is not {} rule)throw new InvalidDataException($"Actual NPC {npc} shop {shop} product {id} material purchase is unavailable");
             Check.Equal(id,rule.Product.TemplateId);Check.Equal(material,rule.Payments.Single().Template.TemplateId);Check.Equal(cost,rule.Payments.Single().Count);
         }
+        return Task.CompletedTask;
+    }
+    private static Task PaymentSlot(ushort slot,ushort expansion,bool allowed)
+    {
+        var buyer=CashOwlPurchaseTests.Character;
+        var account=new LocalAccountSnapshot("local",Guid.NewGuid(),1,LocalEntryPhase.TownReady,[buyer],buyer);
+        var catalog=Catalog(common:false);
+        var payment=Offer(catalog,buyer).Purchase!.Payments.Single();
+        var grant=LocalGiftBoxRules.Grant(payment.Template,4,Now);
+        var source=new LocalItemAsset(Guid.NewGuid(),payment.Template,4,0,slot,grant.Attributes,grant.Raw119,[]);
+        var before=new LocalAssetsSnapshot(account.OwnerGuid,1,buyer.Id,0,[]){Items=[source],Gold=500,BagExpansion=expansion};
+        var proof=new LocalNpcPurchaseProof(new(1,10,1,1,2),Now,0);
+        LocalAssetsRules.Validate(before,account);
+        LocalNpcPurchasePlan Plan()=>LocalNpcPurchaseRules.Plan(account,before,proof,catalog);
+        if(!allowed)Check.Throws<InvalidDataException>(()=>Plan());
+        else
+        {
+            var plan=Plan();
+            LocalNpcPurchaseRules.Validate(account,before,buyer,plan.Assets,proof,catalog);
+            Check.True(LocalItemRules.Same(source with {Count=1},plan.Assets.Items.Single(x=>x.InstanceId==source.InstanceId)));
+        }
+        Check.Equal(4u,before.Items.Single().Count);
         return Task.CompletedTask;
     }
 }
