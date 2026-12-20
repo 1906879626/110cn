@@ -204,11 +204,29 @@ internal static class Client110EndgameEntryCostHelper
         if (members.Count == 0)
             return new(true, null, chargedTickets);
 
+        LocalEndgameAdmissionCommand Charge(MemberTarget member)
+            => new($"{deliveryKeyPrefix}:{member.CharacterId}", contentName, fatigueCost,
+                requiredTickets, optionalTickets, freeFatigueTickets)
+            {
+                ExpectedScope = member.NoticeScope,
+                PriorityTicketIds = priorityTickets
+            };
+
         // 1. 全员预检（先不扣任何人的门票/疲劳，避免一人失败导致他人白扣）
         foreach (var member in members)
         {
             if (member.NoticeScope is null && member.Context.Session.Snapshot.Get<LocalAssetsSnapshot>() is not null)
                 return new(false, null, chargedTickets);
+            // An exact retry already paid. The owner command still verifies the persisted receipt and scope.
+            var snapshot = member.Context.Session.Snapshot;
+            if (snapshot.Active && snapshot.Get<LocalAccountSnapshot>() is { } owner
+                && member.NoticeScope?.Matches(owner, snapshot.Get<LocalChannelState>()) == true
+                && snapshot.Get<LocalAssetsSnapshot>() is { } assets && assets.Current(owner)
+                && LocalEndgameAdmissionRules.MatchesPayment(assets, Charge(member)) is { } matches)
+            {
+                if (!matches) return new(false, null, chargedTickets);
+                continue;
+            }
             if (!requiredTickets.IsDefaultOrEmpty && !HasAnyTicketInSnapshot(member.Context, requiredTickets, now, out _))
             {
                 string suffix = string.IsNullOrWhiteSpace(missingTicketAnnouncementSuffix)
@@ -227,18 +245,7 @@ internal static class Client110EndgameEntryCostHelper
         {
             if (isAdmissionCurrent is not null && !isAdmissionCurrent())
                 return new(false, null, chargedTickets);
-            string key = $"{deliveryKeyPrefix}:{member.CharacterId}";
-            var cmd = new LocalEndgameAdmissionCommand(
-                DeliveryKey: key,
-                ContentName: contentName,
-                FatigueCost: fatigueCost,
-                RequiredTicketIds: requiredTickets,
-                OptionalTicketIds: optionalTickets,
-                FreeFatigueTicketIds: freeFatigueTickets)
-            {
-                ExpectedScope = member.NoticeScope,
-                PriorityTicketIds = priorityTickets
-            };
+            var cmd = Charge(member);
             try
             {
                 var effect = await member.Context.Session.SubmitAsync(cmd, token);

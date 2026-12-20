@@ -19,6 +19,8 @@ public static partial class Client110EndgameEntryCostTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B290 party precheck honors paid last ticket after zero fatigue", () => AdmissionReceipt(3));
+        yield return ("110CN B290 new entry cannot reuse previous receipt", () => AdmissionReceipt(4));
         yield return ("110CN B289 entry replay returns actual enhanced pass and fatigue", () => AdmissionReceipt(0));
         yield return ("110CN B289 same key cannot authorize changed entry fee", () => AdmissionReceipt(1));
         yield return ("110CN B289 ordinary entry still debits just once", () => AdmissionReceipt(2));
@@ -1295,6 +1297,18 @@ public static partial class Client110EndgameEntryCostTests
         Check.Equal(LocalCommerceStatus.EndgameAdmitted, first.Result);
         Check.Equal((ushort)20, first.ChargedFatigue);
         var paid = store.CurrentAssets;
+        if (scenario is 3 or 4)
+        {
+            var context = new RouteContext(session, (_, _) => ValueTask.CompletedTask, (_, _) => ValueTask.CompletedTask);
+            var result = await Client110EndgameEntryCostHelper.TryChargeMembersAsync(
+                [new(context, account.Account, 3051, "PaidEntry", 3)],
+                scenario == 3 ? "entry:once" : "entry:new", command.ContentName, 30, command.RequiredTicketIds,
+                [], [], null, now, default);
+            Check.Equal(scenario == 3, result.Success);
+            if (result.Success) Check.Equal(template.TemplateId, result.ChargedTickets.Single().ConsumedTicketId);
+            Check.Equal(paid, store.CurrentAssets);
+            return;
+        }
         var replay = (LocalCommerceOutcome)(await session.SubmitAsync(scenario == 1 ? command with { FatigueCost = 60 } : command)).Outcome!;
         Check.Equal(scenario == 1 ? LocalCommerceStatus.Rejected : LocalCommerceStatus.EndgameAdmitted, replay.Result);
         if (scenario == 0)
@@ -1305,5 +1319,7 @@ public static partial class Client110EndgameEntryCostTests
         Check.Equal(paid, store.CurrentAssets);
         Check.True(paid.Items.IsEmpty);
     }
+
+
 
 }

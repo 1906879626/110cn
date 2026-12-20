@@ -93,6 +93,13 @@ public static class LocalEndgameAdmissionRules
 {
     internal sealed record Payment(uint Ticket,ushort Fatigue);
 
+    public static bool? MatchesPayment(LocalAssetsSnapshot assets,LocalEndgameAdmissionCommand request)
+    {
+        if(!assets.Receipts.TryGetValue($"endgame-admission:{request.DeliveryKey}",out var paid)
+            ||paid.Input=="{}"&&paid.Result=="{}")return null;
+        return paid.Input==Input(request);
+    }
+
     internal static string Input(LocalEndgameAdmissionCommand request)
         =>JsonSerializer.Serialize(new
         {
