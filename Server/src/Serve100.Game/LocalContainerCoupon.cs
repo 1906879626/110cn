@@ -30,7 +30,7 @@ public static class LocalContainerCouponRules
             ??throw new InvalidDataException("Container coupon source is absent");
         var definition=catalog.Source(source.Template.TemplateId)??throw new InvalidDataException("Container coupon source is unsupported");
         if(definition.Cargo!=request.Cargo||!LocalItemRules.SameBoxSourceTemplate(source.Template,definition.Template)
-            ||source.Attributes.Locked||!LocalItemRules.OrdinaryNew(source)||source.Count==0
+            ||source.Attributes.Locked||!LocalItemRules.OrdinaryUsable(source)||source.Count==0
             ||!LocalItemRules.Position(source,before)||!LocalItemQuickSlots.OpenInventory(source,before)
             ||LocalFixedExpirationPolicy.IsExpired(source,now)
             ||character.Level<source.Template.MinimumLevel||!LocalItemRules.PermitsJob(source.Template.UsableJobs,character.Job))

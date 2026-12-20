@@ -25,6 +25,9 @@ internal static class ContainerCouponTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B325 traded inventory coupon keeps trade history after use", () => TransferredCoupon(true, false));
+        yield return ("110CN B325 traded cargo coupon expands exactly one stage", () => TransferredCoupon(true, true));
+        yield return ("110CN B325 unused trade allowance remains intact on a fresh coupon", () => TransferredCoupon(false, false));
         yield return("Container coupons independent native400422 vectors and complete source qualification",Rules);
     }
     public static IEnumerable<(string,Func<Task>)> MySqlCases()
@@ -190,6 +193,31 @@ internal static class ContainerCouponTests
             if(s is null)continue;
             Check.True(LocalItemRules.ValidTemplate(s.Template));Check.Equal(id,s.Template.TemplateId);
         }
+        return Task.CompletedTask;
+    }
+
+    private static Task TransferredCoupon(bool traded, bool cargo)
+    {
+        var catalog = new Catalog();
+        var now = DateTimeOffset.UtcNow;
+        var (account, empty) = AvatarServiceTestSeed.Empty();
+        var template = cargo ? catalog.Cargo : catalog.Inventory;
+        template = template with { TradePolicy = new(2, false, template.ResourceHash) };
+        if (cargo) catalog.Cargo = template;
+        else catalog.Inventory = template;
+        var planned = LocalAssetsRules.PlanGrant(account, empty, LocalGiftBoxRules.Grant(template, 3, now));
+        var source = LocalItemRules.All(planned).Single();
+        var trade = new LocalItemTradeState(traded ? 1 : 0, 2, false, template.ResourceHash);
+        source = source with { InstanceId = Guid.NewGuid(), Attributes = source.Attributes with { TradeState = trade } };
+        var before = LocalItemRules.WithItems(planned, [source]);
+        LocalAssetsRules.Validate(before, account);
+        var plan = LocalContainerCouponRules.Plan(account, before, Request(before, cargo), catalog, now.ToUnixTimeSeconds());
+        LocalContainerCouponRules.ValidatePlan(account, before, plan);
+        Check.True(LocalItemRules.Same(source with { Count = 2 }, LocalItemRules.All(plan.Assets).Single()));
+        Check.Equal((ushort)(cargo ? 0 : 8), plan.Assets.BagExpansion);
+        Check.Equal(before.PersonalCargoCapacity + (cargo ? 16 : 0), (int)plan.Assets.PersonalCargoCapacity);
+        var max = before with { BagExpansion = 24, PersonalCargoCapacity = 264 };
+        Check.Throws<InvalidDataException>(() => LocalContainerCouponRules.Plan(account, max, Request(max, cargo), catalog, now.ToUnixTimeSeconds()));
         return Task.CompletedTask;
     }
 }
