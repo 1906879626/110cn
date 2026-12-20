@@ -96,11 +96,13 @@ internal static class Client110GuildRuntimeBridge
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
+            // Cargo may have committed before its ACK and bag projection finished.
+            // The later selection did not make this deposit or withdrawal.
+            var selected = context.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected;
             var result = await inner.HandleAsync(packet, context, token);
-            if (!context.Client110Bridge || !result.Outcome.Contains("Changed", StringComparison.Ordinal))
+            if (!context.Client110Bridge || result.Outcome != "LocalGuildCargoChanged")
                 return result;
 
-            var selected = context.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected;
             uint guildId = selected?.Gameplay.Guild?.Id ?? 0u;
             if (guildId == 0 || selected is null)
                 return result;

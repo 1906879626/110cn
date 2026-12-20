@@ -86,6 +86,8 @@ internal static class LocalGuildTests
         yield return("110CN B253 guild attendance with room reports the full award",()=>AttendanceCredit(100));
         yield return("110CN B254 guild late officer request cannot restore superseded permissions",()=>PermissionReplay(false));
         yield return("110CN B254 guild new officer request may change the same grade again",()=>PermissionReplay(true));
+        yield return("110CN B255 guild cargo history keeps the original guild across a response switch",()=>CargoActor(true));
+        yield return("110CN B255 guild cargo history records the current depositor once",()=>CargoActor(false));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -653,6 +655,23 @@ internal static class LocalGuildTests
         Check.Equal(fresh ? 2u : 4u, player.Store.Read(7, GuildNow, rec => rec.GradePermissions[3]));
         await Manage(player, player.Guild, 738, []);
         Check.Equal((byte)1, player.Frames.Last().Body[0]);
+    }
+
+    private static async Task CargoActor(bool switched)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var builder = new RouteTableBuilder();
+        builder.AddUnique(RouteTableBuilder.GameKey(247), new InnerRoute(
+            () => switched ? SelectPeer(player, 9) : Task.CompletedTask, "LocalGuildCargoChanged"), "Deposit");
+        Client110GuildRuntimeBridge.Apply(builder, player.Store, null);
+        var body = new PacketWriter().U8(0).U16(121).U32(3037).U32(2).U16(1).Bytes();
+        await builder.Build().Single(r => r.Key.Opcode == 247).Value.HandleAsync(
+            LocalGuildGrowthHostTests.Packet(247, 3, body), player.Context, default);
+        Check.Equal(0, player.Store.Read(9, GuildNow, rec => rec.CargoHistory.Count));
+        var row = player.Store.Read(7, GuildNow, rec => rec.CargoHistory.Single());
+        Check.Equal("Cinema", row.CharacterName);
+        Check.Equal(2u, row.Count);
     }
 
     private static Task Registration()
