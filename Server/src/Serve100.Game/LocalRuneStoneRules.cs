@@ -13,7 +13,7 @@ public static class LocalRuneStoneRules
         int firstSocket=320+3*(wornSlot-LocalRuneAssetsRules.FirstWornSlot);
         var stones=rows.Where(r=>r.Location==46&&r.Slot>=firstSocket&&r.Slot<firstSocket+3).OrderBy(r=>r.Slot).ToArray();
         if(stones.Length==0)return true;
-        if(stones.Any(r=>r.Attributes.Locked||r.Attributes.ExpiresAt<=now))
+        if(stones.Any(r=>r.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(r,now)))
             return false;
         var occupied=rows.Where(r=>r.Location==46).Select(r=>(int)r.Slot).ToHashSet();
         var free=Enumerable.Range(LocalRuneAssetsRules.FirstRuneBagSlot,
@@ -67,7 +67,7 @@ public static class LocalRuneStoneRules
             throw new InvalidDataException("Rune move does not match its complete endpoint instances");
         long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         void Check(LocalSpecialAsset row)
-        {if(row.Attributes.Locked||row.Attributes.ExpiresAt is {} expiry&&expiry<=now)throw new InvalidDataException("Rune instance is locked or expired");}
+        {if(row.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(row,now))throw new InvalidDataException("Rune instance is locked or expired");}
         Check(source);if(target is not null)Check(target);
         void Wear(LocalSpecialAsset row,ushort socket)
         {

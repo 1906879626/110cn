@@ -11,6 +11,9 @@ internal static partial class RuneEquipmentTests
     private static readonly string Hash=new('A',64);
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B320 rune socket accepts legacy deadline when disabled", () => SocketLifetime(true, false));
+        yield return ("110CN B320 talisman removal returns a rune with a suppressed deadline", () => SocketLifetime(true, true));
+        yield return ("110CN B320 rune socket retains active deadline enforcement", () => SocketLifetime(false, false));
         yield return("Talisman rune sort20 grade level compaction preserves both pages locks complete instances and all equipped sockets",RuneSortRules);
         yield return("Rune bag native pages reserve80 talismans and240 runes with independent capacity and move boundaries",NativeBagPages);
         yield return("Existing talismans with duplicate camps repair their core and detail on inventory read",DuplicateCampRepair);
@@ -181,5 +184,26 @@ internal static partial class RuneEquipmentTests
         Check.Bytes([46,0,0],frames.Single(x=>x.Opcode==13&&x.Body[0]==46).Body);
         var worn=frames.Single(x=>x.Opcode==14&&x.Body[0]==3&&BinaryPrimitives.ReadUInt16LittleEndian(x.Body.AsSpan(3))==34).Body;
         for(int n=0;n<3;n++)Check.Equal(uint.MaxValue,BinaryPrimitives.ReadUInt32LittleEndian(worn.AsSpan(5+n*153)));
+    }
+
+    private static Task SocketLifetime(bool suppressed, bool remove)
+    {
+        var talisman = Item() with { Location = 3, Slot = 34 };
+        var rune = Stone(remove ? (ushort)320 : (ushort)80);
+        rune = rune with { Attributes = rune.Attributes with { ExpiresAt = 1 } };
+        var account = Account(talisman, rune);
+        var old = LocalFixedExpirationPolicy.DisableAllItemExpirations;
+        try
+        {
+            LocalFixedExpirationPolicy.DisableAllItemExpirations = suppressed;
+            LocalGameplayProfile Change() => remove
+                ? Plan(account, new LocalAssetMove(1, 3, 34, talisman.Template.TemplateId, 1, 46, 0, 0, 0, uint.MaxValue, 0, 0))
+                : SocketPlan(account, new LocalRuneEquipCommand(1, 320, 80, rune.Template.TemplateId));
+            if (!suppressed) Check.Throws<InvalidDataException>(() => Change());
+            else SameAt(rune, Change().SpecialAssets.Items.Single(row => row.InstanceId == rune.InstanceId),
+                46, remove ? (ushort)80 : (ushort)320);
+        }
+        finally { LocalFixedExpirationPolicy.DisableAllItemExpirations = old; }
+        return Task.CompletedTask;
     }
 }
