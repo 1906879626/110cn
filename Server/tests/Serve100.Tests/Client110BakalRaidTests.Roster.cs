@@ -36,4 +36,17 @@ public static partial class Client110BakalRaidTests
         Check.Equal((byte)(changed ? 0 : 2), leader.PartyIndex);
         Check.Equal((byte)(changed ? 0 : 1), reply.Single(x => x.Opcode == 661).Body[0]);
     }
+
+    private static async Task UnknownOrder377(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        var reply = await a.SendAsync(661, RosterOrder(changed ? uint.MaxValue : 2u, leader.CharacterId, changed ? 2u : 21u), 2);
+        Check.Equal((byte)(changed ? 0 : 2), leader.PartyIndex);
+        Check.Equal((byte)(changed ? 0 : 1), reply.Single(x => x.Opcode == 661).Body[0]);
+    }
 }

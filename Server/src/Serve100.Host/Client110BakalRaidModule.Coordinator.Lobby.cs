@@ -1189,43 +1189,8 @@ public static partial class Client110BakalRaidModule
                                 rejectMessage = "无法踢出团长本人。";
                                 break;
                             default:
-                                if (req.ValueRaw <= 3)
-                                {
-                                    byte party = (byte)req.ValueRaw;
-                                    if (emitLivePartyUpdates && party == 0)
-                                    {
-                                        mutated = false;
-                                        rejectMessage = "攻坚进行中无法将成员移回待编队。";
-                                    }
-                                    else if (emitLivePartyUpdates
-                                        && ((oldParty is >= 1 and <= 3 && raid.Parties[oldParty - 1].ActiveDungeonId != 0)
-                                            || (party is >= 1 and <= 3 && raid.Parties[party - 1].ActiveDungeonId != 0)))
-                                    {
-                                        mutated = false;
-                                        rejectMessage = "当前或目标小队正在副本作战，暂无法调整编队。";
-                                    }
-                                    else if (party != 0 && party != oldParty && raid.CountMembersInParty(party) >= MaxPartyMembers)
-                                    {
-                                        mutated = false;
-                                        rejectMessage = "目标小队已满 4 人，请选择其他小队。";
-                                    }
-                                    else if (party != oldParty)
-                                    {
-                                        target.PartyIndex = party;
-                                        target.PartySlot = party == 0 ? (byte)0 : raid.AllocatePartySlot(party, nowUnixSec: _clock.GetUtcNow().ToUnixTimeSeconds());
-                                        if (oldParty is >= 1 and <= 3)
-                                            raid.ReindexPartySlots(oldParty);
-                                        if (party is >= 1 and <= 3)
-                                            raid.ReindexPartySlots(party);
-                                        if (emitLivePartyUpdates)
-                                        {
-                                            if (oldParty is >= 1 and <= 3)
-                                                oldPartySnap = CapturePartyProjectionLocked(raid, oldParty);
-                                            if (party is >= 1 and <= 3)
-                                                newPartySnap = CapturePartyProjectionLocked(raid, party);
-                                        }
-                                    }
-                                }
+                                mutated = false;
+                                rejectMessage = "不支持的攻坚队管理操作。";
                                 break;
                         }
 
