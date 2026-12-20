@@ -11,6 +11,9 @@ internal static partial class Client110ActiveEventsFixTests
 {
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B286 last title animation copy expires before commit", () => BookCommit(true, true));
+        yield return ("110CN B286 live title animation commits", () => BookCommit(true, false));
+        yield return ("110CN B286 one of two animation copies remains valid", () => BookCommit(true, true, true));
         yield return ("110CN B285 expired during prepare leaves title in book", () => BookCommit(false, true));
         yield return ("110CN B285 direct title wear before expiry", () => BookCommit(false, false));
         yield return ("110CN B284 first wear unseals reserved title through storage validation", () => BookSeal(true));
@@ -1830,12 +1833,19 @@ internal static partial class Client110ActiveEventsFixTests
         return Task.CompletedTask;
     }
 
-    private static async Task BookCommit(bool clone, bool expired)
+    private static async Task BookCommit(bool clone, bool expired, bool duplicate = false)
     {
         const long cutoff = 1900000000;
         long now = cutoff - 1;
         var title = BookTitle();
         var (account, assets) = InBook(title with { Attributes = title.Attributes with { ExpiresAt = cutoff } });
+        if (duplicate)
+        {
+            var hero = account.Selected!;
+            var items = hero.Gameplay.TitleBook!.Entries.Add(new(1, 3, BookTitle()));
+            hero = hero with { Gameplay = hero.Gameplay with { TitleBook = new(items) } };
+            account = account with { Selected = hero, Characters = [hero] };
+        }
         var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
         store.Seed(account, assets);
         var executor = new LocalTitleBookExecutor(store, new FoundationExecutor(), () => DateTimeOffset.FromUnixTimeSeconds(now));
@@ -1845,8 +1855,8 @@ internal static partial class Client110ActiveEventsFixTests
         using var prepared = effect.Prepared ?? throw new InvalidOperationException((effect.Outcome as LocalTitleBookOutcome)?.Reason);
         if (expired) now = cutoff;
         var failure = prepared.Commit();
-        Check.Equal(expired, failure is not null);
-        if (expired)
+        Check.Equal(expired && !duplicate, failure is not null);
+        if (expired && !duplicate)
         {
             Check.True(failure!.Outcome!.StateChanges.IsEmpty);
             Check.Equal(account, store.Account);
@@ -1857,5 +1867,4 @@ internal static partial class Client110ActiveEventsFixTests
         else
             Check.Equal(title.InstanceId, store.CurrentAssets.Worn.Single().InstanceId);
     }
-
 }

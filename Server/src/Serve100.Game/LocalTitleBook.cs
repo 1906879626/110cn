@@ -305,6 +305,8 @@ public sealed class LocalTitleBookExecutor(
                     return new("LocalTitleBook", new LocalTitleBookOutcome(LocalTitleBookStatus.Applied, account, before));
                 nextCharacter = account.Selected with { Gameplay = account.Selected.Gameplay with { CloneTitleId = clone.TitleId } };
                 nextAssets = before;
+                if (clone.TitleId != 0)
+                    stillValid = at => LocalTitleBookRules.OwnsAppearance(nextCharacter, clone.TitleId, at);
             }
             else if (command is LocalTitleBookPutCommand put)
             {
