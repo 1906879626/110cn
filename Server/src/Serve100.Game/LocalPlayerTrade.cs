@@ -266,7 +266,7 @@ public static class LocalPlayerTradeRules
             if(advanced.Template.Kind==LocalItemKind.Stackable)
             {
                 var mergeTarget=rows
-                    .Where(r=>r.Location==location&&r.Slot>=first&&r.Slot<=last&&LocalItemRules.Stack(r,advanced)
+                    .Where(r=>r.Location==location&&r.Slot>=first&&r.Slot<=last&&LocalItemRules.Stack(LocalInventorySortRules.WithoutBagSortLock(r),advanced)
                         &&r.Count<=r.Template.StackLimit&&offer.Count<=r.Template.StackLimit-r.Count)
                     .OrderBy(r=>r.Slot)
                     .FirstOrDefault();

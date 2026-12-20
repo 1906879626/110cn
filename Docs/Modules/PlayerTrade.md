@@ -45,3 +45,5 @@ N2/Mode0 外观刷新也会覆盖同一个点击标志，其公共尾部状态�
 [LocalSocialPresenceModule](../../Server/src/Serve100.Host/LocalSocialPresenceModule.cs) 直接读取 TcpServer 已有连接，投影同区域角色、N22 位置与本版 N6 离开；其缓存只是每个接收者的投影意图和已发送基线，不拥有角色或资产。消息进入原有有界发送泵，慢接收者不阻塞其他玩家；批次溢出只停止该接收者。只有最后一帧完整写出才推进基线，过期意图在发送前核对会话和区域；不截断正在写出的帧。
 
 规则、协议、会话取消、Host 状态流程及独立 MySQL 原子失败回归分别见 `LocalPlayerTradeTests`、`LocalPlayerTradeProtocolTests`、`SessionCoordinationTests`、`PlayerTradeHostTests`、`SocialTransferMySqlTests`。`SocialTcpMySqlTests` 使用普通城镇Ready=false的两个独立账号和真实TCP/MySQL，核对N2先于N7、9B拒绝和取消后重邀、完整成交及双方连接存活。自动结果不等于客户端 UI 通过。
+
+成交只对转出的普通背包份额去除卖方排序锁，剩余原堆和报价快照保持原样。接收方同类堆的排序锁不会阻止合并，目标原槽和排序标志保留。道具本身的安全锁仍按原规则检查。

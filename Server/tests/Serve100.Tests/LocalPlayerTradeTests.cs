@@ -9,6 +9,8 @@ internal static partial class LocalPlayerTradeTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B334 trade can fill the only matching sorted stack without unlocking it",()=>Run(()=>SortedCapacity(false)));
+        yield return ("110CN B334 trade still refuses a full bag with only a security locked stack",()=>Run(()=>SortedCapacity(true)));
         yield return ("110CN B333 trade split leaves the sorting preference with the owner",()=>Run(()=>SourceSorting(true)));
         yield return ("110CN B333 trade plain whole stack retains its UID",()=>Run(()=>SourceSorting(false)));
         yield return("110CN B87 trade final plan rejects an unopened sender stack",()=>Run(()=>ClosedOffer(false)));
@@ -449,5 +451,19 @@ internal static partial class LocalPlayerTradeTests
         Check.Equal(split?Guid.Empty:source.InstanceId,target.InstanceId);
         if(split)Check.True(LocalItemRules.Same(source with {Count=3},plan.SenderNext.Assets!.Items.Single()));
         proof.Validate(plan,new Policy());
+    }
+    private static void SortedCapacity(bool locked)
+    {
+        var source=Item(2);
+        var target=Item(98) with {Attributes=new(0,0,Locked:locked),Raw119=source.Raw119.SetItem(96,1)};
+        var bag=Enumerable.Range(122,55).Select(slot=>Item(100,(ushort)slot)).Prepend(target).ToArray();
+        var owner=Participant(1,"cloud:1",0,source);
+        var peer=Participant(2,"cloud:2",0,bag);
+        var proof=new LocalPlayerTradeProof(Guid.NewGuid(),[new(3,source,2)],[],0,0,1770000000);
+        LocalSocialTransferPlan Move()=>LocalPlayerTradeRules.Plan(owner,peer,proof,new Policy());
+        if(locked){Check.Throws<InvalidDataException>(()=>Move());return;}
+        var next=Move().RecipientNext;
+        Check.True(LocalItemRules.Same(target with {Count=100},next.Assets!.Items.Single(x=>x.Slot==121)));
+        Check.Equal(target.InstanceId,next.Character.Gameplay.PlayerTradeReceipts[proof.TradeId].Destinations.Single().InstanceId);
     }
 }
