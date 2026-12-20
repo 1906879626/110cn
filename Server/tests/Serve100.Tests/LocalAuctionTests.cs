@@ -8,6 +8,8 @@ internal static class LocalAuctionTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B426 auction does not escrow a future listing after a wait",()=>Run(()=>ListingWindow(99)));
+        yield return ("110CN B426 auction starts escrow exactly at the quoted listing time",()=>Run(()=>ListingWindow(100)));
         yield return ("110CN B331 auction cancellation and expiry recheck their lower time boundaries",()=>Run(()=>ReturnClock(true)));
         yield return ("110CN B331 auction cancellation and expiry meet at the deadline without overlap",()=>Run(()=>ReturnClock(false)));
         yield return ("110CN B330 auction purchase rejects rollback before escrow creation",()=>Run(()=>PurchaseClock(99)));
@@ -222,6 +224,25 @@ internal static class LocalAuctionTests
             Verify(cancel,end-1);Verify(expiry,end);
             Check.Equal(1000000u,expiry.Character.Gameplay.Mailbox.Mails.Single().Gold);
             Check.Throws<InvalidDataException>(()=>Verify(cancel,end));
+        }
+    }
+    private static void ListingWindow(long commit)
+    {
+        var policy=new Policy();
+        var seller=LocalPlayerTradeTests.Participant(1,"cloud:1",2_000_000,LocalPlayerTradeTests.Item(2));
+        var source=seller.Assets!;
+        foreach(var request in new LocalAuctionListRequest[]{new(0,0,121,110,1,10),new(1,0,0,2681725,1,200)})
+        {
+            var plan=LocalAuctionRules.List(seller.Account,source,request,policy,100);
+            void Verify()=>LocalAuctionRules.ValidatePlan(seller.Account,source,plan,policy,commit);
+            if(commit<100)Check.Throws<InvalidDataException>(Verify);
+            else
+            {
+                Verify();
+                Check.Equal(request.Subtype==0?1_990_000L:1_000_000L,plan.Assets.Gold);
+                Check.Equal(request.Subtype==0?1u:2u,plan.Assets.Items.Single().Count);
+            }
+            Check.Equal(2_000_000L,source.Gold);
         }
     }
 }

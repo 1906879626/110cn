@@ -173,8 +173,8 @@ public static partial class LocalAuctionRules
             :Close(account,before,plan.ListingId,plan.Expired,policy,plan.PlannedAt,plan.TownScene);
         if(verified.ListingId!=plan.ListingId||!SameCharacter(verified.Character,plan.Character)||!LocalItemRules.SameAssets(verified.Assets,plan.Assets))
             throw new InvalidDataException("Auction mutation differs from its complete frozen proof");
-        if(plan.Request is not null&&currentTime is {} now&&now>=verified.Character.Gameplay.Auction.Listings[^1].ExpiresAt)
-            throw new InvalidDataException("Auction listing expired while waiting for its transaction");
+        if(plan.Request is not null&&currentTime is {} now&&(now<verified.PlannedAt||now>=verified.Character.Gameplay.Auction.Listings[^1].ExpiresAt))
+            throw new InvalidDataException("Auction listing is outside its lifetime after waiting for its transaction");
         if(plan.Request is null&&currentTime is {} current)
         {
             var listing=account.Selected!.Gameplay.Auction.Listings.Single(l=>l.Id==plan.ListingId);
