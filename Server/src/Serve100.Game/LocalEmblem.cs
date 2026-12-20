@@ -79,6 +79,16 @@ public static partial class LocalEmblemRules
             throw new InvalidDataException("Emblem requires a matching unlocked avatar in its list");
         if(detail.Sockets.Length%6!=0||detail.Sockets.Length>30)throw new InvalidDataException("Avatar socket layout is invalid");
         int sockets=detail.Sockets.Length/6;
+        bool closed=false;
+        for(int i=0;i<sockets;i++)
+        {
+            ushort kind=BinaryPrimitives.ReadUInt16LittleEndian(detail.Sockets.AsSpan(i*6,2));
+            int prior=BinaryPrimitives.ReadInt32LittleEndian(detail.Sockets.AsSpan(i*6+2,4));
+            if(kind==0&&prior==0){closed=true;continue;}
+            if(closed||!LocalSpecialAssetsRules.SocketType(kind)||prior is 0 or < -1
+                ||prior>0&&!Matches(kind,catalog.EmblemColor((uint)prior)))
+                throw new InvalidDataException("Avatar has an invalid or discontinuous socket layout");
+        }
         var inventory=LocalItemRules.All(before).Where(x=>x.Location==0).ToArray();
         // One stack may feed several sockets in the same request, so debits are
         // aggregated per source instance instead of one full-count expect each.

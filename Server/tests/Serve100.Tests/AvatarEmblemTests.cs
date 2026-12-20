@@ -18,6 +18,9 @@ internal static class AvatarEmblemTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B412 avatar cannot embed past a closed first socket", () => LocalEmblemUpgradeTests.AvatarPair(-1, true));
+        yield return ("110CN B412 avatar retains an unrecognized socket value without charging", () => LocalEmblemUpgradeTests.AvatarPair(-2));
+        yield return ("110CN B412 avatar replaces a compatible emblem next to an empty socket", () => LocalEmblemUpgradeTests.AvatarPair(2500031));
         yield return ("110CN B411 the same equipment emblem cannot be charged twice", () => LocalEmblemUpgradeTests.SingleSocket(0, 2500032));
         yield return ("110CN B411 an empty equipment socket accepts an emblem", () => LocalEmblemUpgradeTests.SingleSocket(0, -1));
         yield return ("110CN B411 identical second avatar emblem cancels both debits", () => LocalEmblemUpgradeTests.AvatarPair(2500032));

@@ -229,7 +229,7 @@ public static class LocalSpecialAssetsRules
         &&a.Avatar is {} x&&b.Avatar is {} y&&x.DetailId==y.DetailId&&x.Option==y.Option&&LocalItemRules.Bytes(x.Colors,y.Colors)
         &&a.Pet==b.Pet&&a.Artifact==b.Artifact&&a.Rune==b.Rune&&a.RuneStone==b.RuneStone;
     // New detail follows the source mailbox baseline; only explicit frozen gift lifetimes extend its time fields.
-    private static bool SocketType(ushort type)=>type is 1 or 2 or 4 or 8 or 16 or 0xFFEF;
+    internal static bool SocketType(ushort type)=>type is 1 or 2 or 4 or 8 or 16 or 0xFFEF;
     private static bool NewExpiry(LocalSpecialAsset row)=>row.Template.RelativeLifetimeSeconds>0 || row.Template.DailyDeletion || row.Template.WeeklyDeletionDay is not null
         ? row.Attributes.ExpiresAt is >0 and <=int.MaxValue && (row.Template.ResourceExpiration is null || LocalFixedExpirationPolicy.DisableFixedExpirations || row.Attributes.ExpiresAt<=row.Template.ResourceExpiration)
             && BinaryPrimitives.ReadInt32LittleEndian(row.Core153.AsSpan(56,4))==row.Attributes.ExpiresAt
