@@ -33,7 +33,7 @@ public static class Client110GuildSocialExtModule
     private sealed record GuildRankRow(
         uint GuildId,
         uint Rank,
-        float Score,
+        double Score,
         uint MarkPacked,
         string GuildName,
         string MasterName,
@@ -913,7 +913,7 @@ public static class Client110GuildSocialExtModule
                 if (rec.GuildId == 0)
                     continue;
 
-                float score = ComputeGuildRankingScore(rec, rankCategory);
+                double score = ComputeGuildRankingScore(rec, rankCategory);
                 string guildName = !string.IsNullOrEmpty(rec.NameOverride)
                     ? rec.NameOverride
                     : (!string.IsNullOrEmpty(rec.CachedName) ? rec.CachedName : $"Guild#{rec.GuildId}");
@@ -958,7 +958,7 @@ public static class Client110GuildSocialExtModule
         }, current);
     }
 
-    private static float ComputeGuildRankingScore(Client110GuildRecord rec, byte rankCategory)
+    private static double ComputeGuildRankingScore(Client110GuildRecord rec, byte rankCategory)
     {
         double rawScore = rankCategory switch
         {
@@ -966,7 +966,7 @@ public static class Client110GuildSocialExtModule
             2 => rec.WeeklyContribution + rec.TodayAttendedMembers.Count * 100.0,
             _ => rec.WeeklyContribution + rec.Experience / 1000.0 + rec.GuildPoints
         };
-        return (float)Math.Clamp(rawScore, 0.0, 1_000_000_000.0);
+        return Math.Clamp(rawScore, 0.0, 1_000_000_000.0);
     }
 
     private static List<GuildRankRow> FilterRanking(IEnumerable<GuildRankRow> ranking, IReadOnlySet<uint> live)
@@ -987,7 +987,7 @@ public static class Client110GuildSocialExtModule
         => new(
             row.GuildId,
             row.Rank,
-            row.Score,
+            (float)row.Score,
             row.MarkPacked,
             row.GuildName,
             row.MasterName,

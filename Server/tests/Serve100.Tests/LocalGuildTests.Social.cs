@@ -33,6 +33,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B461 guild custom emblem still takes priority", () => RankMark(false));
         yield return ("110CN B462 guild departed records do not inflate leaderboard size", () => RankSize(true));
         yield return ("110CN B462 guild current participants count on the leaderboard", () => RankSize(false));
+        yield return ("110CN B463 guild ranking compares scores before rounding for display", () => RankScore(true));
+        yield return ("110CN B463 guild clearly distinct scores keep their order", () => RankScore(false));
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -204,5 +206,21 @@ internal static partial class LocalGuildTests
         if (!changed) guild = guild with { Members = guild.Members.Add(new(3, "Peer", 0, 0, 22, 4)) };
         await WithRoster(player, new SelectedGuildStore(guild, directory: [7]), 1499, [0, 0, 1, 0]);
         Check.Equal((ushort)(changed ? 1 : 2), BinaryPrimitives.ReadUInt16LittleEndian(player.Frames.Single().Body.AsSpan(80)));
+    }
+
+    private static async Task RankScore(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec => rec.WeeklyContribution = 1000001);
+        player.Store.Mutate(8, GuildNow, rec =>
+        {
+            rec.WeeklyContribution = 1000000;
+            return rec.Experience = changed ? 990ul : 500ul;
+        });
+        await WithRoster(player, new SelectedGuildStore(player.Guild, directory: [7, 8]), 1499, [0, 0, 1, 0]);
+        var ack = player.Frames.Single().Body;
+        Check.Equal(7u, BinaryPrimitives.ReadUInt32LittleEndian(ack.AsSpan(6)));
+        Check.Equal(1000001f, BinaryPrimitives.ReadSingleLittleEndian(ack.AsSpan(14)));
     }
 }
