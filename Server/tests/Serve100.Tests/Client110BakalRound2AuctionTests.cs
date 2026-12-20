@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B490 Bakal exited session leaves flip grant queued for recovery", () => RewardOwner(true));
+        yield return ("110CN B490 Bakal active owner receives the flip grant once", () => RewardOwner(false));
         yield return ("110CN B489 Bakal in-room banner guard expires on reselect", () => CampBanner(true));
         yield return ("110CN B489 Bakal in-room banner guard remains valid for its owner", () => CampBanner(false));
         yield return ("110CN B488 Bakal opening refused by queue can be replayed", () => OpenRefusal(true));

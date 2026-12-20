@@ -257,4 +257,19 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(!changed, guard!());
         Check.True(state.MovieRecipients.Count == 0 && state.CampReturned.Count == 0);
     }
+
+    private static async Task RewardOwner(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Clear();
+        var session = f.Anchor.Context.Session;
+        var account = session.Snapshot.Get<LocalAccountSnapshot>()!;
+        if (changed) await session.SubmitAsync(new Seed(account with { Phase = LocalEntryPhase.Exited }));
+        await f.Coordinator.FlushPendingRewardsIfReadyAsync(f.Anchor.Context, 0, default);
+        Check.Equal(changed ? 0 : 1, f.Delivered.Count);
+        if (changed) await session.SubmitAsync(new Seed(account));
+        await f.Coordinator.FlushPendingRewardsIfReadyAsync(f.Anchor.Context, 0, default);
+        Check.Equal(1, f.Delivered.Count);
+        Check.Equal("bakal_raid_flip", f.Delivered.Single().ContentCode);
+    }
 }

@@ -1562,7 +1562,7 @@ public static partial class Client110BakalRaidModule
         {
             var snapshot = context.Session.Snapshot;
             var account = snapshot.Get<LocalAccountSnapshot>();
-            if (account?.Selected is not { } character)
+            if (!snapshot.Active || account?.Selected is not { } character || !LocalEntryRules.Owns(account, context.Session.Id))
                 return;
 
             var key = (account.Account, character.Id);
@@ -1609,7 +1609,9 @@ public static partial class Client110BakalRaidModule
                 try
                 {
                     var current = context.Session.Snapshot;
-                    if (!recipientScope.Matches(current.Get<LocalAccountSnapshot>(), current.Get<LocalChannelState>()))
+                    if (!current.Active || current.Get<LocalAccountSnapshot>() is not { } active
+                        || !LocalEntryRules.Owns(active, context.Session.Id)
+                        || !recipientScope.Matches(active, current.Get<LocalChannelState>()))
                         delivered = false;
                     else if (_rewardGranter is { } granter)
                         delivered = await granter(context, grant, token);
