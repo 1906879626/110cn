@@ -13,6 +13,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B451 guild available gift ID stays sequential", () => PacketIdAdvance(false));
         yield return ("110CN B452 guild depleted pool cannot generate extra coins", () => PacketPool(true));
         yield return ("110CN B452 guild exact gift minimum pays one share", () => PacketPool(false));
+        yield return ("110CN B453 guild listed undated gift can be taken once", () => PacketExpiry(true));
+        yield return ("110CN B453 guild expired dated gift remains unavailable", () => PacketExpiry(false));
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -44,5 +46,18 @@ internal static partial class LocalGuildTests
         Check.Equal(0, result.RemainingTakableCount);
         Check.Equal(changed ? 0 : 1, result.TodayTakenCount);
         Check.Equal(changed ? 4 : 3, player.Store.Read(7, GuildNow, rec => (int)rec.Hongbaos.Single().RemainingShares));
+    }
+
+    private static async Task PacketExpiry(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        SeedHongbao(player);
+        player.Store.Mutate(7, GuildNow, rec => rec.Hongbaos.Single().ExpiresAt = changed ? 0 : GuildNow.ToUnixTimeSeconds());
+        var result = await Client110GuildSocialExtModule.TryTakeLatestHongbaoAsync(player.Context, player.Store, 11, default, GuildNow, 15);
+        Check.Equal(changed, result.Success);
+        Check.Equal(0, result.RemainingTakableCount);
+        var repeat = await Client110GuildSocialExtModule.TryTakeLatestHongbaoAsync(player.Context, player.Store, 12, default, GuildNow);
+        Check.False(repeat.Success);
     }
 }

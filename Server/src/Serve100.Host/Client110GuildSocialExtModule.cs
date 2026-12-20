@@ -179,15 +179,9 @@ public static class Client110GuildSocialExtModule
 
                 Client110GuildHongbaoEntry? target = targetHongbaoId is { } wantedId
                     ? rec.Hongbaos.FirstOrDefault(h =>
-                        h.HongbaoId == wantedId
-                        && h.ExpiresAt > unixNow
-                        && h.RemainingShares > 0
-                        && !h.Takers.Any(t => t.CharacterId == character.Id))
+                        h.HongbaoId == wantedId && CanTake(h, character.Id, unixNow))
                     : rec.Hongbaos
-                        .Where(h =>
-                            GiftPool(h) >= h.RemainingShares * 10L && h.ExpiresAt > unixNow
-                            && h.RemainingShares > 0
-                            && !h.Takers.Any(t => t.CharacterId == character.Id))
+                        .Where(h => CanTake(h, character.Id, unixNow))
                         .OrderByDescending(h => h.CreatedAt)
                         .ThenByDescending(h => h.HongbaoId)
                         .FirstOrDefault();
@@ -556,8 +550,7 @@ public static class Client110GuildSocialExtModule
                         .ThenByDescending(h => h.HongbaoId)
                         .Take(Client110GuildSocialExtPackets.MaxHongbaoListEntries))
                     {
-                        bool takenOrEmpty = hb.RemainingShares == 0 || GiftPool(hb) < hb.RemainingShares * 10L
-                            || hb.Takers.Any(t => t.CharacterId == character.Id);
+                        bool takenOrEmpty = !CanTake(hb, character.Id, unixNow);
                         byte stateFlag = takenOrEmpty ? (byte)1 : (byte)0;
                         uint amount = hb.TotalRewardAmount > 0 ? hb.TotalRewardAmount : (uint)hb.RemainingShares;
                         list.Add(new Client110GuildHongbaoRowView(
@@ -996,15 +989,18 @@ public static class Client110GuildSocialExtModule
         return items;
     }
 
+    private static bool CanTake(Client110GuildHongbaoEntry gift, ushort id, long unixNow)
+        => (gift.ExpiresAt == 0 || gift.ExpiresAt > unixNow)
+            && gift.RemainingShares > 0 && !gift.Takers.Any(t => t.CharacterId == id)
+            && GiftPool(gift) >= gift.RemainingShares * 10L;
+
     private static int CountTakableHongbaos(Client110GuildRecord rec, ushort characterId, long unixNow)
     {
         int count = 0;
         for (int i = 0; i < rec.Hongbaos.Count; i++)
         {
             var hb = rec.Hongbaos[i];
-            if (GiftPool(hb) >= hb.RemainingShares * 10L && (hb.ExpiresAt == 0 || hb.ExpiresAt > unixNow)
-                && hb.RemainingShares > 0
-                && !hb.Takers.Any(t => t.CharacterId == characterId))
+            if (CanTake(hb, characterId, unixNow))
             {
                 count++;
             }
