@@ -153,7 +153,9 @@ public static partial class Client110BakalRaidModule
                 var online = ResolveEndingMembers(raid, reference);
                 var ready = online.Where(peer => completion.CampReturned.Contains(peer.Session.Id)
                     && completion.CampReady.Contains(peer.Session.Id)
-                    && completion.CardRecipients.Contains(peer.Session.Id)).ToArray();
+                    && completion.CardRecipients.Contains(peer.Session.Id)
+                    && IsEndingCampReady(peer.Session.Snapshot)
+                    && CurrentRaidOwner(raid, peer) is not null).ToArray();
                 bool hasAuction = completion.PreparedAuction is not null && raid.GetRewardParticipants(now).Any(IsRewardEligible);
                 var firstReady = ready.FirstOrDefault(peer => !hasAuction
                     || raid.FindMember(peer.Session.Id) is { } member && IsRewardEligible(member));

@@ -183,4 +183,27 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(!changed, state.CardsStarted);
         Check.True(state.CardsSending.Count == 0);
     }
+
+    private static async Task<Coord.BakalCardCompletion> ReadyForOpening(Fixture f)
+    {
+        var state = await EndingAtCamp(f);
+        state.CardRecipients.Add(f.Anchor.Context.Session.Id);
+        state.CardsStarted = true;
+        state.CardsDueUnixSec = f.Clock.GetUtcNow().ToUnixTimeSeconds();
+        return state;
+    }
+
+    private static ValueTask OpenAfterCards(Fixture f)
+        => (ValueTask)typeof(Coord).GetMethod("TryOpenAuctionAfterCardsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(f.Coordinator, [f.Raid.WireRaidId, f.Anchor.Context, CancellationToken.None])!;
+
+    private static async Task OpenReadiness(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync(ending: true);
+        var state = await ReadyForOpening(f);
+        if (changed) await Reselect(f.Anchor);
+        await OpenAfterCards(f);
+        Check.Equal(changed, ReferenceEquals(state, f.Raid.CardCompletion));
+        Check.Equal(!changed, f.Raid.Auction is not null);
+    }
 }
