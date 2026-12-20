@@ -11,6 +11,9 @@ internal static partial class TownRouteCatalogTests
     // geometry or observed client UI, and do not load production/player data.
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B266 town a delayed NPC trip cannot persist during dungeon loading",()=>DungeonTravel(LocalDungeonPhase.Loading));
+        yield return ("110CN B266 town a delayed room exit cannot leave an active dungeon",()=>DungeonTravel(LocalDungeonPhase.Ready));
+        yield return ("110CN B266 town a normal NPC trip still prepares the change",()=>DungeonTravel(LocalDungeonPhase.Idle));
         yield return ("Town catalog Seria login inherits the qualified regional street door instead of the room tuple", SeriaRegionalStreetAnchors);
         yield return ("Town catalog Seria room ordinary rows keep six-field grouping and the adjacent wedding destination", SeriaRoomSixFieldRows);
         yield return ("Town catalog Seria ordinary exit follows the remembered region without borrowing menu authority", SeriaRememberedExitRegion);
@@ -41,6 +44,36 @@ internal static partial class TownRouteCatalogTests
         yield return ("Town catalog Death Valley episode 75/0 enforces active chapter quests level 95 and closing quest 6066", DeathValleyEpisodeQualifications);
         yield return ("Town catalog geometry and teleport metadata summaries preserve identical route decisions", MetadataSummaryPreservesExactRoutingBehavior);
     }
+    private static LocalAccountSnapshot TravelAccount(LocalCharacter actor)
+        =>new(LocalAccountSnapshot.LocalAccount,Guid.NewGuid(),1,LocalEntryPhase.TownReady,[actor],actor);
+    private static async Task<CommandEffect> Travel(LocalAccountSnapshot account,SessionCommand request,
+        ILocalTownRoutes routes,params IModuleState[] more)
+    {
+        var actor=account.Selected!;
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(account,new(account.OwnerGuid,account.Epoch,actor.Id,actor.Revision,[]));
+        var executor=new LocalEntryExecutor(store,new LocalEntryTests.SyntheticTemplates(),routes);
+        var states=ImmutableDictionary<Type,IModuleState>.Empty.Add(typeof(LocalAccountSnapshot),account);
+        foreach(var module in more)states=states.Add(module.GetType(),module);
+        return await executor.ExecuteAsync(request,new(account.OwnerGuid,new(true,0,null,states)),default);
+    }
+    private static async Task DungeonTravel(LocalDungeonPhase phase)
+    {
+        var actor=Character(110) with {Town=38,Area=1,X=750,Y=150,RoomReturnPoint=new(38,0,433,311,5)};
+        var account=TravelAccount(actor);
+        var run=new LocalDungeonState(account.OwnerGuid,1,actor.Id,phase,180,[9700]){RunId=Guid.NewGuid()};
+        SessionCommand command=phase==LocalDungeonPhase.Ready?new LocalRoomReturnCommand()
+            :new LocalTownChangeCommand(127,0,467,257,5,38,1){TargetNpcId=500000036};
+        var effect=await Travel(account,command,DumplingRestaurantRoutes(),run);
+        using var write=effect.Prepared;
+        if(phase==LocalDungeonPhase.Idle)Check.True(write is not null);
+        else
+        {
+            Check.True(write is null);
+            Check.Equal(LocalEntryStatus.InvalidPhase,((LocalEntryOutcome)effect.Outcome!).Status);
+        }
+    }
+
 
     internal static LocalTownRoutes DumplingRestaurantRoutes(bool includeHostess = true, bool client110 = true)
     {

@@ -145,6 +145,8 @@ Native普通道路条件来自MapScript+0x5E0，virtual movable area是另一字
 
 ## 状态和保存
 
+普通城镇频道开始加载单人副本后，迟到的城镇换区和房间返回不再写回持久位置。经副本退出流程回城后继续使用原有路由。
+
 复用LocalAccountSnapshot及Selected角色，保存town、area、x、y、direction、state、wire_tail和完整RoomReturnPoint。return_town/area/x/y/direction必须一起为空或一起有效，不接受半个返回点。阶段、前一区域、路由和坐标边界由Game判断，所有角色变化经过既有串行owner及revision事务。
 
 普通城镇频道选角、换角色、换普通频道和重连统一进入共用房间38/1的 `[gate]` 中央出生点。选角事务同时保存角色的室外返回点。优先选择来源街区，再查同城已记住的街区与其他合格街道。如果该城镇没有合格房门，则尝试已记住的地区，最后使用艾尔文防线38/0已声明的默认出口。区域、道路、等级、任务与当前地图均需满足准入条件。

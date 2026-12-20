@@ -392,6 +392,10 @@ public sealed class LocalEntryExecutor(ILocalEntryStore store,ILocalCharacterTem
             bool isRaidChannel=LocalRaidLobbyRules.TryGetType(channel.Kind,out _);var raidRules=LocalRaidLobbyRules.ForChannel(raids,channel.Kind);
             if(isRaidChannel&&(current.Selected?.Id!=before.Selected?.Id||current.Selected?.Revision!=before.Selected?.Revision))
                 throw new LocalEntryLeaseException();
+            if(channel.Kind==LocalChannelKind.Town&&command is LocalTownChangeCommand or LocalRoomReturnCommand
+                &&context.Snapshot.Get<LocalDungeonState>() is {Phase:LocalDungeonPhase.Loading or LocalDungeonPhase.Ready} active
+                &&active.Current(before))
+                return Result(LocalEntryStatus.InvalidPhase);
             bool specialLobby=channel.Kind==LocalChannelKind.SpecialLobby;
             if(specialLobby&&context.Snapshot.Get<LocalDungeonState>() is {} specialRun&&specialRun.Current(before)
                 &&command is LocalTownChangeCommand)
