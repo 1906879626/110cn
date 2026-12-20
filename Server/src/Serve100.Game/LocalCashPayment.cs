@@ -11,6 +11,11 @@ public static class LocalCashPaymentRules
             ||offer.OriginalCommodity!=0||offer.RequiredCouponTemplates.IsDefault||!offer.RequiredCouponTemplates.IsEmpty
             ||offer.BonusItems.IsDefault||!offer.BonusItems.IsEmpty||offer.CharacterRestriction!=0||offer.CharacterDailyLimit!=0))
             throw new InvalidDataException("Mileage cash page requires its complete ordinary quote and independent wallet");
+        if(offer.MileageOnly&&offer.AccountRestriction!=0&&
+            (offer.AccountPeriod==LocalCashPurchasePeriod.Lifetime
+                ?offer.AccountRestriction!=LocalMileagePurchaseRules.Counter(offer.Commodity)
+                :LocalMileagePurchaseRules.IsCounter(offer.AccountRestriction)))
+            throw new InvalidDataException("Mileage purchase bound to the wrong account counter");
         if(!offer.MileageOnly&&offer.MileagePrice!=0)throw new InvalidDataException("Ordinary cash offer contains an unqualified mileage charge");
         // Native point-only checkout accumulates the actual resource price,
         // including zero. Only a separately verified free weekly source can

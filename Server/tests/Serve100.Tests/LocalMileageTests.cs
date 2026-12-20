@@ -9,6 +9,8 @@ internal static partial class LocalMileageTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B439 mileage checkout refuses a lifetime counter that belongs to another offer",()=>MileageCounterBinding(true));
+        yield return ("110CN B439 mileage checkout charges the original lifetime counter only",()=>MileageCounterBinding(false));
         yield return ("110CN B436 mileage item honors an explicit archer grant outside the legacy mask",()=>ArcherBox(true));
         yield return ("110CN B436 mileage item keeps a restricted archer outside the grant",()=>ArcherBox(false));
         yield return ("110CN B435 mileage box expires before the prepared credit can commit",()=>BoxBoundary(0));
@@ -312,6 +314,29 @@ internal static partial class LocalMileageTests
             Check.Equal(1u,plan.Assets.Items.Single().Count);
         }
         else Check.Throws<InvalidDataException>(()=>Use());
+        return Task.CompletedTask;
+    }
+    private static Task MileageCounterBinding(bool wrong)
+    {
+        const uint sku=CashFreeWeeklyPurchaseTests.Sku;
+        var user=LocalPlayerTradeTests.Participant(1,"local",0);
+        var account=user.Account with {Mileage=new(500,0,0)};
+        var assets=user.Assets! with {Mileage=account.Mileage};
+        var catalog=new CashFreeWeeklyPurchaseTests.OfferOverride(new CartCatalog())
+        {
+            Forged=new(sku,820302,1,0){MileageOnly=true,MileagePrice=400,AccountLimit=1,
+                AccountRestriction=LocalMileagePurchaseRules.Counter(wrong?sku+1:sku),AccountPeriod=LocalCashPurchasePeriod.Lifetime}
+        };
+        LocalCashCartPlan Buy()=>LocalCashCartRules.Plan(account,assets,[new(sku,0,255,255){MileagePage=true}],
+            DateTimeOffset.FromUnixTimeSeconds(2_000_000_000),catalog,new CartCatalog(),null);
+        if(wrong)Check.Throws<InvalidDataException>(()=>Buy());
+        else
+        {
+            var after=Buy().Assets;
+            Check.Equal(1u,after.CashPurchases[LocalMileagePurchaseRules.Counter(sku)].Count);
+            Check.Equal(100,after.Mileage.Balance);
+        }
+        Check.True(assets.CashPurchases.IsEmpty);
         return Task.CompletedTask;
     }
 }
