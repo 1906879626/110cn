@@ -264,7 +264,7 @@ public static partial class Client110BakalRaidModule
             // 对齐 100 级 LocalRaidRecruiting.Apply：发送者已是团长时转为“邀请无团玩家入团”，否则为“无团玩家申请入团”。
             bool isInvite = false;
             Guid recipientSessionId = Guid.Empty;
-            ushort pendingKeyUid = 0;
+            BakalPendingApplicant? submitted = null;
             uint targetWireRaidId = 0;
             string? rejectReason = null;
 
@@ -350,7 +350,7 @@ public static partial class Client110BakalRaidModule
                                 Selection = RecruitSelection(inviteePeer)
                             };
                         recipientSessionId = inviteePeer.Session.Id;
-                        pendingKeyUid = inviteeChar.Id;
+                        submitted = raid.PendingApplicants[inviteeChar.Id];
                         targetWireRaidId = raid.WireRaidId;
                     }
                 }
@@ -396,7 +396,7 @@ public static partial class Client110BakalRaidModule
                                 RecruitmentIdentity = LocalPartyModule.CaptureScope(context.Session, context.ChannelId)
                             };
                             recipientSessionId = raid.LeaderSessionId;
-                            pendingKeyUid = caller.Id;
+                            submitted = raid.PendingApplicants[caller.Id];
                             targetWireRaidId = raid.WireRaidId;
                         }
                     }
@@ -411,14 +411,20 @@ public static partial class Client110BakalRaidModule
                 return new("Client110BakalApplyRejected", rejectReason);
             }
 
-            var recipientPeer = isInvite ? inviteePeer : context.OnlinePeer(recipientSessionId);
-            if (recipientPeer is null || !recipientPeer.Session.Snapshot.Active || recipientPeer.TrySendBatch is not { } enqueue)
+            void WithdrawUndelivered()
             {
                 lock (_gate)
                 {
-                    if (_raidsByWireId.TryGetValue(targetWireRaidId, out var r))
-                        r.PendingApplicants.Remove(pendingKeyUid);
+                    if (submitted is not null && _raidsByWireId.TryGetValue(targetWireRaidId, out var raid)
+                        && ReferenceEquals(raid.PendingApplicants.GetValueOrDefault(submitted.CharacterId), submitted))
+                        raid.PendingApplicants.Remove(submitted.CharacterId);
                 }
+            }
+
+            var recipientPeer = isInvite ? inviteePeer : context.OnlinePeer(recipientSessionId);
+            if (recipientPeer is null || !recipientPeer.Session.Snapshot.Active || recipientPeer.TrySendBatch is not { } enqueue)
+            {
+                WithdrawUndelivered();
                 await SendAckAsync(context, packet, LocalRaidRecruitPackets.ApplyRejected(0), token);
                 return new("Client110BakalApplyRejected", isInvite ? "Invited target is offline" : "Target raid leader is offline");
             }
@@ -449,7 +455,12 @@ public static partial class Client110BakalRaidModule
             var outbound = new List<byte[]>(actorFrames.Count + 1);
             outbound.AddRange(actorFrames);
             outbound.Add(n7Frame);
-            enqueue(outbound, () => recipientPeer.Session.Snapshot.Active);
+            if (!enqueue(outbound, () => recipientPeer.Session.Snapshot.Active))
+            {
+                WithdrawUndelivered();
+                await SendAckAsync(context, packet, LocalRaidRecruitPackets.ApplyRejected(0), token);
+                return new("Client110BakalApplyRejected", "Recruitment notification queue refused the request");
+            }
             await SendAckAsync(context, packet, LocalRaidRecruitPackets.ApplyAccepted(), token);
             return new(isInvite ? "Client110BakalInvited" : "Client110BakalApplied",
                 $"raidId={targetWireRaidId}; caller={caller.Id}; target={req.TargetLeaderUid}");

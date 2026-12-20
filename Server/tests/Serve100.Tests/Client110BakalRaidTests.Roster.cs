@@ -422,4 +422,24 @@ public static partial class Client110BakalRaidTests
         }
         Check.Equal(!changed, raid.PendingApplicants.ContainsKey(1002));
     }
+
+    private static async Task QueueRefusal395(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        await using var b = await CreateHarnessAsync(82, 152, 2, options, coordinator);
+        await RosterSelect(b, 1002, 1);
+        var peers = new BakalRosterPeers();
+        var captain = peers.Connect(a);
+        var other = peers.Connect(b);
+
+        peers.Accept = !changed;
+        var result = await RosterRequest(coordinator, other, leader.CharacterId);
+        Check.Equal(changed ? "Client110BakalApplyRejected" : "Client110BakalApplied", result.Outcome);
+        Check.Equal(!changed, raid.PendingApplicants.ContainsKey(1002));
+    }
 }
