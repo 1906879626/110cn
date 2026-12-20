@@ -783,6 +783,8 @@ public sealed partial class LocalPartyModule(LocalPartyWorld world,LocalPartyDun
         if(!_disconnectedTickets.TryGetValue(key,out var ticket)
             ||CaptureScope(context.Session,context.ChannelId) is not {} recipient
             ||recipient.Account!=account||recipient.Character!=character.Id||character.Created!=ticket.Created)return;
+        // An older TCP connection can finish moving after its replacement has queued a prompt.
+        if(recipient.Epoch<=ticket.DisconnectEpoch||recipient.Epoch<ticket.Recipient?.Epoch)return;
         if(DateTimeOffset.UtcNow>ticket.ExpiresAt||world.For(recipient) is not null)
         {
             _disconnectedTickets.TryRemove(new(key,ticket));
@@ -839,7 +841,7 @@ public sealed partial class LocalPartyModule(LocalPartyWorld world,LocalPartyDun
         if(identity is null||identity!=requested||!identity.IsCurrent()
             ||!_disconnectedTickets.TryGetValue((identity.Account,identity.Character),out var ticket)
             ||context.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected?.Created!=ticket.Created
-            ||ticket.PartyId!=partyKey
+            ||identity.Epoch<=ticket.DisconnectEpoch||ticket.PartyId!=partyKey
             ||ticket.ChannelId!=context.ChannelId
             ||ticket.Recipient is {} recipient&&recipient!=(identity.Session.Id,identity.Epoch,identity.SelectionGeneration))
         {

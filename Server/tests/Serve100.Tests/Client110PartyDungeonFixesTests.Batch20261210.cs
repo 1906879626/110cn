@@ -10,6 +10,8 @@ internal static partial class Client110PartyDungeonFixesTests
 {
     private static IEnumerable<(string, Func<Task>)> Batch20261210Cases()
     {
+        yield return ("110CN B360 party a genuinely newer login can refresh a queued rejoin offer", () => TownRejoinRetry(RejoinRetry.FreshMovement));
+        yield return ("110CN B360 party a previous login cannot replace a newer queued rejoin offer", () => TownRejoinRetry(RejoinRetry.StaleMovement));
         yield return ("110CN B359 party early endpoint retry keeps the same selection without requiring movement", () => TownRejoinRetry(RejoinRetry.DirectStable));
         yield return ("110CN B359 party an early network refusal expires after reselection before any prompt", () => TownRejoinRetry(RejoinRetry.DirectEndpoint));
         yield return ("110CN B359 party an early full-team refusal binds the selection before any prompt", () => TownRejoinRetry(RejoinRetry.DirectReselect));
@@ -565,7 +567,7 @@ internal static partial class Client110PartyDungeonFixesTests
     // Case 10: P1-5 C166->N153 实时血量轮询 + 副本中途掉线重登 N1662(13B)->C1646(4B)->ACK1646(1B/7B) 无损归队通关
     // -------------------------------------------------------------------------
 
-    private enum RejoinRetry { DirectStable, DirectEndpoint, DirectReselect, RevisedCharacter, RecreatedBeforeReply, RecreatedCharacter, QueuedWhileFull, FullAtReply, WrongParty, WrongChannel, QueueRefused, OldSelection,
+    private enum RejoinRetry { FreshMovement, StaleMovement, DirectStable, DirectEndpoint, DirectReselect, RevisedCharacter, RecreatedBeforeReply, RecreatedCharacter, QueuedWhileFull, FullAtReply, WrongParty, WrongChannel, QueueRefused, OldSelection,
         Endpoint, Busy, Selector, LoadingRace, AckFailure, QueuedRecipientSelecting, QueuedLeaderLoading, DeliveredBeforeSelect,
         LateKick, LateKickFailure, KickBeforeClose, LeaveAfterLogin, LateClose,
         ReselectedAfterFull, ReselectedAfterEndpoint, QueuedBeforeOffer, DirectRetryAfterFull,
@@ -797,6 +799,21 @@ internal static partial class Client110PartyDungeonFixesTests
         await Move();
         var first = offers.Single();
         Check.True(first.Current());
+        if (scenario is RejoinRetry.StaleMovement or RejoinRetry.FreshMovement)
+        {
+            bool stale = scenario == RejoinRetry.StaleMovement;
+            await using var alternate = new GameSession(32, new PartySessionExecutor(f.Core.Store, new LocalPartyDungeonCoordinatorTests.Publisher()));
+            var alternatePlayer = new LocalPartyDungeonCoordinatorTests.Player(alternate, channel: 19);
+            var alternateAccount = account with { OwnerGuid = alternate.Id, Epoch = account.Epoch + (stale ? -1 : 1) };
+            var alternateAssets = assets with { Owner = alternate.Id, Epoch = alternateAccount.Epoch };
+            await alternatePlayer.Publish(alternateAccount, alternateAssets, LocalDungeonState.Empty,
+                new LocalChannelState(LocalChannelKind.Town, true) { SelectionGeneration = 1 });
+            await f.Module.HandleAsync(ClientPacket(35, new byte[7], ++seq), new StubInnerHandler(), context with { Session = alternate }, default);
+            Check.Equal(stale, first.Current());
+            Check.Equal(stale ? 1 : 2, offers.Count);
+            Check.True(offers[^1].Current());
+            return;
+        }
         if (scenario is RejoinRetry.QueuedRecipientSelecting or RejoinRetry.QueuedLeaderLoading or RejoinRetry.DeliveredBeforeSelect)
         {
             bool alreadySent = scenario == RejoinRetry.DeliveredBeforeSelect;
