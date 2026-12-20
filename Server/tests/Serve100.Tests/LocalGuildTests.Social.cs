@@ -25,6 +25,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B457 guild new request may claim another tier", () => SpecSequence(false));
         yield return ("110CN B458 guild spec query cannot disclose previous selection claims", () => SpecDisclosure(true));
         yield return ("110CN B458 guild spec query follows an ordinary position save", () => SpecDisclosure(false));
+        yield return ("110CN B459 guild missing live roster cannot authorize cached member scores", () => RankHistory(true));
+        yield return ("110CN B459 guild current member score uses live roster", () => RankHistory(false));
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -148,5 +150,16 @@ internal static partial class LocalGuildTests
         Check.Equal(1, player.Frames.Count(f => f.Opcode == 1300));
         Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1241));
         Check.Equal(!changed, player.Frames.Any(f => f.Opcode == 1242));
+    }
+
+    private static async Task RankHistory(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        player.Store.Mutate(7, GuildNow, rec =>
+            Client110GuildStateStore.EnsureMember(rec, 2, "Cinema", GuildNow).TotalContribution = 12345);
+        await WithRoster(player, new SelectedGuildStore(changed ? null : player.Guild), 1500,
+            new PacketWriter().U32(0).U8(1).Block("Cinema"u8).Bytes());
+        Check.Equal(!changed, player.Frames.Single().Body[0] == 1);
     }
 }

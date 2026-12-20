@@ -435,6 +435,7 @@ public static class Client110GuildSocialExtModule
             }
 
             DateTimeOffset now = clock();
+            var original = context.Session.Snapshot;
             uint guildId = req.GuildKey;
             LocalGuildSnapshot? coreGuild = null;
 
@@ -446,6 +447,13 @@ public static class Client110GuildSocialExtModule
                 if (guildId == membership.Id)
                 {
                     coreGuild = await ReadCoreGuildSafeAsync(guilds, account, membership.Id, token);
+                    if (!Client110GuildRuntimeBridge.SameMember(original, context.Session)
+                        || guilds is not null && (coreGuild is null || !coreGuild.Members.Any(m => m.Id == character.Id)))
+                    {
+                        await SendAckAsync(context, packet.Opcode, packet.Sequence,
+                            Client110GuildSocialExtPackets.MemberRankingScoreFailed(0x64), token);
+                        return new("Client110GuildMemberScoreNotFound");
+                    }
                     EnsureCurrentGuildSynced(extStore, membership, coreGuild, now);
                 }
             }
