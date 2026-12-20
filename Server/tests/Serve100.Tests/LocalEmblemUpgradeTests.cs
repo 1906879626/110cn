@@ -279,4 +279,26 @@ internal static class LocalEmblemUpgradeTests
         }
         return Task.CompletedTask;
     }
+
+    internal static Task UpgradeProof(bool opaque)
+    {
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var raw=new byte[119];raw[60]=1;
+        BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(61),2500032);
+        var target=new LocalItemAsset(Guid.NewGuid(),TargetTemplate,1,0,9,new(700001,50),raw.ToImmutableArray(),[]);
+        var material=new LocalItemAsset(Guid.NewGuid(),MaterialTemplate,1,0,289,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var ticket=new LocalItemAsset(Guid.NewGuid(),TicketTemplate with {TradePolicy=new(1,false,Hash)},1,0,65,
+            new(0,0){TradeState=new(1,1,false,Hash)},new byte[119].ToImmutableArray(),opaque?[7]:[]);
+        var bag=empty with {Items=[target,material,ticket]};
+        LocalAssetsRules.Validate(bag,account);
+        LocalEmblemUpgradePlan Apply()=>LocalEmblemUpgradeRules.Plan(account,bag,new(3,9,0,289,65),new Catalog(),1900000000);
+        if(opaque)Check.Throws<InvalidDataException>(()=>Apply());
+        else
+        {
+            var plan=Apply();LocalEmblemUpgradeRules.ValidatePlan(account,bag,plan);
+            Check.Equal(490706338u,plan.NewEmblem);
+            Check.Equal(target.InstanceId,plan.Assets.Items.Single().InstanceId);
+        }
+        return Task.CompletedTask;
+    }
 }

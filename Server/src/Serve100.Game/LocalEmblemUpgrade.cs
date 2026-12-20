@@ -50,7 +50,8 @@ public static class LocalEmblemUpgradeRules
         if(ticket.Template.TemplateId!=TicketTemplate||!LocalItemQuickSlots.OpenInventory(ticket,before)
             ||ticket.Template.Kind!=LocalItemKind.Stackable||ticket.Count==0||ticket.InstanceId==Guid.Empty
             ||ticket.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(ticket,now)
-            ||character.Level<ticket.Template.MinimumLevel||!LocalItemRules.PermitsJob(ticket.Template.UsableJobs,character.Job))
+            ||!LocalItemRules.OrdinaryUsable(ticket)
+            ||character.Level<ticket.Template.MinimumLevel||!LocalItemRules.PermitsJob(ticket.Template,character.Job))
             throw new InvalidDataException("Emblem upgrade ticket is locked, expired or ineligible");
         int sockets=target.Raw119[60];
         var types=catalog.EquipmentSocketTypes(target.Template.WornSlot);

@@ -18,6 +18,8 @@ internal static class AvatarEmblemTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B413 emblem upgrade leaves the ticket with unknown detail untouched", () => LocalEmblemUpgradeTests.UpgradeProof(true));
+        yield return ("110CN B413 emblem upgrade spends a legitimately traded ticket", () => LocalEmblemUpgradeTests.UpgradeProof(false));
         yield return ("110CN B412 avatar cannot embed past a closed first socket", () => LocalEmblemUpgradeTests.AvatarPair(-1, true));
         yield return ("110CN B412 avatar retains an unrecognized socket value without charging", () => LocalEmblemUpgradeTests.AvatarPair(-2));
         yield return ("110CN B412 avatar replaces a compatible emblem next to an empty socket", () => LocalEmblemUpgradeTests.AvatarPair(2500031));
