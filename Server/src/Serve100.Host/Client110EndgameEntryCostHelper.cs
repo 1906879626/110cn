@@ -215,17 +215,23 @@ internal static class Client110EndgameEntryCostHelper
         // 1. 全员预检（先不扣任何人的门票/疲劳，避免一人失败导致他人白扣）
         foreach (var member in members)
         {
-            if (member.NoticeScope is null && member.Context.Session.Snapshot.Get<LocalAssetsSnapshot>() is not null)
-                return new(false, null, chargedTickets);
-            // An exact retry already paid. The owner command still verifies the persisted receipt and scope.
             var snapshot = member.Context.Session.Snapshot;
-            if (snapshot.Active && snapshot.Get<LocalAccountSnapshot>() is { } owner
-                && member.NoticeScope?.Matches(owner, snapshot.Get<LocalChannelState>()) == true
-                && snapshot.Get<LocalAssetsSnapshot>() is { } assets && assets.Current(owner)
-                && LocalEndgameAdmissionRules.MatchesPayment(assets, Charge(member)) is { } matches)
+            var assets = snapshot.Get<LocalAssetsSnapshot>();
+            if (assets is not null || member.NoticeScope is not null)
             {
-                if (!matches) return new(false, null, chargedTickets);
-                continue;
+                if (!snapshot.Active || snapshot.Get<LocalAccountSnapshot>() is not { } owner
+                    || !LocalEntryRules.Owns(owner, member.Context.Session.Id)
+                    || member.NoticeScope?.Matches(owner, snapshot.Get<LocalChannelState>()) != true
+                    || owner.Account != member.Account || owner.Selected?.Id != member.CharacterId
+                    || assets is not null && !assets.BelongsTo(owner))
+                    return new(false, null, chargedTickets);
+                if (assets is null) continue;
+                // An exact retry already paid. The owner command still verifies the persisted receipt and scope.
+                if (assets.Current(owner) && LocalEndgameAdmissionRules.MatchesPayment(assets, Charge(member)) is { } matches)
+                {
+                    if (!matches) return new(false, null, chargedTickets);
+                    continue;
+                }
             }
             if (!requiredTickets.IsDefaultOrEmpty && !HasAnyTicketInSnapshot(member.Context, requiredTickets, now, out _))
             {

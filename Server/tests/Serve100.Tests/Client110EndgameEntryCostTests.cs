@@ -19,6 +19,8 @@ public static partial class Client110EndgameEntryCostTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B291 reselected second payer stops first party debit", () => PartyPayers(true));
+        yield return ("110CN B291 current party payers debit once each", () => PartyPayers(false));
         yield return ("110CN B290 party precheck honors paid last ticket after zero fatigue", () => AdmissionReceipt(3));
         yield return ("110CN B290 new entry cannot reuse previous receipt", () => AdmissionReceipt(4));
         yield return ("110CN B289 entry replay returns actual enhanced pass and fatigue", () => AdmissionReceipt(0));
@@ -1320,6 +1322,39 @@ public static partial class Client110EndgameEntryCostTests
         Check.True(paid.Items.IsEmpty);
     }
 
-
+    private static async Task PartyPayers(bool stale)
+    {
+        var now = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.FromHours(8));
+        var a = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        var b = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        GameSession Open(Client110BakalRaidTests.InMemoryBakalMailStore store) => new(8,
+            new SeededExecutor(new LocalCommerceExecutor(store, new Client110BakalRaidTests.DummyCommerceCatalog(),
+                new SimpleItemTemplates(), new FoundationExecutor(), clock: () => now)));
+        await using var one = Open(a);
+        await using var two = Open(b);
+        var channel = new LocalChannelState(LocalChannelKind.Town, Ready: true) { SelectionGeneration = 7 };
+        async Task<Client110EndgameEntryCostHelper.MemberTarget> Payer(GameSession session,
+            Client110BakalRaidTests.InMemoryBakalMailStore store, ushort id)
+        {
+            var (account, assets) = CreateAccountAndAssets(session.Id, id, "Payer" + id, 156, []);
+            account = account with { Account = "cloud:" + id };
+            store.Seed(account, assets);
+            await session.SubmitAsync(new SeedSnapshotCommand(account, assets, channel));
+            var context = new RouteContext(session, (_, _) => ValueTask.CompletedTask, (_, _) => ValueTask.CompletedTask);
+            return new(context, account.Account, id, account.Selected!.Name, 1);
+        }
+        var first = await Payer(one, a, 3061);
+        var second = await Payer(two, b, 3062);
+        if (stale)
+            await two.SubmitAsync(new SeedSnapshotCommand(b.Account, b.CurrentAssets, channel with { SelectionGeneration = 8 }));
+        var result = await Client110EndgameEntryCostHelper.TryChargeMembersAsync(
+            [first, second], "entry:party", "白云溪谷", 30, [], [], [], null, now, default);
+        Check.Equal(!stale, result.Success);
+        foreach (var store in new[] { a, b })
+        {
+            Check.Equal(stale ? 156 : 126, (int)store.Account.Selected!.Gameplay.Progression.Fatigue);
+            Check.Equal(stale ? 0 : 1, store.CurrentAssets.Receipts.Count);
+        }
+    }
 
 }
