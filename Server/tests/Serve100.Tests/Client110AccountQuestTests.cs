@@ -147,6 +147,9 @@ internal static class Client110AccountQuestTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B299 shared completion rejects stale reward objective", () => SharedReceipt(1));
+        yield return ("110CN B299 shared completion requires accepted objective", () => SharedReceipt(2));
+        yield return ("110CN B299 shared completion accepts matching receipt", () => SharedReceipt(0));
         yield return ("110CN B298 shared quest refresh rejects wallet mutation", () => SharedSyncAssets(true));
         yield return ("110CN B298 shared quest refresh can clear stale active state", () => SharedSyncAssets(false));
         yield return ("110CN B297 rebind quest supply objective without granting twice", () => AcceptSupply(true));
@@ -649,6 +652,26 @@ internal static class Client110AccountQuestTests
             Check.Throws<InvalidDataException>(() => LocalAccountQuestRules.ValidateSyncPlan(account, assets, plan));
         else
             LocalAccountQuestRules.ValidateSyncPlan(account, assets, plan);
+        return Task.CompletedTask;
+    }
+
+    private static Task SharedReceipt(int scenario)
+    {
+        var (account, assets) = QuestOwner();
+        var q = LocalQuestCatalog.Parse(21650, GuideShoesText, retainUnsupportedEligibility: true, isClient110: true);
+        var hero = account.Selected!;
+        var active = LocalQuestState.Empty with { Active = LocalQuestState.Empty.Active.Add(q.Id, new(q.Hash, [0], [], NpcMet: true)) };
+        if (scenario != 2) hero = hero with { Gameplay = hero.Gameplay with { Quests = active } };
+        account = account with { Selected = hero, Characters = [hero] };
+        var done = LocalAccountQuestRules.ApplyToCharacter(hero, [q.Id]);
+        var result = new LocalQuestCompletionReceipt(q.Id, scenario == 1 ? new('D', 64) : q.Hash, 0, 110, 13, 1, []);
+        var receipt = new LocalRewardReceipt("quest:" + q.Id, JsonSerializer.Serialize(new LocalQuestCompleteCommand(q.Id)),
+            JsonSerializer.Serialize(result));
+        var plan = new LocalAccountQuestCompletionPlan(q, done, LocalReceiptChanges.Add(assets, receipt));
+        if (scenario == 0)
+            LocalAccountQuestRules.ValidateCompletionPlan(account, assets, plan);
+        else
+            Check.Throws<InvalidDataException>(() => LocalAccountQuestRules.ValidateCompletionPlan(account, assets, plan));
         return Task.CompletedTask;
     }
 

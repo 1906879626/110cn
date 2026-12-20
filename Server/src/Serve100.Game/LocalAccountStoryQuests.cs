@@ -208,8 +208,20 @@ public static class LocalAccountQuestRules
             ||plan.Character.Gameplay.Quests.Active.ContainsKey(q.Id))
             throw new InvalidDataException("Account quest completion did not mark the quest cleared");
         string key=LocalDailyQuestRules.CompletionKey(plan.Character.Gameplay,q);
-        if(before.Receipts.ContainsKey(key)||!plan.Assets.Receipts.ContainsKey(key))
-            throw new InvalidDataException("Account quest completion has no fresh completion receipt");
+        if(!previous.Gameplay.Quests.Active.TryGetValue(q.Id,out var active)||active.ObjectiveHash!=q.Hash
+            ||before.Receipts.ContainsKey(key)||!plan.Assets.Receipts.TryGetValue(key,out var receipt)
+            ||receipt.Key!=key||receipt.Revision!=0)
+            throw new InvalidDataException("Account quest completion has no fresh objective and receipt");
+        try
+        {
+            var request=JsonSerializer.Deserialize<LocalQuestCompleteCommand>(receipt.Input);
+            var result=JsonSerializer.Deserialize<LocalQuestCompletionReceipt>(receipt.Result);
+            if(request is not {Multiplier:1,Tail:ushort.MaxValue}||request.Id!=q.Id
+                ||result is null||result.QuestId!=q.Id||result.ObjectiveHash!=q.Hash||result.Rewards.IsDefault
+                ||result.DailyDay!=(LocalDailyQuestRules.Supported(q)?plan.Character.Gameplay.Quests.DailyDay:0))
+                throw new InvalidDataException("Account quest receipt differs from its active objective");
+        }
+        catch(JsonException error){throw new InvalidDataException("Malformed account quest receipt",error);}
         LocalAccountStoryRules.Validate(account.Adventure);
     }
 
