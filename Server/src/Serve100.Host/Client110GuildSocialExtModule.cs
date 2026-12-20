@@ -185,7 +185,7 @@ public static class Client110GuildSocialExtModule
                         && !h.Takers.Any(t => t.CharacterId == character.Id))
                     : rec.Hongbaos
                         .Where(h =>
-                            h.ExpiresAt > unixNow
+                            GiftPool(h) >= h.RemainingShares * 10L && h.ExpiresAt > unixNow
                             && h.RemainingShares > 0
                             && !h.Takers.Any(t => t.CharacterId == character.Id))
                         .OrderByDescending(h => h.CreatedAt)
@@ -207,6 +207,9 @@ public static class Client110GuildSocialExtModule
 
                 uint coinCap = Client110GuildRules.GetGuildCoinCap(Client110GuildStateStore.GuardianLevel(rec));
                 uint reward = ComputeHongbaoShareReward(target);
+                if (reward == 0)
+                    return new Client110HongbaoTakeResult(false, 0, "", 0, member.GuildCoin,
+                        currentTakable, member.HongbaoTodayTakenCount, "公会红包剩余金额不足，暂时无法领取。");
                 if (member.GuildCoin >= coinCap || reward > coinCap - member.GuildCoin)
                     return new Client110HongbaoTakeResult(false, 0, "", 0, member.GuildCoin,
                         currentTakable, member.HongbaoTodayTakenCount, "公会硬币余额空间不足，暂时无法领取红包。");
@@ -553,7 +556,8 @@ public static class Client110GuildSocialExtModule
                         .ThenByDescending(h => h.HongbaoId)
                         .Take(Client110GuildSocialExtPackets.MaxHongbaoListEntries))
                     {
-                        bool takenOrEmpty = hb.RemainingShares == 0 || hb.Takers.Any(t => t.CharacterId == character.Id);
+                        bool takenOrEmpty = hb.RemainingShares == 0 || GiftPool(hb) < hb.RemainingShares * 10L
+                            || hb.Takers.Any(t => t.CharacterId == character.Id);
                         byte stateFlag = takenOrEmpty ? (byte)1 : (byte)0;
                         uint amount = hb.TotalRewardAmount > 0 ? hb.TotalRewardAmount : (uint)hb.RemainingShares;
                         list.Add(new Client110GuildHongbaoRowView(
@@ -998,7 +1002,7 @@ public static class Client110GuildSocialExtModule
         for (int i = 0; i < rec.Hongbaos.Count; i++)
         {
             var hb = rec.Hongbaos[i];
-            if ((hb.ExpiresAt == 0 || hb.ExpiresAt > unixNow)
+            if (GiftPool(hb) >= hb.RemainingShares * 10L && (hb.ExpiresAt == 0 || hb.ExpiresAt > unixNow)
                 && hb.RemainingShares > 0
                 && !hb.Takers.Any(t => t.CharacterId == characterId))
             {
@@ -1018,16 +1022,21 @@ public static class Client110GuildSocialExtModule
             ? member.HongbaoTodayGiveCount
             : 0;
 
-    private static uint ComputeHongbaoShareReward(Client110GuildHongbaoEntry entry)
+    private static long GiftPool(Client110GuildHongbaoEntry entry)
     {
         long alreadyDistributed = 0;
         for (int i = 0; i < entry.Takers.Count; i++)
             alreadyDistributed += entry.Takers[i].Amount;
 
-        long remainingPool = Math.Max(0L, (long)entry.TotalRewardAmount - alreadyDistributed);
+        return (long)entry.TotalRewardAmount - alreadyDistributed;
+    }
+
+    private static uint ComputeHongbaoShareReward(Client110GuildHongbaoEntry entry)
+    {
+        long remainingPool = GiftPool(entry);
         int sharesLeft = Math.Max(1, (int)entry.RemainingShares);
         if (remainingPool < sharesLeft * 10L)
-            remainingPool = sharesLeft * 20L;
+            return 0; // A depleted pool cannot fund the minimum share.
 
         if (sharesLeft == 1)
             return (uint)Math.Clamp(remainingPool, 10L, int.MaxValue);
