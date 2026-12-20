@@ -125,4 +125,14 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(changed, f.Raid.CardCompletion!.PendingSessions.Contains(f.Anchor.Context.Session.Id));
         Check.Equal(!changed, original.CardsDone.Contains(f.Anchor.Context.Session.Id));
     }
+
+    private static async Task MovieConfirm(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync(ending: true);
+        var state = PendingCard(f);
+        state.MovieRecipients.Add(f.Anchor.Context.Session.Id);
+        if (changed) f.Anchor.OnSend = async _ => await Reselect(f.Anchor);
+        await f.Coordinator.HandleEndingMovieAsync(Request(651, [1]), f.Anchor.Context, default);
+        Check.Equal(!changed, state.MovieFinishRequested);
+    }
 }

@@ -171,11 +171,14 @@ public static partial class Client110BakalRaidModule
             Guid sessionId = context.Session.Id;
             uint wireRaidId = 0;
             BakalCardCompletion? completion = null;
+            LocalCommerceOwnerScope? owner = null;
             lock (_gate)
             {
                 if (_options.EventDrivenEndingEnabled && action <= 1
-                    && TryFindSessionRaidLocked(sessionId, out var raid) && raid.StateRaw == RaidStateCleared)
+                    && TryFindSessionRaidLocked(sessionId, out var raid) && raid.StateRaw == RaidStateCleared
+                    && CurrentRaidOwner(raid, context) is { } selection)
                 {
+                    owner = selection;
                     wireRaidId = raid.WireRaidId;
                     completion = raid.CardCompletion;
                 }
@@ -197,9 +200,10 @@ public static partial class Client110BakalRaidModule
                     bool sendSkip = false;
                     lock (_gate)
                     {
-                        if (TryFindSessionRaidLocked(sessionId, out var raid)
-                            && ReferenceEquals(raid.CardCompletion, completion) && completion.MovieRecipients.Contains(sessionId)
-                            && !completion.MovieEnded)
+                        if (!TryFindSessionRaidLocked(sessionId, out var raid)
+                            || !ReferenceEquals(raid.CardCompletion, completion) || CurrentRaidOwner(raid, context) != owner)
+                            return new("Client110BakalEndingMovieRejected");
+                        if (completion.MovieRecipients.Contains(sessionId) && !completion.MovieEnded)
                         {
                             if (action == 0)
                                 sendSkip = true;
