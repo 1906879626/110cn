@@ -103,7 +103,11 @@ public static class LocalPetCareRules
             bool owned=old is not null&&old.Owner==account.OwnerGuid&&old.Epoch==account.Epoch;
             if(owned&&old!.ResourceHash==rule.CommonHash&&(old.SpendSeconds!=rule.SpendSeconds||old.RecoverSeconds!=rule.RecoverSeconds||old.Maximum!=rule.MaximumSatiety))
                 throw new InvalidDataException("Saved pet clock differs from its resource");
-            double value=owned?Value(old!,now):pet.Satiety;
+            // A normal logout freezes the fractional checkpoint. Never run a previous owner's clock.
+            bool frozen=old is {Mode:LocalPetClockMode.Paused}&&old.ResourceHash==rule.CommonHash
+                &&old.SpendSeconds==rule.SpendSeconds&&old.RecoverSeconds==rule.RecoverSeconds
+                &&old.Maximum==rule.MaximumSatiety&&(byte)old.Baseline==pet.Satiety;
+            double value=owned?Value(old!,now):frozen?old!.Baseline:pet.Satiety;
             var target=pause||row.Location!=3||row.Slot!=26||artifacts
                 ||LocalFixedExpirationPolicy.IsExpired(row,now/1000)?LocalPetClockMode.Paused:mode;
             var clock=owned&&old!.Mode==target&&old.ResourceHash==rule.CommonHash?old:

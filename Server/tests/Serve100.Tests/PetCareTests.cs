@@ -23,6 +23,8 @@ internal static class PetCareTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B318 pet reconnect preserves the frozen half point without offline gains", () => FrozenFraction(true));
+        yield return ("110CN B318 stale spending clock never runs across owners", () => FrozenFraction(false));
         yield return("Pet feed rejects full absent expired locked unknown and mismatched resources without debit",Rejects);
     }
     public static IEnumerable<(string,Func<Task>)> MySqlCases()
@@ -219,6 +221,27 @@ internal static class PetCareTests
         Check.Equal(258u,p.SpeciesId);Check.Equal((byte)20,p.MaximumLevel);Check.Equal(60u,p.SpendSeconds);Check.Equal(360u,p.RecoverSeconds);
         Check.Equal((byte)100,p.MaximumSatiety);Check.Equal((byte)10,p.AutomaticFeedThreshold);Check.Equal((byte)30,feed.SatietyRecovery);
         Check.Equal(300u,feed.NativeBuffSeconds);Check.Equal(-20,feed.NativeChargePercent);Check.True(catalog.GetPet(63023) is null);
+        return Task.CompletedTask;
+    }
+
+    private static Task FrozenFraction(bool freeze)
+    {
+        const long now = 1_750_000_000_000;
+        var (account, _) = AvatarServiceTestSeed.Empty();
+        var row = SpecialAssetsTests.Asset(LocalSpecialItemKind.Pet, id: 100330838);
+        var clock = new LocalPetSatietyClock(account.OwnerGuid, account.Epoch, now, 100,
+            LocalPetClockMode.Spending, 60, 360, 100, Hash);
+        row = row with { Location = 3, Slot = 26, Pet = row.Pet! with { Satiety = 100, SatietyClock = clock } };
+        var hero = account.Selected!;
+        var profile = hero.Gameplay with { SpecialAssets = new([row]) };
+        if (freeze) profile = LocalPetCareRules.Freeze(profile, account.OwnerGuid, account.Epoch, now + 30_000);
+        hero = hero with { Gameplay = profile };
+        account = account with { OwnerGuid = Guid.NewGuid(), Epoch = 2, Selected = hero, Characters = [hero] };
+        var restored = LocalPetCareRules.Advance(account, new Catalog(), now + 86_400_000, LocalPetClockMode.Recovering, false);
+        var current = restored.Gameplay.SpecialAssets.Items.Single().Pet!.SatietyClock!;
+        Check.Equal(account.OwnerGuid, current.Owner);
+        Check.Equal(now + 86_400_000, current.SinceMilliseconds);
+        Check.Equal(freeze ? 99.5d : 100d, current.Baseline);
         return Task.CompletedTask;
     }
 }
