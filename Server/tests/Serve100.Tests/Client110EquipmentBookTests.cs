@@ -16,6 +16,8 @@ public static class Client110EquipmentBookTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B235 fusion exchange skips an unopened bag row", () => FusionExchangeSource(0));
+        yield return ("110CN B235 fusion exchange debits once after bag expansion", () => FusionExchangeSource(8));
         yield return ("110CN B234 carving cannot erase an enchantment with an empty selected field", () => CarvingSelection(true));
         yield return ("110CN B234 carving reinforcement alone preserves unselected target enchantment", () => CarvingSelection(false));
         yield return ("110CN B233 carving cannot overwrite unidentified amplification on the recipient", () => CarvingAmplification(true));
@@ -1275,6 +1277,26 @@ public static class Client110EquipmentBookTests
             var changed = result.Items.Single(row => row.InstanceId == target.InstanceId);
             Check.True(changed.Attributes.Enchantment == 50001 && changed.Attributes.Reinforcement == 11);
             Check.Equal(25_000L, result.Gold);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task FusionExchangeSource(ushort expansion)
+    {
+        var source = MakeEquip(100301597, 0, 41, LocalItemKind.Equipment, 19, 105);
+        var account = ReadyAccount();
+        var before = MakeAssets(account, 0, source, MakeStack(10334652, 121, 120)) with { BagExpansion = expansion };
+        var catalog = new FakeGrowthCatalog();
+        catalog.Templates[100301599] = EquipTemplate(100301599, LocalItemKind.Equipment, 19, 105);
+        catalog.FusionExchanges[6] = new(6, [100301597, 100301599], 0, [new(10334652, 96)], BanTransportStone: true);
+        var cmd = new LocalClient110MistGearExchangeCommand(1, 41, 100301597, 0, 100301599, 6, 0, 0, 0, 0, 0);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, cmd, catalog, 1_700_000_000, 1);
+        if (expansion == 0) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var result = Plan().Assets;
+            Check.Equal(100301599u, result.Items.Single(row => row.InstanceId == source.InstanceId).Template.TemplateId);
+            Check.Equal(24u, result.Items.Single(row => row.Slot == 121).Count);
         }
         return Task.CompletedTask;
     }

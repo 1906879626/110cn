@@ -406,6 +406,9 @@ public static partial class LocalClient110GrowthRules
             throw new InvalidDataException("Fusion exchange source template changed");
         if (source.Attributes.Locked)
             throw NativeError(214, "Fusion exchange source equipment is locked");
+        if (source.Location == 0 && !LocalItemQuickSlots.OpenInventory(source, before)
+            || LocalFixedExpirationPolicy.IsExpired(source, now))
+            throw new InvalidDataException("Fusion exchange source equipment is inaccessible or expired");
         if (!rule.EquipmentPool.Contains(source.Template.TemplateId))
             throw new InvalidDataException("Source equipment does not belong to this fusion exchange series");
         if (!rule.EquipmentPool.Contains(cmd.TargetItemId) || cmd.TargetItemId == source.Template.TemplateId)
