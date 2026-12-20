@@ -11,6 +11,9 @@ internal static partial class WisdomTicketTests
     private static readonly long Now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B278 wisdom skips a mismatched guide stone source before charging",()=>StoneOrigin(false,false));
+        yield return ("110CN B278 wisdom rejects an invoice with a substituted stone resource",()=>StoneOrigin(false,true));
+        yield return ("110CN B278 wisdom admits matching timed stones and replays the invoice",()=>StoneOrigin(true,true));
         yield return ("Wisdom admission accepts eighteen timed guide stones with zero ordinary stones",TimedOnly);
         yield return ("Wisdom admission mixes normal timed and both timed guide stones in expiry order",MixedAndOrder);
         yield return ("Wisdom ticket selection excludes locked expired warehouse common and unknown sources",Unavailable);
@@ -18,6 +21,26 @@ internal static partial class WisdomTicketTests
         yield return ("Wisdom ticket receipts retain historical normal and pass contracts and reject mixed or forged costs",LegacyAndForgery);
         yield return ("Wisdom party writer binds shared pillar grade to each character's paid ticket and personal reward",PartyReceipts);
     }
+
+    private static Task StoneOrigin(bool matching,bool invoice)
+    {
+        var timed=Item(TimedA,18,121,Now+86400);
+        if(!matching)timed=timed with {Template=timed.Template with {ResourceHash=new('E',64)}};
+        var normal=Item(LocalWisdomRules.Ticket,18,122);
+        if(invoice)
+        {
+            var fixture=Receipt([new(timed.InstanceId,18,timed)],Materials);
+            if(matching)LocalWisdomRules.RequireEntry(fixture.Assets,fixture.Run);
+            else Check.Throws<InvalidDataException>(()=>LocalWisdomRules.RequireEntry(fixture.Assets,fixture.Run));
+        }
+        else
+        {
+            Check.True(Try(Assets(timed,normal),out var selected));
+            Debit(selected.Single(),normal,18);
+        }
+        return Task.CompletedTask;
+    }
+
     private static string Hash(uint id)=>new(id==LocalWisdomRules.Ticket?'A':id==TimedA?'B':id==TimedB?'C':'D',64);
     private static LocalItemAsset Item(uint id,uint count,ushort slot,long? expires=null,bool locked=false,byte location=0)
     {

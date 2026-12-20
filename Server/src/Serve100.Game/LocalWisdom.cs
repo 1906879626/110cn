@@ -105,7 +105,7 @@ public static partial class LocalWisdomRules
                 ||item.Location!=0||item.Template.Kind!=LocalItemKind.Stackable||item.Attributes.Locked||row.Count>item.Count))
             throw new InvalidDataException("Wisdom admission differs from its retained run and ticket cost");
         uint itemId=input.Debits[0].Expected!.Template.TemplateId;
-        bool stones=input.Debits.All(row=>Stone(row.Expected!.Template.TemplateId,definition.WisdomMaterials,definition.ExtraWisdomMaterialIds));
+        bool stones=input.Debits.All(row=>Stone(row.Expected!.Template,definition.WisdomMaterials,definition.ExtraWisdomMaterialIds));
         uint count=stones?input.TicketCount:definition.WisdomPasses.SingleOrDefault(pass=>pass.Item==itemId)?.Count??0;
         if(count==0||!stones&&input.Debits.Any(row=>row.Expected!.Template.TemplateId!=itemId)||input.Debits.Sum(row=>(long)row.Count)!=count)
             throw new InvalidDataException("Wisdom admission has an unsupported stone or native pass debit");
@@ -179,7 +179,7 @@ public static partial class LocalWisdomRules
             if(bestPass is not null){debits=[new(bestPass.InstanceId,bestCount,bestPass)];return true;}
         }
         var result=ImmutableArray.CreateBuilder<LocalAssetDebit>();uint remaining=count;
-        foreach(var item in rows.Where(item=>Stone(item.Template.TemplateId,materials,extraMaterials)&&Usable(item))
+        foreach(var item in rows.Where(item=>Stone(item.Template,materials,extraMaterials)&&Usable(item))
             .OrderBy(item=>LocalFixedExpirationPolicy.EffectiveDeadline(item)??long.MaxValue)
             .ThenBy(item=>item.Template.TemplateId==Ticket?1:0)
             .ThenBy(item=>item.Slot))
@@ -194,9 +194,12 @@ public static partial class LocalWisdomRules
             &&LocalItemQuickSlots.OpenInventory(item,assets)&&!LocalFixedExpirationPolicy.IsExpired(item,now)
             &&!item.Raw119.IsDefault&&!item.Detail.IsDefault&&LocalItemRules.OrdinaryUsable(item);
     }
-    private static bool Stone(uint item,ImmutableArray<LocalWisdomMaterial> materials,ImmutableArray<uint> extraMaterials=default)
-        =>item==Ticket||!materials.IsDefaultOrEmpty&&materials.Any(source=>source.Item==item)
-            ||!extraMaterials.IsDefaultOrEmpty&&extraMaterials.Contains(item);
+    private static bool Stone(LocalItemTemplate template,ImmutableArray<LocalWisdomMaterial> materials,ImmutableArray<uint> extraMaterials=default)
+    {
+        if(!materials.IsDefaultOrEmpty&&materials.FirstOrDefault(source=>source.Item==template.TemplateId) is {} frozen)
+            return frozen.ResourceHash==template.ResourceHash;
+        return template.TemplateId==Ticket||!extraMaterials.IsDefaultOrEmpty&&extraMaterials.Contains(template.TemplateId);
+    }
     private static void ValidateMaterials(ImmutableArray<LocalWisdomMaterial> materials)
     {
         if(materials.IsDefaultOrEmpty)return; // Historical ordinary-stone/pass definitions retain their original grammar.
