@@ -9,6 +9,8 @@ internal static partial class LocalMileageTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B341 mileage shop refuses mixed currencies without losing valid offers",()=>MileageCurrency(true));
+        yield return ("110CN B341 mileage shop preserves pure mileage prices and both display kinds",()=>MileageCurrency(false));
         yield return("Mileage item credit preserves purchase-source and daily accounting while purchases obey their independent cap",Wallet);
         yield return("Mileage price rounding uses the native float rule and rejects unsupported rates",Rounding);
         yield return("Mileage native507 and full413 vectors preserve action and independent wallet fields",Protocol);
@@ -176,6 +178,24 @@ internal static partial class LocalMileageTests
         Check.Equal(7u,policy.Award(100100,50));Check.Equal(0u,policy.Award(999,50));
         Check.Throws<InvalidDataException>(()=>LocalMileagePurchasePolicy.Parse(shop.Replace("`package` 3","`package` 101")));
         Check.Throws<InvalidDataException>(()=>LocalMileagePurchasePolicy.Parse(shop.Replace("100100 7","100100 7 100100 8")));
+        return Task.CompletedTask;
+    }
+    private static LocalMileageShopDefinition MileageShop(string item,string annual="",string periodic="",string second="")
+    {
+        var shop=$"[item]\n{item}\n[/item]\n[item second]\n{second}\n[/item second]\n"
+            +$"[purchasing limit]\n{annual}\n[/purchasing limit]\n[buy restrict item]\n{periodic}\n[/buy restrict item]\n"
+            +"[limit mileage by cash]\n20000\n[/limit mileage by cash]\n";
+        var templates=new CartCatalog();
+        return LocalMileageShopCatalog.Parse(shop,id=>templates.Get(id)!,isClient110:true);
+    }
+
+    private static Task MileageCurrency(bool mixed)
+    {
+        int amount=mixed?50:0;
+        var shop=MileageShop($"8101 820302 1 {amount} 80 0 `` 101 0\n8102 820302 1 0 10 {amount} `` 0 0\n8103 820302 1 0 30 0 `` 0 0");
+        Check.Equal(mixed?1:3,shop.Offers.Length);
+        Check.Equal(30u,shop.Offers.Single(o=>o.Commodity==8103).MileagePrice);
+        if(!mixed)Check.Equal(80u,shop.Offers.Single(o=>o.Commodity==8101).MileagePrice);
         return Task.CompletedTask;
     }
 }

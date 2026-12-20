@@ -135,6 +135,18 @@ internal static partial class LocalMileageTests
                 DROP COLUMN backgrounds_json,DROP COLUMN background_group,DROP COLUMN background_id
             """;
         await sql.ExecuteNonQueryAsync();
+        // RemoveProgressSql restores the older guardian check. Restore the
+        // matching cargo and material slot checks before the legacy upgrade.
+        var items=MySqlSchemaDefinition.PreGuildProgressLocalEntry.Single(t=>t.Name=="local_item_assets");
+        foreach(string check in new[]{"local_item_assets_chk_5","local_item_assets_chk_11"})
+        {
+            string expression=MySqlSchemaDefinition.AccountMaterialCheck(items,check);
+            sql.CommandText=$"ALTER TABLE local_item_assets DROP CHECK {check}, ADD CONSTRAINT {check} CHECK ({expression})";
+            await sql.ExecuteNonQueryAsync();
+        }
+        sql.CommandText="UPDATE s9a1_storage_state SET format_version=13 WHERE singleton=1";
+        Check.Equal(1,await sql.ExecuteNonQueryAsync());
+        await MySqlSchemaValidator.ValidateTableAsync(db,items,default);
         // MySQL reparses the pre-existing regexp literal on ALTER. Recreate the
         // exact published V2 check, rather than testing a manually changed schema.
         sql.CommandText="ALTER TABLE local_entry_accounts DROP CHECK local_entry_accounts_chk_1, ADD CONSTRAINT local_entry_accounts_chk_1 "+MySqlSchemaDefinition.CloudAccountCheck;

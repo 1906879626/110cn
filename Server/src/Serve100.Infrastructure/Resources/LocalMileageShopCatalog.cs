@@ -117,6 +117,10 @@ public static class LocalMileageShopCatalog
                     ||!uint.TryParse(row.Groups[3].Value,NumberStyles.None,CultureInfo.InvariantCulture,out uint count)
                     ||!uint.TryParse(row.Groups[5].Value,NumberStyles.None,CultureInfo.InvariantCulture,out uint price)
                     ||sku is 0 or >0xFFFFFFF||!skus.Add(sku)||id is 0 or >int.MaxValue||count is 0 or >ushort.MaxValue||price>int.MaxValue)continue;
+                // The mileage wallet cannot settle an extra currency. The 110
+                // catalog uses additional display kinds, independent of price.
+                if(!Zero(4)||!Zero(6))continue;
+                bool Zero(int field)=>uint.TryParse(row.Groups[field].Value,NumberStyles.None,CultureInfo.InvariantCulture,out var value)&&value==0;
                 LocalItemTemplate item;
                 try{item=template(id);}catch(InvalidDataException){continue;}
                 if(!LocalItemRules.ValidTemplate(item)||item.Kind!=LocalItemKind.Stackable||item.CashPackage)continue;
