@@ -22,6 +22,8 @@ public static partial class Client110BakalRaidTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B383 ForeignUpdate rejects a stale non Bakal title", () => ForeignUpdate383(true));
+        yield return ("110CN B383 Bakal title and hard mode can be edited", () => ForeignUpdate383(false));
         yield return ("110CN B382 RestartBuff green team loses the previous attempt buff", () => RestartBuff382(true));
         yield return ("110CN B382 Same run keeps the current buff", () => RestartBuff382(false));
         yield return ("110CN B381 RefreshBuff an earlier empty slot does not duplicate the effect", () => RefreshBuff381(true));

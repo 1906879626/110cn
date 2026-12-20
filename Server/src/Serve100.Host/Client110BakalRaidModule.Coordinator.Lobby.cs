@@ -1021,7 +1021,8 @@ public static partial class Client110BakalRaidModule
 
             lock (_gate)
             {
-                if (TryFindSessionRaidLocked(context.Session.Id, out var raid)
+                if (req.RaidType == Client110BakalRaidPackets.RaidType
+                    && TryFindSessionRaidLocked(context.Session.Id, out var raid)
                     && raid.LeaderSessionId == context.Session.Id
                     && raid.StateRaw == RaidStateRecruiting)
                 {

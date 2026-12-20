@@ -133,4 +133,19 @@ public static partial class Client110BakalRaidTests
         if (changed) raid.StartRaid(1010, 3600);
         Check.Equal(changed ? Client110BakalRaidPackets.BuffIdNone : 3u, party.BuffSlots[0].BuffId);
     }
+
+    private static async Task ForeignUpdate383(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        var oldTitle = raid.TitleBytes;
+        var reply = await a.SendAsync(662, BuildC662((byte)(changed ? 7 : 8), "Revised"), 2);
+        Check.Equal(!changed, raid.IsHard);
+        Check.Equal(changed, oldTitle.SequenceEqual(raid.TitleBytes));
+        Check.Equal((byte)(changed ? 0 : 1), reply.Single(x => x.Opcode == 662).Body[0]);
+    }
 }
