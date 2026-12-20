@@ -19,6 +19,8 @@ public static partial class Client110EndgameEntryCostTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B292 auction debit replay rejects changed winning price", () => AuctionPrice(true));
+        yield return ("110CN B292 auction same price preserves one debit", () => AuctionPrice(false));
         yield return ("110CN B291 reselected second payer stops first party debit", () => PartyPayers(true));
         yield return ("110CN B291 current party payers debit once each", () => PartyPayers(false));
         yield return ("110CN B290 party precheck honors paid last ticket after zero fatigue", () => AdmissionReceipt(3));
@@ -1356,5 +1358,25 @@ public static partial class Client110EndgameEntryCostTests
             Check.Equal(stale ? 0 : 1, store.CurrentAssets.Receipts.Count);
         }
     }
+
+    private static async Task AuctionPrice(bool changed)
+    {
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        await using var session = RewardSession(store);
+        var (account, assets) = CreateAccountAndAssets(session.Id, 3101, "WinningBid", 156, []);
+        store.Seed(account, assets);
+        await session.SubmitAsync(new SeedSnapshotCommand(account, assets, null));
+        var debit = new LocalGoldDebitCommand("raid:bid:1", 100, "BakalRaidAuction");
+        var first = (LocalCommerceOutcome)(await session.SubmitAsync(debit)).Outcome!;
+        Check.Equal(LocalCommerceStatus.GoldDebited, first.Result);
+        var replay = (LocalCommerceOutcome)(await session.SubmitAsync(changed ? debit with { Amount = 150 } : debit)).Outcome!;
+        Check.Equal(changed ? LocalCommerceStatus.Rejected : LocalCommerceStatus.GoldDebited, replay.Result);
+        Check.Equal(assets.Gold - 100, store.CurrentAssets.Gold);
+        Check.Equal(2L, store.CurrentAssets.Revision);
+    }
+
+    private static GameSession RewardSession(Client110BakalRaidTests.InMemoryBakalMailStore store) =>
+        new(8, new SeededExecutor(new LocalCommerceExecutor(store, new Client110BakalRaidTests.DummyCommerceCatalog(),
+            new SimpleItemTemplates(), new FoundationExecutor())));
 
 }

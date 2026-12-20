@@ -69,9 +69,13 @@ public sealed record LocalGoldDebitCommand(string DeliveryKey,uint Amount,string
 {
     public LocalCommerceOwnerScope? ExpectedScope { get; init; }
 }
-public sealed record LocalGoldDebitReceiptQuery(string DeliveryKey, LocalCommerceOwnerScope Scope) : SessionCommand;
+public sealed record LocalGoldDebitReceiptQuery(string DeliveryKey, LocalCommerceOwnerScope Scope) : SessionCommand
+{
+    public uint? ExpectedAmount { get; init; }
+}
 public sealed record LocalGoldDebitReceiptOutcome(bool Found) : IModuleOutcome
 {
+    public bool ConflictingAmount { get; init; }
     public string Status => Found ? "GoldDebitReceiptFound" : "GoldDebitReceiptMissing";
     public ImmutableArray<IModuleState> StateChanges => [];
 }
@@ -203,6 +207,9 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
 {
     private readonly TimeProvider _time=timeProvider??TimeProvider.System;
     private static string GoldDebitReceiptKey(string deliveryKey) => $"gold-debit:{deliveryKey}";
+    private static string GoldDebitInput(uint amount)=>JsonSerializer.Serialize(new { Amount=amount });
+    private static bool MatchesAmount(LocalRewardReceipt receipt,uint amount)
+        =>receipt.Input=="{}"||receipt.Input==GoldDebitInput(amount);
     public async ValueTask<CommandEffect> ExecuteAsync(SessionCommand command,CommandContext context,CancellationToken token)
     {
         if(command is LocalFateExchangeQueryCommand query)
@@ -251,8 +258,10 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
 
             var persistedAssets = await store.ReadAssetsAsync(owner, token);
             LocalAssetsRules.Validate(persistedAssets, owner);
-            return new("LocalCommerce", new LocalGoldDebitReceiptOutcome(
-                persistedAssets.Receipts.ContainsKey(GoldDebitReceiptKey(receiptQuery.DeliveryKey))));
+            var receipt = persistedAssets.Receipts.GetValueOrDefault(GoldDebitReceiptKey(receiptQuery.DeliveryKey));
+            bool conflict = receipt is not null && receiptQuery.ExpectedAmount is { } amount && !MatchesAmount(receipt,amount);
+            return new("LocalCommerce", new LocalGoldDebitReceiptOutcome(receipt is not null && !conflict)
+                { ConflictingAmount = conflict });
         }
         if(command is not LocalCommerceCommand commerce)return await inner.ExecuteAsync(command,context,token);
         if(commerce is LocalSkillMaterialConsumeCommand)return await new LocalSkillMaterialConsumeExecutor(store,templates).ExecuteAsync(command,context,token);
@@ -954,15 +963,15 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                     if(string.IsNullOrWhiteSpace(goldDebit.DeliveryKey)||goldDebit.DeliveryKey.Length>200
                         ||goldDebit.DeliveryKey!=goldDebit.DeliveryKey.Trim()||goldDebit.DeliveryKey.Any(char.IsControl))
                         throw new InvalidDataException("Gold debit identity is invalid");
-                    if(goldDebit.Amount==0)
-                        return new("LocalCommerce",new LocalCommerceOutcome(LocalCommerceStatus.GoldDebited,account,before));
                     string debitKey=GoldDebitReceiptKey(goldDebit.DeliveryKey);
-                    if(before.Receipts.ContainsKey(debitKey))
+                    if(before.Receipts.TryGetValue(debitKey,out var priorDebit)&&!MatchesAmount(priorDebit,goldDebit.Amount))
+                        throw new InvalidDataException("Gold debit amount differs from the original payment");
+                    if(goldDebit.Amount==0||priorDebit is not null)
                         return new("LocalCommerce",new LocalCommerceOutcome(LocalCommerceStatus.GoldDebited,account,before));
                     if(before.Gold<goldDebit.Amount)
                         return Failure(LocalCommerceStatus.Rejected,"Insufficient gold",18);
                     next=LocalAssetMutations.PlanChange(account,before,[],[],new(Gold:-(long)goldDebit.Amount),nextCharacter:nextCharacter);
-                    next=LocalReceiptChanges.Add(next,new(debitKey,"{}","{}"));
+                    next=LocalReceiptChanges.Add(next,new(debitKey,GoldDebitInput(goldDebit.Amount),"{}"));
                     status=LocalCommerceStatus.GoldDebited;break;
                 case LocalEndgameAdmissionCommand admission:
                     if(string.IsNullOrWhiteSpace(admission.DeliveryKey)||admission.DeliveryKey.Length>200

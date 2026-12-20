@@ -534,7 +534,7 @@ public static partial class Client110BakalRaidModule
                     {
                         if (winnerCtx.Session.Id == payout.WinnerSessionId)
                             return false;
-                        bool? receiptFound = await TryReadAuctionDebitReceiptAsync(winnerCtx, payout.DeliveryKey, scope, token);
+                        bool? receiptFound = await TryReadAuctionDebitReceiptAsync(winnerCtx, payout.DeliveryKey, payout.Price, scope, token);
                         if (receiptFound is null)
                             return false;
                         won = receiptFound.Value;
@@ -758,13 +758,13 @@ public static partial class Client110BakalRaidModule
         }
 
         private static async ValueTask<bool?> TryReadAuctionDebitReceiptAsync(
-            RouteContext buyerContext, string deliveryKey, LocalCommerceOwnerScope scope, CancellationToken token)
+            RouteContext buyerContext, string deliveryKey, uint price, LocalCommerceOwnerScope scope, CancellationToken token)
         {
             try
             {
-                var result = await buyerContext.Session.SubmitAsync(new LocalGoldDebitReceiptQuery(deliveryKey, scope),
+                var result = await buyerContext.Session.SubmitAsync(new LocalGoldDebitReceiptQuery(deliveryKey, scope) { ExpectedAmount = price },
                     token);
-                return (result.Outcome as LocalGoldDebitReceiptOutcome)?.Found;
+                return result.Outcome is LocalGoldDebitReceiptOutcome { ConflictingAmount: false } receipt ? receipt.Found : null;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
