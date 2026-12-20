@@ -30,7 +30,8 @@ public static partial class Client110BakalRaidModule
                     {
                         memberSessions = raid.Members.Select(m => m.SessionId).ToList();
 
-                        if (req.VoteId == 0 && req.ActionOrChoice is 0 or 1)
+                        if (req.VoteId == 0 && req.ActionOrChoice is 0 or 1
+                            && (raid.ActiveVote is null || !CanContinueVote(raid, raid.ActiveVote)))
                         {
                             // 发起新投票
                             uint nextVoteId = ++raid.NextVoteId;
@@ -101,6 +102,18 @@ public static partial class Client110BakalRaidModule
             }
 
             return new("Client110BakalVoteProcessed", $"choice={req.ActionOrChoice}; voteId={req.VoteId}; frames={outbound.Count}");
+        }
+
+        // A retry must not replace a live ballot. If departures have made both
+        // outcomes unreachable, a new ballot can be started with a fresh roster.
+        private bool CanContinueVote(BakalRaidInstance raid, BakalVoteSession vote)
+        {
+            long now = _clock.GetUtcNow().ToUnixTimeSeconds();
+            int available = raid.GetRewardParticipants(now)
+                .Count(m => vote.MemberStates.TryGetValue(m.CharacterId, out uint state) && state == 0);
+            int count = vote.MemberStates.Count;
+            return (available + vote.MemberStates.Values.Count(s => s == 1)) * 2 > count
+                || (available + vote.MemberStates.Values.Count(s => s == 2)) * 2 >= count;
         }
 
         private static Dictionary<Guid, ushort> CaptureMemberPartyWireIdsLocked(BakalRaidInstance raid)

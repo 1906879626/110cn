@@ -214,4 +214,26 @@ public static partial class Client110BakalRaidTests
         Check.Equal(changed ? 0u : 2u, vote.MemberStates[leader.CharacterId]);
         Check.Equal(!changed, frames.Any(p => p.Opcode == Client110BakalRaidPackets.VoteUpdateNoticeOpcode));
     }
+
+    private static async Task BallotRetry388(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        leader.PartyIndex = 1;
+        raid.Members.Add(RosterMember(1020, 1, 1));
+        raid.Members.Add(RosterMember(1021, 1, 2));
+        raid.Members.Add(RosterMember(1022, 1, 3));
+        raid.StartRaid(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 3600);
+
+        await a.SendAsync(2088, BuildLifecycleVote(1, 0), 2);
+        var first = raid.ActiveVote!;
+        if (!changed) raid.Members.RemoveRange(2, 2);
+        await a.SendAsync(2088, BuildLifecycleVote(1, 0), 3);
+        Check.Equal(changed, ReferenceEquals(first, raid.ActiveVote));
+        Check.Equal(changed ? 4 : 2, raid.ActiveVote!.MemberStates.Count);
+    }
 }
