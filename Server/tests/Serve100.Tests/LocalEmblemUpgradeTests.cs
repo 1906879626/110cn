@@ -251,4 +251,32 @@ internal static class LocalEmblemUpgradeTests
         }
         return Task.CompletedTask;
     }
+
+    internal static Task AvatarPair(int current, bool hole=false)
+    {
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var template=SpecialAssetsTests.Template(LocalSpecialItemKind.Avatar) with
+            {InitialAvatarSocketCount=2,InitialAvatarSocketLayout=new(1,1)};
+        var layout=LocalSpecialAssetsRules.InitialAvatarSockets(template).ToArray();
+        BinaryPrimitives.WriteInt32LittleEndian(layout.AsSpan(8),current);
+        if(hole)layout.AsSpan(0,6).Clear();
+        var avatar=new LocalSpecialAsset(Guid.NewGuid(),template,1,0,new(1234567,37),new byte[153].ToImmutableArray(),
+            new LocalAvatarDetail(Guid.NewGuid(),layout.ToImmutableArray(),[],0));
+        var character=account.Selected! with {Gameplay=account.Selected!.Gameplay with {SpecialAssets=new([avatar])}};
+        account=account with {Selected=character,Characters=[character]};
+        var material=new LocalItemAsset(Guid.NewGuid(),MaterialTemplate,2,0,289,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var bag=empty with {Items=[material]};
+        LocalAssetsRules.Validate(bag,account);
+        ImmutableArray<LocalEmblemSlot> sockets=hole?[new(289,123,1)]:[new(289,123,0),new(289,123,1)];
+        LocalEmblemPlan Apply()=>LocalEmblemRules.Plan(account,bag,new(2,1,0,456,sockets),new SocketCatalog(),1900000000);
+        if(hole||current is 2500032 or < -1)Check.Throws<InvalidDataException>(()=>Apply());
+        else
+        {
+            var plan=Apply();LocalEmblemRules.ValidatePlan(account,bag,plan);
+            Check.True(plan.Assets.Items.IsEmpty);
+            var data=plan.Character.Gameplay.SpecialAssets.Items.Single().Avatar!.Sockets;
+            foreach(int offset in new[]{2,8})Check.Equal(2500032,BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(offset,4)));
+        }
+        return Task.CompletedTask;
+    }
 }

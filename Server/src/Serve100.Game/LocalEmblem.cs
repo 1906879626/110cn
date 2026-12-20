@@ -93,6 +93,8 @@ public static partial class LocalEmblemRules
             ushort type=BinaryPrimitives.ReadUInt16LittleEndian(layout.AsSpan(row.Socket*6,2));
             if(!LocalEmblemRules.Matches(type,catalog.EmblemColor(source.Template.TemplateId)))
                 throw new InvalidDataException("Emblem color does not match its avatar socket");
+            if(BinaryPrimitives.ReadInt32LittleEndian(layout.AsSpan(row.Socket*6+2,4))==source.Template.TemplateId)
+                throw new InvalidDataException("This avatar socket already contains the selected emblem");
             BinaryPrimitives.WriteInt32LittleEndian(layout.AsSpan(row.Socket*6+2,4),checked((int)source.Template.TemplateId));
             debits[source.InstanceId]=debits.TryGetValue(source.InstanceId,out var used)
                 ?(source,checked(used.Count+1)):(source,1);
@@ -183,6 +185,8 @@ public static class LocalEquipmentEmblemRules
                 throw new InvalidDataException("Equipment emblem source template changed");
             if(!LocalEmblemRules.Matches(types[row.Socket],catalog.EmblemColor(source.Template.TemplateId)))
                 throw new InvalidDataException("Emblem color does not match the equipment socket");
+            if(BinaryPrimitives.ReadInt32LittleEndian(raw.AsSpan(FirstEmblemOffset+row.Socket*4,4))==source.Template.TemplateId)
+                throw new InvalidDataException("This equipment socket already contains the selected emblem");
             BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(FirstEmblemOffset+row.Socket*4,4),checked((int)source.Template.TemplateId));
             uint used=debits.TryGetValue(source.InstanceId,out var prior)?prior.Count+1:1;
             debits[source.InstanceId]=new(source.InstanceId,used,source);
