@@ -98,6 +98,8 @@ public sealed class LocalAbaddonMechanicsExecutor(ILocalAssetsStore store,IComma
                 ||!rules.HpTimes.Any(row=>row.Monster==hp.Monster)||run.Death is not null||run.DungeonCleared
                 ||run.AbaddonClock is not {Stopped:false,Failed:null} current)
                 return Result("Rejected",reason:"HP report lacks its live current-room spawn and configured bonus source");
+            // A queued HP sample must not renew an already overdue watchdog before its tick runs.
+            if(LocalAbaddonMechanicsRules.Due(run,now,_time.TimestampFrequency))return Result("Ignored");
             // The native writer reports only crossings. Exact replay cannot
             // refresh the watchdog; maximum HP is deliberately not invented.
             if(current.Hp.TryGetValue((ushort)hp.Actor,out long prior)&&prior==hp.Hp)return Result("Ignored");

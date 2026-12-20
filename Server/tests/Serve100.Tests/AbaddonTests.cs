@@ -39,11 +39,42 @@ internal static class AbaddonTests
     internal static LocalDungeonCatalog Catalog()=>Prepared.Value;
     internal static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return("110CN B280 Abaddon late HP cannot renew a timed-out room before the tick",()=>LateSample(27000,true));
+        yield return("110CN B280 Abaddon HP during the grace period extends the clock",()=>LateSample(26999,false));
         yield return("110CN B279 Abaddon selected prison enters without a retired prerequisite",()=>PrisonEntry(true,false));
         yield return("110CN B279 Abaddon classic mode still checks the prerequisite",()=>PrisonEntry(false,false));
         yield return("110CN B279 Abaddon qualified classic character keeps the free first prison",()=>PrisonEntry(false,true));
         yield return("Abaddon independent resource qualification warp and native character-list vectors",Resources);
     }
+
+    private sealed class SampleClock(long tick):TimeProvider
+    {
+        public override long TimestampFrequency=>1000;
+        public override long GetTimestamp()=>tick;
+    }
+    private static async Task LateSample(long tick,bool due)
+    {
+        var entry=await EnterPrison(false,true);
+        Check.Equal(LocalDungeonStatus.EntryStarted,entry.Result);
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(entry.Account,entry.Assets!);
+        var room=entry.Run.Room!;
+        var clock=new LocalAbaddonRoomClock(room.X,room.Y,room.MapId,0,0,20000,ImmutableDictionary<ushort,long>.Empty);
+        var run=entry.Run with {Phase=LocalDungeonPhase.Ready,AbaddonClock=clock};
+        Check.Equal(due,LocalAbaddonMechanicsRules.Due(run,tick,1000));
+        ushort actor=LocalDungeonNavigation.ActorBase(run);
+        using var bytes=new MemoryStream();
+        using var writer=new BinaryWriter(bytes);
+        writer.Write((ushort)1);writer.Write((uint)actor);writer.Write(1u);writer.Write(500L);
+        var hp=new LocalAbaddonHpCommand(1,actor,1,500,bytes.ToArray().ToImmutableArray());
+        var executor=new LocalAbaddonMechanicsExecutor(store,new FoundationExecutor(),new SampleClock(tick));
+        var effect=await executor.ExecuteAsync(hp,PrisonContext(entry.Account,entry.Assets!,run),default);
+        var result=(LocalAbaddonMechanicsOutcome)effect.Outcome!;
+        Check.Equal(due?"Ignored":"HpObserved",result.Status);
+        Check.Equal(!due,result.Apply);
+        Check.Equal(due?20000u:60000u,result.Run.AbaddonClock!.Remaining);
+    }
+
 
     private sealed class PrisonRoute(LocalDungeonDefinition definition):ILocalTownRoutes,ILocalDungeonCatalog
     {
