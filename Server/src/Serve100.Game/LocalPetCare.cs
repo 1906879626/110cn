@@ -161,7 +161,8 @@ public static class LocalPetCareRules
             var changed=target with {Pet=pet with {Satiety=filled,SatietyClock=clock with {Baseline=filled,SinceMilliseconds=now}}};
             next=next with {Gameplay=next.Gameplay with {PotionCooldowns=cooldowns,SpecialAssets=next.Gameplay.SpecialAssets with
                 {Items=next.Gameplay.SpecialAssets.Items.Select(x=>x.InstanceId==target.InstanceId?changed:x).ToImmutableArray()}}};
-            planned=LocalAssetsRules.PlanChange(account,before,[new(source.InstanceId,1,source)],[],new(),nextCharacter:next);
+            planned=LocalAssetsRules.PlanChange(account,before,[new(source.InstanceId,1,source)],[],new(),nextCharacter:next,
+                debitTime:DateTimeOffset.FromUnixTimeMilliseconds(now));
         }
         return new(next,planned,now,mode,pause,feed,catalog,townScene,runtimeClocks);
     }
@@ -179,6 +180,21 @@ public static class LocalPetCareRules
 
 public sealed class LocalPetCareExecutor(ILocalAssetsStore store,ILocalPetCareCatalog catalog,ICommandExecutor inner,Func<long>? clock=null):ICommandExecutor
 {
+    private long Now()=>clock?.Invoke()??DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    private sealed class TimedFeed(IPreparedCommandEffect prepared, Func<long> now, long deadline,
+        CommandEffect expired) : IPreparedCommandEffect
+    {
+        public CommandEffect Success=>prepared.Success;
+        public CommandEffect? Commit()
+        {
+            if(now()/1000<deadline)return prepared.Commit();
+            Dispose();
+            return expired;
+        }
+        public void Dispose()=>prepared.Dispose();
+    }
+
     private static ImmutableDictionary<Guid,LocalPetRuntimeClockEntry> ExtractClockEntries(LocalCharacter persisted,LocalCharacter advanced)
     {
         var persistedById=new Dictionary<Guid,(byte Satiety,LocalPetSatietyClock? Clock)>();
@@ -221,7 +237,7 @@ public sealed class LocalPetCareExecutor(ILocalAssetsStore store,ILocalPetCareCa
         try
         {
             var townScene=LocalChannelTownScene.CaptureTown(context,account) is {IsClient110Scene:true} lobby?lobby:null;
-            long now=(clock??(()=>DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()))();var mode=run is {SharedPartyGeneration:var generation}&&generation!=Guid.Empty
+            long now=Now();var mode=run is {SharedPartyGeneration:var generation}&&generation!=Guid.Empty
                 &&!LocalPartyDungeonGuardExecutor.CurrentSharedScene(context.Snapshot,account,run)
                 ?LocalPetClockMode.Paused:LocalPetCareRules.Mode(account,run,townScene);
             LocalPetRuntimeClockState? existingRuntime=null;
@@ -275,6 +291,7 @@ public sealed class LocalPetCareExecutor(ILocalAssetsStore store,ILocalPetCareCa
             if(feed is not null&&context.Snapshot.Get<LocalPotionReplay>() is {} replay&&replay.Scene==scene&&replay.Request==feed
                 &&replay.Revision==assets.Revision&&replay.AccountRevision==assets.AccountRevision)
                 return Failure(LocalPotionStatus.Replay,"Feed already committed; native buff must not run twice");
+            if(feed is not null)now=Now();
             var plan=LocalPetCareRules.Plan(account,assets,catalog,now,mode,sync?.Pause??false,feed,townScene,runtimeClocks);
             var write=await store.PreparePetCareAsync(account,assets,plan,token);
             try
@@ -287,7 +304,18 @@ public sealed class LocalPetCareExecutor(ILocalAssetsStore store,ILocalPetCareCa
                     new LocalPotionOutcome(LocalPotionStatus.Used,next,saved,Apply:true,Replay:new(scene,feed,saved.Revision,saved.AccountRevision)){PetFed=true};
                 var failure=feed is null?new CommandEffect("LocalPetClock",new LocalPetCareOutcome(account,assets,Failed:true)):
                     Failure(LocalPotionStatus.PersistenceFailure,"Commit rolled back");
-                return new("LocalPetCare",Prepared:new LocalDungeonPreparedEffect(write,new("LocalPetCare",outcome),failure));
+                IPreparedCommandEffect prepared=new LocalDungeonPreparedEffect(write,new("LocalPetCare",outcome),failure);
+                if(feed is not null)
+                {
+                    var pet=plan.Character.Gameplay.SpecialAssets.Items.Single(x=>x.Location==3&&x.Slot==26);
+                    var food=LocalItemRules.All(assets).Single(x=>x.Location==7&&x.Slot==feed.Slot);
+                    long deadline=Math.Min(LocalFixedExpirationPolicy.EffectiveDeadline(food)??long.MaxValue,
+                        Math.Min(LocalFixedExpirationPolicy.EffectiveExpiry(pet)??long.MaxValue,
+                            LocalFixedExpirationPolicy.EffectiveResourceExpiration(pet.Template)??long.MaxValue));
+                    if(deadline!=long.MaxValue)prepared=new TimedFeed(prepared,Now,deadline,
+                        Failure(LocalPotionStatus.Rejected,"Pet or feed expired before commit"));
+                }
+                return new("LocalPetCare",Prepared:prepared);
             }
             catch{write.Dispose();throw;}
         }

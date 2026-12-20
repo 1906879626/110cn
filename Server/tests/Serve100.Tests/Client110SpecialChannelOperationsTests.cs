@@ -18,6 +18,10 @@ internal static class Client110SpecialChannelOperationsTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B424 pet expiry after prepare cancels both feed and satiety", () => PreparedFeed(true));
+        yield return ("110CN B424 food deadline at commit rejects feed while the pet is active", () => PreparedFeed(true, true));
+        yield return ("110CN B424 feed prepared and committed before pet expiry debits once", () => PreparedFeed(false));
+        yield return ("110CN B424 feed is usable one millisecond before its own expiry", () => PreparedFeed(false, true));
         yield return ("110CN B155 pet hunger clock keeps running when its fixed deadline is disabled", () => HungerDeadline(true));
         yield return ("110CN B155 pet hunger clock pauses at an active fixed deadline", () => HungerDeadline(false));
         yield return ("110CN B154 feeding stops at the equipped pet deadline", () => FeedDeadline(true));
@@ -923,5 +927,36 @@ internal static class Client110SpecialChannelOperationsTests
         }
         finally { LocalFixedExpirationPolicy.DisableFixedExpirations = previous; }
         return Task.CompletedTask;
+    }
+
+    private static async Task PreparedFeed(bool expired, bool timedFood = false)
+    {
+        var (account, before, catalog) = TimedPet();
+        var feed = new LocalPotionUseCommand(3, LocalItemRules.FirstPetConsumableSlot, 7, 1, 2600900);
+        int deadline = timedFood ? 1899999900 : 1900000000;
+        if (timedFood)
+        {
+            var food = before.Items.Single();
+            var timed = food.Template with { PvfGiftItem = true, ResourceExpiration = deadline };
+            byte[] core = food.Raw119.ToArray();
+            BinaryPrimitives.WriteInt32LittleEndian(core.AsSpan(56), deadline);
+            before = before with { Items = [food with { Template = timed, Raw119 = core.ToImmutableArray(),
+                Attributes = food.Attributes with { ExpiresAt = deadline } }] };
+            catalog = new TestPetCareCatalog(timed);
+        }
+        var store = new MemoryAssetsStore(account, before);
+        long now = deadline * 1000L - 1;
+        var executor = new LocalPetCareExecutor(store, catalog, new FoundationExecutor(), () => now);
+        var context = new CommandContext(account.OwnerGuid, new SessionSnapshot(true, 0, null,
+            ImmutableDictionary<Type, IModuleState>.Empty.Add(typeof(LocalAccountSnapshot), account)
+                .Add(typeof(LocalAssetsSnapshot), before)));
+        var effect = await executor.ExecuteAsync(feed, context, default);
+        using var prepared = effect.Prepared ?? throw new InvalidOperationException("Feed was not prepared");
+        if (expired) now++;
+        var failure = prepared.Commit();
+        Check.Equal(expired, failure is not null);
+        Check.Equal(expired ? 2u : 1u, store.Assets.Items.Single().Count);
+        Check.Equal(expired ? (byte)50 : (byte)70, store.Account.Selected!.Gameplay.SpecialAssets.Items.Single().Pet!.Satiety);
+        if (expired) Check.True(LocalAssetsRules.SameAccountFacts(account, store.Account));
     }
 }
