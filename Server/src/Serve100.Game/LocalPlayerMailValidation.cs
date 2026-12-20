@@ -23,6 +23,8 @@ public static class LocalPlayerMailValidation
             || plan.Recipient.Gameplay.Mailbox.Mails.Length!=recipient.Gameplay.Mailbox.Mails.Length+1
             || mail.Deleted || mail.Read || mail.Saved || mail.GoldClaimed || mail.Attachments.Any(a=>a.Claimed)
             || mail.DeliveryKey!="player:"+plan.Operation.ToString("N") || mail.Sender!=sender.Name
+            || mail.MailId!=LocalMailboxRules.StableId($"mail:{recipient.Id}:{mail.DeliveryKey}") || mail.Title!=string.Empty
+            || mail.Fingerprint!=LocalPlayerMailRules.Fingerprint(sender.Id,recipient.Id,plan.Request,mail.Attachments)
             || mail.Created!=plan.PlannedAt || mail.Gold!=plan.Request.Gold || mail.Body!=plan.Request.Body
             || plan.Fee!=LocalPlayerMailRules.Fee(mail.Gold,mail.Attachments.Length))
             throw new InvalidDataException("Player mail is not one complete append with frozen postage");
@@ -44,7 +46,8 @@ public static class LocalPlayerMailValidation
             var attachment=mail.Attachments[index];
             var escrow=attachment.Asset;
             var input=plan.Request.Attachments[index];
-            if(input is null||input.SourceLocation(true)!=escrow.Location||input.Slot!=escrow.Slot
+            if(attachment.ClaimId!=LocalMailboxRules.StableId($"mail:{recipient.Id}:{mail.DeliveryKey}:attachment:{index}")
+                ||input is null||input.SourceLocation(true)!=escrow.Location||input.Slot!=escrow.Slot
                 ||input.TemplateId!=escrow.Template.TemplateId||input.Count!=escrow.Count)
                 throw new InvalidDataException("Player mail attachment differs from its requested source or quantity");
             if(escrow.Location is not (0 or LocalWeiyangAssetRules.OddInventory or LocalWeiyangAssetRules.CompassInventory))

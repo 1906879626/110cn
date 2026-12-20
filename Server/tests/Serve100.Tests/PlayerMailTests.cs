@@ -11,6 +11,8 @@ internal static partial class PlayerMailTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B434 mail cannot replace delivery identity or the frozen claim identifier",()=>LetterIdentity(true));
+        yield return ("110CN B434 mail preserves stable identifiers when replanning the same split",()=>LetterIdentity(false));
         yield return ("110CN B433 mail cannot rewrite shared savings or mileage along with postage",()=>MailWalletProof(true));
         yield return ("110CN B433 mail preserves nonzero shared balances after a normal gold debit",()=>MailWalletProof(false));
         yield return ("110CN B432 mail debit cannot exceed or replace the requested attachment list",()=>AttachmentProof(true));
@@ -784,6 +786,35 @@ internal static partial class PlayerMailTests
             Check.Equal(before.Gold-205,plan.Assets.Gold);
             Check.Equal(55L,plan.Assets.AccountCargoGold);
             Check.Equal(before.Mileage,plan.Assets.Mileage);
+        }
+        return Task.CompletedTask;
+    }
+    private static Task LetterIdentity(bool altered)
+    {
+        var f=MailSource(LocalPlayerTradeTests.Item(3));
+        var operation=Guid.NewGuid();
+        LocalPlayerMailPlan Plan()=>LocalPlayerMailRules.Plan(f.Account,f.Assets,
+            f.Request with {Attachments=[new(0,121,110,1)]},new Policy(),1770000000,operation);
+        var plan=Plan();
+        var target=plan.Recipient;
+        var letter=target.Gameplay.Mailbox.Mails.Single();
+        void Verify(LocalMail mail)
+        {
+            var profile=target.Gameplay with {Mailbox=target.Gameplay.Mailbox with {Mails=[mail]}};
+            LocalPlayerMailValidation.ValidatePlan(f.Account,f.Assets,plan with {MailId=mail.MailId,Recipient=target with {Gameplay=profile}});
+        }
+        if(altered)
+        {
+            Check.Throws<InvalidDataException>(()=>Verify(letter with {MailId=1234}));
+            Check.Throws<InvalidDataException>(()=>Verify(letter with {Fingerprint=new string('0',64)}));
+            Check.Throws<InvalidDataException>(()=>Verify(letter with {Attachments=[letter.Attachments[0] with {ClaimId=1234}]}));
+        }
+        else
+        {
+            var repeated=Plan().Recipient.Gameplay.Mailbox.Mails.Single();
+            Verify(repeated);
+            Check.Equal(letter.Fingerprint,repeated.Fingerprint);
+            Check.Equal(letter.MailId,repeated.MailId);
         }
         return Task.CompletedTask;
     }

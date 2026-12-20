@@ -298,15 +298,19 @@ public static class LocalPlayerMailRules
         if(recipient.Gameplay.Mailbox.Mails.Count(m=>!m.Deleted)>=100
             || recipient.Gameplay.Mailbox.Mails.Sum(m=>!m.Deleted?Math.Max(1,m.Attachments.Count(a=>!a.Claimed)):0)+Math.Max(1,attachments.Count)>255)
             throw Reject(LocalPlayerMailError.MailboxFull,"Recipient mailbox is full");
-        string fingerprint=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
-            {Sender=sender.Id,Recipient=recipient.Id,send.Gold,send.Body,Attachments=attachments.ToImmutable()})));
-        var letter=new LocalMail(mailId,key,fingerprint,sender.Name,string.Empty,send.Body,send.Gold,checked((uint)now),attachments.ToImmutable());
+        var contents=attachments.ToImmutable();
+        string fingerprint=Fingerprint(sender.Id,recipient.Id,send,contents);
+        var letter=new LocalMail(mailId,key,fingerprint,sender.Name,string.Empty,send.Body,send.Gold,checked((uint)now),contents);
         var mailbox=recipient.Gameplay.Mailbox with {Mails=recipient.Gameplay.Mailbox.Mails.Add(letter)};
         LocalMailboxRules.Validate(mailbox);
         return new(LocalItemRules.WithItems(before,rows) with {Gold=before.Gold-debit},
             sender with {Gameplay=sender.Gameplay with {MailSendQuota=nextQuota}},
             recipient with {Gameplay=recipient.Gameplay with {Mailbox=mailbox}},mailId,fee,send,now,operation);
     }
+    internal static string Fingerprint(ushort sender,ushort recipient,LocalPlayerMailSendCommand send,ImmutableArray<LocalMailAttachment> contents)
+        =>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+            {Sender=sender,Recipient=recipient,send.Gold,send.Body,Attachments=contents})));
+
     // A transferable seal is a resource permission plus a complete saved state;
     // account binding, unidentified affixes and finite trades are independent policies.
     private static bool SealedEquipment(LocalItemAsset row,bool allowFiniteTrade=false)
