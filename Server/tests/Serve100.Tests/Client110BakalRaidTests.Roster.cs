@@ -118,4 +118,19 @@ public static partial class Client110BakalRaidTests
         Check.Equal(changed ? 200u : 140u, party.BuffSlots[1].ExpireUnixSec);
         Check.Equal(changed ? Client110BakalRaidPackets.BuffIdNone : 3u, party.BuffSlots[0].BuffId);
     }
+
+    private static async Task RestartBuff382(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        raid.StartRaid(1000, 3600);
+        var party = raid.Parties[2];
+        party.AddOrRefreshBuff(3, 1080);
+        if (changed) raid.StartRaid(1010, 3600);
+        Check.Equal(changed ? Client110BakalRaidPackets.BuffIdNone : 3u, party.BuffSlots[0].BuffId);
+    }
 }

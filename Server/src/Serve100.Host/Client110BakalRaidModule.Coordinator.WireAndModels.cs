@@ -2070,6 +2070,7 @@ public static partial class Client110BakalRaidModule
                     Parties[i].LastCampTeleportUtcMs = 0;
                     Parties[i].CampRetreatAttempt = Guid.Empty;
                     Parties[i].PalaceEnteredUnixSec = 0;
+                    Array.Fill(Parties[i].BuffSlots, Client110BakalBuffSlot.Empty);
                     Parties[i].UsedReviveCoins = 0;
                     Parties[i].BonusReviveCoins = 0;
                     EnsureValidPartyLeaderSlot((byte)(i + 1));
