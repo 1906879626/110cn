@@ -42,6 +42,12 @@ public static class LocalRubyCurse
             ||receipt.Input!=JsonSerializer.Serialize(input))throw new InvalidDataException("Ruby admission identity changed");
         return input;
     }
+    private static bool ValidNext(uint dungeon,LocalRubyAdvance advance)
+    {
+        if(advance.Last==Ids.Length)return advance.Next==0;
+        return advance.Next==Ids[advance.Last]
+            ||!LocalRubyRoutes.Hidden(dungeon)&&LocalRubyRoutes.Hidden(advance.Next);
+    }
     public static LocalRubyProgress Progress(LocalAssetsSnapshot assets,DateTimeOffset now)
     {
         long week=LocalOculusEntryRules.Periods(now).Week;var floors=new Dictionary<long,HashSet<byte>>();
@@ -66,7 +72,7 @@ public static class LocalRubyCurse
                 ||!LocalDungeonCombatRules.SupportedDeathSource(source)||!result.DungeonCleared||!result.RoomCleared)
                 throw new InvalidDataException("Ruby progress has no matching terminal combat receipt");
             if(input.Advance is {} advance&&(advance.Policy!=LocalRubyRoutes.Policy||advance.First!=input.Floor||advance.Last<input.Floor||advance.Last>60
-                ||advance.Last-input.Floor>3||advance.Boxes.IsDefault||advance.Boxes.Length>2||advance.Next!=0&&!Supported(advance.Next)))
+                ||advance.Last-input.Floor>3||advance.Boxes.IsDefault||advance.Boxes.Length>2||!ValidNext(input.Dungeon,advance)))
                 throw new InvalidDataException("Ruby frozen transition is invalid");
             if(LocalRubyRoutes.Hidden(input.Dungeon))
             {

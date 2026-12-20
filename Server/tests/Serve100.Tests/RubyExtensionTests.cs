@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Immutable;
+using System.Text.Json;
 using Serve100.Game;
 using Serve100.Infrastructure.Resources;
 using Serve100.Protocol;
@@ -44,12 +45,49 @@ internal static class RubyExtensionTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B262 Ruby a frozen link cannot leap from first to tenth floor",()=>RubyNext(9709,false));
+        yield return ("110CN B262 Ruby a valid link continues from the selection entrance",()=>RubyNext(9701,true));
         yield return ("110CN B261 Ruby retired choice rejects treasure queries",()=>RetiredRuby(false));
         yield return ("110CN B261 Ruby retired choice rejects compound queries",()=>RetiredRuby(true));
         yield return ("110CN B261 Ruby initialized level 100 remains eligible",RubyEligible);
         yield return("Ruby treasure native1875 payload and1738 list preserve independent bounds and sentinels",Wire);
         yield return("Ruby composition materials quality and native result list use independent exact vectors",CompoundWire);
     }
+    private static readonly DateTimeOffset RubyTime=new(2026,11,27,12,0,0,TimeSpan.FromHours(8));
+    private static LocalAssetsSnapshot RubyHistory(int count,Func<LocalRubyClear,LocalRubyClear>? change=null)
+    {
+        Guid owner=Guid.NewGuid();
+        long week=LocalOculusEntryRules.Periods(RubyTime).Week;
+        string hash=new('A',64);
+        var rows=ImmutableDictionary.CreateBuilder<string,LocalRewardReceipt>();
+        for(byte floor=1;floor<=count;floor++)
+        {
+            uint id=LocalRubyCurse.Ids[floor-1];Guid run=Guid.NewGuid();
+            var entry=new LocalRubyEntry(LocalRubyCurse.Policy,23,run,9700,id,floor,week,7,hash);
+            string key=LocalRubyCurse.EntryKey(run);
+            rows.Add(key,new(key,JsonSerializer.Serialize(entry),"admitted"){Revision=2*floor-1});
+            string death=$"dungeon-death:{run:N}:0:0:0:402";
+            var source=new LocalDungeonDeathReceiptInput(LocalDungeonCombatRules.Source,LocalDungeonCombatRules.Version,
+                LocalAccountSnapshot.LocalAccount,owner,1,23,run,id,0,0,0,1000,[1000],402,109010704,135,3,true,
+                hash,1m,110,hash,0,1,39,Convert.ToBase64String(new byte[39]));
+            var result=new LocalDungeonDeathReceiptResult(402,0,true,true,[1000],1200,[0,0,0,0]);
+            rows.Add(death,new(death,JsonSerializer.Serialize(source),JsonSerializer.Serialize(result)){Revision=2*floor});
+            var advance=new LocalRubyAdvance(LocalRubyRoutes.Policy,floor,floor,floor==60?0:LocalRubyCurse.Ids[floor],
+                floor%5==0?[LocalRubyTreasure.BoxIds[0]]:[]);
+            var clear=new LocalRubyClear(LocalRubyCurse.Policy,23,run,id,floor,week,hash,death){Advance=advance};
+            key=LocalRubyCurse.ClearKey(entry);
+            rows.Add(key,new(key,JsonSerializer.Serialize(change?.Invoke(clear)??clear),"cleared;special-rewards-disabled"){Revision=2*floor});
+        }
+        return new(owner,1,23,2*count,[]){Receipts=rows.ToImmutable()};
+    }
+    private static Task RubyNext(uint target,bool valid)
+    {
+        var history=RubyHistory(1,clear=>clear with {Advance=clear.Advance! with {Next=target}});
+        if(valid)Check.Equal(target,LocalRubyCurse.Next(history,9700,RubyTime));
+        else Check.Throws<InvalidDataException>(()=>LocalRubyCurse.Next(history,9700,RubyTime));
+        return Task.CompletedTask;
+    }
+
     private static async Task RetiredRuby(bool compound)
     {
         var owner=Guid.NewGuid();
