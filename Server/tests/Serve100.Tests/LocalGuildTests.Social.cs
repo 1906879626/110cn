@@ -21,6 +21,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B455 guild verified member keeps chat claim access", () => PacketMember(false));
         yield return ("110CN B456 guild gift count excludes a stale guild projection", () => PacketAudience(true));
         yield return ("110CN B456 guild gift count reaches a rostered peer", () => PacketAudience(false));
+        yield return ("110CN B457 guild replayed sequence cannot claim next tier", () => SpecSequence(true));
+        yield return ("110CN B457 guild new request may claim another tier", () => SpecSequence(false));
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -115,5 +117,22 @@ internal static partial class LocalGuildTests
         await Social(player, 1297, GiftRequest(), guild);
         Check.Equal(changed ? 0 : 1, peer.Frames.Count(f => f.Opcode == 1256));
         Check.Equal(1, player.Frames.Count(f => f.Opcode == 1256));
+    }
+
+    private static async Task SpecSequence(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var seq = new NativeRequestSequence();
+        var handler = Client110GuildSocialExtModule.Routes(player.Store, null, () => GuildNow).Single(r => r.Key.Opcode == 1299).Value;
+        for (ushort tier = 0; tier < 2; tier++)
+        {
+            ushort id = changed ? (ushort)10 : (ushort)(10 + tier);
+            long position = seq.Observe(id);
+            await handler.HandleAsync(LocalGuildGrowthHostTests.Packet(1299, id, new PacketWriter().U16(tier).Bytes()),
+                player.Context with { NativeRequestPosition = position, NativeRequestIsNew = seq.IsNew }, default);
+        }
+        Check.Equal(changed ? 100u : 300u, player.Store.Read(7, GuildNow, rec => rec.Members[2].GuildCoin));
+        Check.Equal(!changed, player.Store.Read(7, GuildNow, rec => rec.Members[2].ClaimedSpecRewards.Contains(1)));
     }
 }

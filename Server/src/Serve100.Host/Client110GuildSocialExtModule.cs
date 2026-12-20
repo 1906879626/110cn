@@ -795,6 +795,13 @@ public static class Client110GuildSocialExtModule
                 return new("Client110GuildSpecRewardNoGuild");
             }
 
+            if (context.NativeRequestIsNew == false)
+            {
+                await SendAckAsync(context, Client110GuildSocialExtPackets.SpecRewardOpcode, packet.Sequence,
+                    Client110GuildSocialExtPackets.SpecRewardFailed(7), token);
+                return new("Client110GuildSpecRewardStale");
+            }
+
             if (rewardIndex >= GuildSpecTierCount)
             {
                 await SendAckAsync(context, Client110GuildSocialExtPackets.SpecRewardOpcode, packet.Sequence,
