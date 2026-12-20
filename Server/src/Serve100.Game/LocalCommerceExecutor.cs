@@ -600,6 +600,14 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                             throw new InvalidDataException("Fixed cash package cannot accept choices");
                         next=LocalCashPackageRules.Open(account,before,open.Slot,catalog.ResolvePackage(box.Template.TemplateId),openTime);
                     }
+                    if(open.RequestOpcode==510)
+                    {
+                        // Fixed packages can also be resolved by the general gift catalog.
+                        // Include newly filled stacks, without inheriting unrelated bag deadlines.
+                        var prior=LocalItemRules.All(before).ToDictionary(row=>row.InstanceId,row=>row.Count);
+                        itemExpiry=LocalItemRules.All(next).Where(row=>row.InstanceId==Guid.Empty||row.Count>prior.GetValueOrDefault(row.InstanceId))
+                            .Select(LocalFixedExpirationPolicy.EffectiveDeadline).Append(LocalFixedExpirationPolicy.EffectiveDeadline(box)).Min();
+                    }
                     status=LocalCommerceStatus.PackageOpened;
                     if(contractGrant is null)
                         (next,contractGrant)=LocalContractActivation.ActivateNewInventoryContracts(before,next,openTime);

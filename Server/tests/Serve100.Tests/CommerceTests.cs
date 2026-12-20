@@ -17,6 +17,8 @@ internal static partial class CommerceTests
         (id==490709586?"2030-04-14":"2030-12-09")+" 06:00:00`\n";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B450 cash package preserves the original when its earliest reward expires at commit",()=>PackageWindow(true));
+        yield return ("110CN B450 cash package grants every reward when committed just before the cutoff",()=>PackageWindow(false));
         yield return ("110CN B449 mail and direct grants cancel before writing an expired delivery receipt",()=>DeliveryWindow(true));
         yield return ("110CN B449 mail and direct grants preserve their normal delivery before expiry",()=>DeliveryWindow(false));
         yield return ("110CN B430 mail claim rolls back the entire transfer when a pending item expires",()=>MailWindow(-5,0));
@@ -504,6 +506,37 @@ internal static partial class CommerceTests
                 Check.Equal(direct,store.CurrentAssets.Receipts.ContainsKey("direct-reward:grant:window"));
                 Check.Equal(!direct,store.Account.Selected!.Gameplay.Mailbox.DeliveryReceipts.ContainsKey("grant:window"));
             }
+        }
+    }
+    private static async Task PackageWindow(bool expired)
+    {
+        await using var f=await QuestCinematicTests.Fixture.Create("package-window");
+        await f.Position(38,0,100,100);
+        var catalog=FixtureCatalog(cashServices:true);
+        var package=catalog.ResolvePackage(490709749);
+        var now=DateTimeOffset.FromUnixTimeSeconds(1_918_159_198);
+        var grant=LocalGiftBoxRules.Grant(package.Template,1,now);
+        var source=new LocalItemAsset(Guid.NewGuid(),package.Template,1,0,65,grant.Attributes,grant.Raw119,[]);
+        f.Assets=f.Assets with {Items=f.Assets.Items.Add(source)};
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(f.Account,f.Assets);
+        var executor=new LocalCommerceExecutor(store,catalog,new CommerceIntegrationTests.Items(),new FoundationExecutor(),clock:()=>now);
+        var effect=await executor.ExecuteAsync(new LocalCashPackageOpenCommand(17,65),f.Context(),default);
+        using var write=effect.Prepared;
+        Check.True(write is not null);
+        now=now.AddSeconds(expired?2:1);
+        var failure=write!.Commit();
+        if(expired)
+        {
+            Check.True(failure?.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.PersistenceFailure});
+            Check.True(LocalItemRules.SameAssets(f.Assets,store.CurrentAssets));
+        }
+        else
+        {
+            Check.True(failure is null);
+            Check.True(store.CurrentAssets.Items.All(x=>x.InstanceId!=source.InstanceId));
+            foreach(var part in package.Contents)
+                Check.Equal(part.Count,store.CurrentAssets.Items.Single(i=>i.Template.TemplateId==part.Template.TemplateId).Count);
         }
     }
 }
