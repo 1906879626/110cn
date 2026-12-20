@@ -23,6 +23,8 @@ internal static class PetCareTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B423 new pet resource never runs the prior spending clock", () => CommonResource(true));
+        yield return ("110CN B423 same pet resource still spends a full minute", () => CommonResource(false));
         yield return ("110CN B318 pet reconnect preserves the frozen half point without offline gains", () => FrozenFraction(true));
         yield return ("110CN B318 stale spending clock never runs across owners", () => FrozenFraction(false));
         yield return("Pet feed rejects full absent expired locked unknown and mismatched resources without debit",Rejects);
@@ -242,6 +244,25 @@ internal static class PetCareTests
         Check.Equal(account.OwnerGuid, current.Owner);
         Check.Equal(now + 86_400_000, current.SinceMilliseconds);
         Check.Equal(freeze ? 99.5d : 100d, current.Baseline);
+        return Task.CompletedTask;
+    }
+
+    private static Task CommonResource(bool stale)
+    {
+        const long now = 1_750_000_000_000;
+        var (account, _) = AvatarServiceTestSeed.Empty();
+        var row = SpecialAssetsTests.Asset(LocalSpecialItemKind.Pet, id: 100330838);
+        var clock = new LocalPetSatietyClock(account.OwnerGuid, account.Epoch, now, 80,
+            LocalPetClockMode.Spending, 60, 360, 100, stale ? new string('B', 64) : Hash);
+        row = row with { Location = 3, Slot = 26, Pet = row.Pet! with { Satiety = 80, SatietyClock = clock } };
+        var hero = account.Selected!;
+        hero = hero with { Gameplay = hero.Gameplay with { SpecialAssets = new([row]) } };
+        account = account with { Selected = hero, Characters = [hero] };
+        var next = LocalPetCareRules.Advance(account, new Catalog(), now + 60_000, LocalPetClockMode.Spending, false);
+        var pet = next.Gameplay.SpecialAssets.Items.Single().Pet!;
+        Check.Equal(stale ? (byte)80 : (byte)79, pet.Satiety);
+        Check.Equal(stale ? now + 60_000 : now, pet.SatietyClock!.SinceMilliseconds);
+        Check.Equal(Hash, pet.SatietyClock.ResourceHash);
         return Task.CompletedTask;
     }
 }
