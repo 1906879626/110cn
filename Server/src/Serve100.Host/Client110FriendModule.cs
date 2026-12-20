@@ -103,10 +103,21 @@ public sealed class Client110FriendModule(Client110AccountFriendModule? accountF
             long? generation = initial.Get<LocalChannelState>()?.SelectionGeneration;
             if (!AcceptsDeparture())
                 continue;
-            if (peer.TrySendProjection is { } enqueue)
-                enqueue([frame], AcceptsDeparture, static () => {});
-            else
-                await peer.SendAsync(frame, token);
+            try
+            {
+                if (peer.TrySendProjection is { } enqueue)
+                    enqueue([frame], AcceptsDeparture, static () => {});
+                else if (peer.TrySendBatch is { } batch)
+                    batch([frame], AcceptsDeparture);
+                else
+                    await peer.SendAsync(frame, token);
+            }
+            catch (Exception error) when (!token.IsCancellationRequested &&
+                error is IOException or OperationCanceledException or ObjectDisposedException
+                    or System.Net.Sockets.SocketException or System.Threading.Channels.ChannelClosedException)
+            {
+                // A retiring viewer must not suppress departure for the rest of the list.
+            }
 
             bool AcceptsDeparture()
                 => peer.Session.Snapshot is { Active: true } snapshot

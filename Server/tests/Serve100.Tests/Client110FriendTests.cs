@@ -11,6 +11,8 @@ internal static partial class Client110FriendTests
 {
     public static IEnumerable<(string Name, Func<Task> Run)> Cases()
     {
+        yield return ("110CN B370 social two live followers both receive one offline notice", () => DepartureFailure(false));
+        yield return ("110CN B370 social a disconnected follower cannot stop subsequent offline notices", () => DepartureFailure(true));
         yield return ("110CN B369 social repeated add preserves a stable public name without another save", () => FriendRefreshRename(false));
         yield return ("110CN B369 social repeated add refreshes a name changed after the UID read", () => FriendRefreshRename(true));
         yield return ("110CN B368 social accepting a request leaves unrelated friendships in place", () => FriendCollision(false));
@@ -300,6 +302,30 @@ internal static partial class Client110FriendTests
         Check.Equal(name, ReadFriendList(frames.Last().Body).Name);
         Check.Equal(saved, store.Account.Selected!.Gameplay.Client110Friends!.Value.Single());
         Check.Equal(actor.Revision, store.Account.Selected.Revision);
+    }
+
+    private static async Task DepartureFailure(bool closeFirst)
+    {
+        await using var first = new GameSession(16, new SeedExecutor());
+        await using var second = new GameSession(16, new SeedExecutor());
+        var friend = Character(10, "Friend");
+        var source = new LocalAccountSnapshot("cloud:201", Guid.NewGuid(), 1, LocalEntryPhase.TownReady, [friend], friend);
+        var saved = LocalClient110FriendIdentity.From(1, source, friend);
+        async Task Follow(GameSession peer, ushort uid)
+        {
+            var viewer = Character(uid, "Viewer" + uid);
+            viewer = viewer with { Gameplay = viewer.Gameplay with { Client110Friends = [saved] } };
+            await peer.SubmitAsync(new Seed(new LocalAccountSnapshot("cloud:" + uid, peer.Id, 1,
+                LocalEntryPhase.TownReady, [viewer], viewer), new LocalAssetsSnapshot(peer.Id, 1, uid, 1, [])));
+        }
+        await Follow(first, 51);
+        await Follow(second, 52);
+        var left = Context(first, out var a);
+        if (closeFirst) left = left with { SendAsync = (_, _) => throw new IOException("Viewer disconnected") };
+        var right = Context(second, out var b);
+        await Client110FriendModule.PublishDepartureAsync(source, source.OwnerGuid, () => [left, right], default);
+        Check.Equal(closeFirst ? 0 : 1, a.Count);
+        Check.Equal((ushort)1742, b.Single().Opcode);
     }
 
     private static async Task FriendLookupRace(ushort replacementId)
