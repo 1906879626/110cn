@@ -65,4 +65,23 @@ public static partial class Client110BakalRaidTests
         Check.Equal((byte)2, leader.PartyIndex);
         Check.Equal((byte)(changed ? 0 : 1), leader.PartySlot);
     }
+
+    private static async Task ReservedSlot379(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        leader.PartyIndex = 1;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        raid.StartRaid(now, 3600);
+        for (byte n = 0; n < 3; n++) raid.Members.Add(RosterMember((ushort)(1100 + n), 2, n));
+        var held = RosterMember(1110, 2, 3);
+        raid.DisconnectedSlots.Add((held.Account, held.CharacterId), new(held, now + (changed ? 300 : -1)));
+        await a.SendAsync(661, RosterOrder(1, leader.CharacterId, 2), 2);
+        Check.Equal((byte)(changed ? 1 : 2), leader.PartyIndex);
+        Check.Equal((byte)(changed ? 0 : 3), leader.PartySlot);
+    }
 }

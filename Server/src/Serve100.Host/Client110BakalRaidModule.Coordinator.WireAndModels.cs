@@ -2125,6 +2125,10 @@ public static partial class Client110BakalRaidModule
             public BakalMemberRecord? FindMemberByUid(ushort characterId)
                 => Members.FirstOrDefault(m => m.CharacterId == characterId);
 
+            public int ReservedPartySize(byte partyIndex, long now)
+                => CountMembersInParty(partyIndex) + DisconnectedSlots.Values.Count(slot =>
+                    slot.PartyIndex == partyIndex && slot.ExpiresAtUnixSec > now);
+
             public int CountMembersInParty(byte partyIndex)
                 => Members.Count(m => m.PartyIndex == partyIndex);
 

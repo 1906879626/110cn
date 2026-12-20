@@ -1116,7 +1116,7 @@ public static partial class Client110BakalRaidModule
                                     mutated = false;
                                     rejectMessage = "当前或目标小队正在副本作战，暂无法调整编队。";
                                 }
-                                else if (party != 0 && party != oldParty && raid.CountMembersInParty(party) >= MaxPartyMembers)
+                                else if (party != 0 && party != oldParty && raid.ReservedPartySize(party, _clock.GetUtcNow().ToUnixTimeSeconds()) >= MaxPartyMembers)
                                 {
                                     mutated = false;
                                     rejectMessage = "目标小队已满 4 人，请选择其他小队。";
