@@ -57,7 +57,8 @@ public static partial class Client110BakalRaidModule
                     {
                         notRaidLeader = true;
                     }
-                    else if (req.PartySlotRaw <= 2)
+                    else if (req.PartySlotRaw <= 2
+                        && (req.ActionRaw != 0 || req.AreaKeyRaw is >= Client110BakalRaidPackets.MapLocationMin and <= Client110BakalRaidPackets.MapLocationMax))
                     {
                         raid.PartyTargetLocations[req.PartySlotRaw] = req.ActionRaw == 0 ? req.AreaKeyRaw : 0u;
                         n1583 = Client110BakalRaidPackets.LeaderTargetNotice(req.ActionRaw, req.PartySlotRaw, req.AreaKeyRaw);

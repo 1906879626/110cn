@@ -272,4 +272,16 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(1, f.Delivered.Count);
         Check.Equal("bakal_raid_flip", f.Delivered.Single().ContentCode);
     }
+
+    private static async Task TargetBounds(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Raid.PartyTargetLocations[0] = 24;
+        var body = new PacketWriter().U32(0).U32(0).U32(changed ? 55u : 54u).Bytes();
+        int sent = 0;
+        f.Anchor.OnSend = _ => { sent++; return ValueTask.CompletedTask; };
+        await f.Coordinator.HandleLeaderTargetMarkAsync(Request(1634, body), f.Anchor.Context, default);
+        Check.Equal(changed ? 24u : 54u, f.Raid.PartyTargetLocations[0]);
+        Check.Equal(changed ? 0 : 1, sent);
+    }
 }
