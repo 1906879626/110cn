@@ -1,0 +1,39 @@
+using Serve100.Game;
+using Serve100.Host;
+using Serve100.Protocol;
+using Coordinator = Serve100.Host.Client110BakalRaidModule.Client110BakalRaidCoordinator;
+
+namespace Serve100.Tests;
+
+public static partial class Client110BakalRaidTests
+{
+
+    private static async Task<BakalHarness> RosterLeader(Coordinator coordinator, Client110BakalRaidOptions options)
+    {
+        var a = await CreateHarnessAsync(82, 152, 2, options, coordinator);
+        await a.SendAsync(656, BuildC656(8, "Roster"), 1);
+        return a;
+    }
+
+    private static byte[] RosterOrder(uint action, uint uid, uint value)
+        => new PacketWriter(12).U32(action).U32(uid).U32(value).Bytes();
+
+    private static Coordinator.BakalMemberRecord RosterMember(ushort uid, byte team, byte slot)
+        => new(Guid.NewGuid(), $"cloud:{uid}", uid, $"P{uid}", "P"u8.ToArray(), 0, 0, 110, team, slot);
+
+    private static Client110BakalRaidOptions RosterOptions()
+        => new(StrictGates: false, EnableInvaderWaveTimer: false);
+
+    private static async Task MissingMember376(bool changed)
+    {
+        var options = RosterOptions();
+        var coordinator = new Coordinator(options);
+        await using var a = await RosterLeader(coordinator, options);
+        var raid = GetLifecycleRaid(coordinator, a);
+        var leader = raid.Members.Single();
+
+        var reply = await a.SendAsync(661, RosterOrder(0, changed ? 1042u : leader.CharacterId, 2), 2);
+        Check.Equal((byte)(changed ? 0 : 2), leader.PartyIndex);
+        Check.Equal((byte)(changed ? 0 : 1), reply.Single(x => x.Opcode == 661).Body[0]);
+    }
+}

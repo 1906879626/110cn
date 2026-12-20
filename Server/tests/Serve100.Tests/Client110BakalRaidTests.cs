@@ -22,6 +22,8 @@ public static partial class Client110BakalRaidTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B376 MissingMember keeps the leader in reserve", () => MissingMember376(true));
+        yield return ("110CN B376 Explicit leader can join the yellow team", () => MissingMember376(false));
         yield return ("110CN PacketCodec trims Bakal C656/C662/C825/C1634/C1901/C2069~C2088/C2120 padding and skips 13B header",
             CodecTrimsBakalC2SPadding);
         yield return ("110CN Bakal 5 shared raid diffs and 11 exclusive S2C notices match exact wire layouts",

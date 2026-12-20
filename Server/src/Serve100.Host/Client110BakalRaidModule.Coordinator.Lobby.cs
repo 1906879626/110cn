@@ -1077,8 +1077,9 @@ public static partial class Client110BakalRaidModule
                 if (TryFindSessionRaidLocked(context.Session.Id, out var raid)
                     && raid.LeaderSessionId == context.Session.Id)
                 {
-                    var target = raid.Members.FirstOrDefault(m => m.CharacterId == req.MemberUidRaw)
-                        ?? raid.Members.FirstOrDefault(m => m.SessionId == context.Session.Id);
+                    var target = req.MemberUidRaw == 0
+                        ? raid.FindMember(context.Session.Id)
+                        : raid.Members.FirstOrDefault(m => m.CharacterId == req.MemberUidRaw);
 
                     if (target is not null)
                     {
