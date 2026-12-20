@@ -147,6 +147,9 @@ internal static class Client110AccountQuestTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B295 image call retry does not charge twice", () => CallAgain(true, 25000));
+        yield return ("110CN B295 last gold still replays paid call", () => CallAgain(true, 10000));
+        yield return ("110CN B295 different call sequence charges separately", () => CallAgain(false, 25000));
         yield return ("110CN account quest parser recognizes [account quest] and [synchronization account quest]", ParserAndRealPvf);
         yield return ("110CN Host projection merges account cleared quests and hides completed active/available quests", HostProjection);
         yield return ("110CN account quest rules collect legacy completions, clear active peers, and skip cleared growth guides", RulesAndGrowthGuide);
@@ -529,4 +532,40 @@ internal static class Client110AccountQuestTests
         public string Status => "Seeded";
         public ImmutableArray<IModuleState> StateChanges => [Account];
     }
+
+    private static (LocalAccountSnapshot Account, LocalAssetsSnapshot Assets) QuestOwner()
+    {
+        var stats = new LocalEntryTests.SyntheticTemplates().Get(0)!.Stats;
+        var hero = new LocalCharacter(1, 0, "RoleA", 0, 110, 0, 1, stats, 38, 1, 450, 210, 5, 0, new('C', 64))
+        {
+            Gameplay = new([], new(0, 13, 0, 1, 156, 156, 0, 100, 80), LocalQuestState.Empty, true)
+        };
+        var account = new LocalAccountSnapshot("cloud:9103", Guid.NewGuid(), 1, LocalEntryPhase.TownReady, [hero], hero);
+        return (account, new(account.OwnerGuid, 1, 1, 1, []));
+    }
+
+    private static CommandContext QuestContext(LocalAccountSnapshot account, LocalAssetsSnapshot assets)
+        => new(account.OwnerGuid, new(true, 0, null, new IModuleState[] { account, assets }.ToImmutableDictionary(s => s.GetType())));
+
+    private static async Task CallAgain(bool duplicate, long gold)
+    {
+        var (account, assets) = QuestOwner();
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(account, assets with { Gold = gold });
+        var executor = new LocalQuestsExecutor(store, new Catalog([]), new StableProgression(), _ => null, new FoundationExecutor());
+        async Task Call(ushort seq)
+        {
+            var effect = await executor.ExecuteAsync(new LocalImageCommunicationCommand(seq), QuestContext(store.Account, store.CurrentAssets), default);
+            using var write = effect.Prepared;
+            var result = (LocalGameplayOutcome)(write?.Success.Outcome ?? effect.Outcome)!;
+            Check.Equal(LocalGameplayStatus.Accepted, result.Result);
+            Check.True(write?.Commit() is null);
+            Check.Equal(store.CurrentAssets.Gold, result.Assets!.Gold);
+        }
+        await Call(9);
+        await Call(duplicate ? (ushort)9 : (ushort)10);
+        Check.Equal(gold - (duplicate ? 10000 : 20000), store.CurrentAssets.Gold);
+        Check.Equal(duplicate ? 1 : 2, store.CurrentAssets.Receipts.Count);
+    }
+
 }

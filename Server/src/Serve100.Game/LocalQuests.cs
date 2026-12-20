@@ -1632,11 +1632,17 @@ public sealed class LocalQuestsExecutor(ILocalAssetsStore store,ILocalQuestCatal
                 var candidate=commOld?.BelongsTo(commAccount)==true?commOld:null;
                 var before=await store.ReadAssetsAsync(commAccount,candidate,token);
                 token.ThrowIfCancellationRequested();LocalAssetsRules.Validate(before,commAccount);
+                string prefix=$"image-comm:{commAccount.OwnerGuid:N}:{commAccount.Epoch}:{commChar.Id}:";
+                long selection=context.Snapshot.Get<LocalChannelState>()?.SelectionGeneration??0;
+                string input=JsonSerializer.Serialize(new {imageComm.FeeGold,imageComm.Sequence,selection,commChar.Town,commChar.Area,before.AccountRevision});
+                if(before.Receipts.TryGetValue($"{prefix}{before.Revision}:{imageComm.Sequence}",out var paid)
+                    &&paid.Revision==before.Revision&&paid.Input==input&&paid.Result=="paid")
+                    return new("LocalQuests",new LocalGameplayOutcome(LocalGameplayStatus.Accepted,commAccount,before));
                 if(before.Gold<imageComm.FeeGold)
                     return CommResult(LocalGameplayStatus.Rejected,"Not enough gold for image communication",err:2);
-                string commKey=$"image-comm:{commAccount.OwnerGuid:N}:{commAccount.Epoch}:{commChar.Id}:{before.Revision+1}:{imageComm.Sequence}";
+                string commKey=$"{prefix}{before.Revision+1}:{imageComm.Sequence}";
                 var nextAssets=LocalAssetsRules.PlanChange(commAccount,before,[],[],new(Gold:-(long)imageComm.FeeGold),
-                    new(commKey,JsonSerializer.Serialize(new {imageComm.FeeGold,imageComm.Sequence}),"paid"),commChar);
+                    new(commKey,input,"paid"),commChar);
                 var write=await store.PrepareGameplayChangeAsync(commAccount,before,commChar,nextAssets,token);
                 try
                 {
