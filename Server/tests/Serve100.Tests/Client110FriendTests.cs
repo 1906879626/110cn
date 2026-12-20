@@ -11,6 +11,8 @@ internal static partial class Client110FriendTests
 {
     public static IEnumerable<(string Name, Func<Task> Run)> Cases()
     {
+        yield return ("110CN B362 social memo edit still applies after an unrelated group change", () => MemoRace(false));
+        yield return ("110CN B362 social memo edit cannot follow a same second friendship replacement", () => MemoRace(true));
         yield return ("110CN B137 social friend add cannot save two generations of one UID", () => FriendLookupRace(10));
         yield return ("110CN B137 social friend add cannot save two owners of a reused name", () => FriendLookupRace(11));
         yield return ("110CN B137 social friend add still acknowledges the same identity after a revision", () => FriendLookupRace(0));
@@ -108,6 +110,26 @@ internal static partial class Client110FriendTests
         Check.Equal("peer", remote.Friends.Single().Memo);
         Check.Equal(0, notices.Count);
         Check.Bytes(Client110AccountFriendPackets.RejectedAck(21), frames.Single().Body);
+    }
+
+    private static async Task MemoRace(bool replace)
+    {
+        var store = new InMemoryClient110AccountFriendStore();
+        await using var session = new GameSession(16, new SeedExecutor());
+        var login = new LocalAccountSnapshot("cloud:904", session.Id, 1, LocalEntryPhase.Authenticated, [], null);
+        await session.SubmitAsync(new Seed(login, new LocalAssetsSnapshot(session.Id, 1, 0, 0, [])));
+        var writer = new Client110AccountFriendWriter(login, static () => true);
+        var friend = new Client110AccountFriendEntry("cloud:905", "Beta", 1, "initial", 1200) { FriendshipId = Guid.NewGuid() };
+        await store.MutateSingleAsync(writer, a => a with { Friends = [friend] }, default);
+        var live = replace ? friend with { FriendshipId = Guid.NewGuid() } : friend with { GroupIndex = 2 };
+        var delayed = new Client110ActiveEventsFixTests.AfterRequestRead(store, () => Task.CompletedTask,
+            () => store.MutateSingleAsync(writer, a => a with { Friends = [live] }, default));
+        var sender = Context(session, out var frames);
+        var handler = new Client110AccountFriendModule(delayed).Routes().Single(r => r.Key.Opcode == 1435).Value;
+        await handler.HandleAsync(Packet(1435, new PacketWriter().Block("beta"u8).Block("new"u8).U8(4).Bytes()), sender, default);
+        var saved = (await store.ReadAsync(login.Account, default)).Friends.Single();
+        Check.Equal(replace ? live : live with { Memo = "new", GroupIndex = 4 }, saved);
+        Check.Equal(replace ? (byte)0 : (byte)1, frames.Single().Body[0]);
     }
 
     private static async Task FriendLookupRace(ushort replacementId)

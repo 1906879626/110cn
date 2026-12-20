@@ -268,6 +268,11 @@ public static class Client110AccountFriendRules
         return (nextAccepter, nextRequester, 0);
     }
 
+    public static bool SameFriendship(Client110AccountFriendEntry expected, Client110AccountFriendEntry current)
+        => current.TargetAccount == expected.TargetAccount && current.FriendshipId == expected.FriendshipId
+            && (current.FriendshipId != Guid.Empty || current.LastSeenUnix == expected.LastSeenUnix
+                && current.AdventureName == expected.AdventureName);
+
     public static (Client110AccountFriendState Actor, Client110AccountFriendState Peer, ushort ErrorCode) Delete(
         Client110AccountFriendState actorState,
         Client110AccountFriendState peerState,
@@ -279,9 +284,7 @@ public static class Client110AccountFriendRules
         var other = peerState.Friends.FirstOrDefault(f => f.TargetAccount == actorAccount);
         // Memo and group edits don't replace the relationship. A missing reverse
         // row may still be cleaned up locally, but never delete a different pair.
-        if (current is null || current.FriendshipId != expected.FriendshipId
-            || (current.FriendshipId == Guid.Empty && (current.LastSeenUnix != expected.LastSeenUnix
-                || current.AdventureName != expected.AdventureName))
+        if (current is null || !SameFriendship(expected, current)
             || (other is not null && other.FriendshipId != current.FriendshipId))
             return (actorState, peerState, 21);
         var nextActor = actorState with

@@ -476,8 +476,18 @@ public sealed class Client110AccountFriendModule(
             context = BindReplies(context, account);
 
             ushort err = 0;
+            var observed = await module.store.ReadAsync(account.Account, token);
+            var expected = observed.Friends.FirstOrDefault(f =>
+                string.Equals(f.AdventureName, req.TargetAdventureName, StringComparison.OrdinalIgnoreCase));
             var committed = await module.store.MutateSingleAsync(Writer(context, account), state =>
             {
+                var current = state.Friends.FirstOrDefault(f =>
+                    string.Equals(f.AdventureName, req.TargetAdventureName, StringComparison.OrdinalIgnoreCase));
+                if (expected is null || current is null || !Client110AccountFriendRules.SameFriendship(expected, current))
+                {
+                    err = 21;
+                    return state;
+                }
                 var (next, e) = Client110AccountFriendRules.UpdateFriendInfo(state, req.TargetAdventureName, req.Memo, req.GroupIndex);
                 err = e;
                 return next;
