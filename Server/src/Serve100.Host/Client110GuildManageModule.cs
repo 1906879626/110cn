@@ -157,7 +157,8 @@ public static class Client110GuildManageModule
                     channelNo: channelNo,
                     serverId: serverId),
                 sequence);
-            await BroadcastToGuildPeersAsync(context, membership.Id, [loginNotice], includeSelf: false, token);
+            await BroadcastToGuildPeersAsync(context, membership.Id, [loginNotice], includeSelf: false, token,
+                () => Client110GuildRuntimeBridge.SameMember(snapshot, context.Session));
         }
 
         // 回放历史公会聊天 N2081（最多 20 条）
@@ -893,7 +894,7 @@ public static class Client110GuildManageModule
     }
 
     internal static ValueTask SendMemberFramesAsync(RouteContext peer, uint guildId, IReadOnlyList<byte[]> frames,
-        CancellationToken token, SessionSnapshot initial, byte? grade = null)
+        CancellationToken token, SessionSnapshot initial, byte? grade = null, Func<bool>? stillRelevant = null)
     {
         if (initial.Get<LocalAccountSnapshot>() is not { Selected: { } actor } original
             || actor.Gameplay.Guild?.Id != guildId || !initial.Active || !LocalEntryRules.Owns(original, peer.Session.Id))
@@ -903,7 +904,8 @@ public static class Client110GuildManageModule
         return LocalSocialDelivery.SendFramesAsync(peer, frames, token, TimeSpan.FromSeconds(5), current =>
             current.Get<LocalAccountSnapshot>() is { Selected.Gameplay.Guild: { } guild } account
             && LocalEntryRules.Owns(account, peer.Session.Id) && identity.Matches(account, current)
-            && guild.Id == guildId && (grade is null || guild.Grade == grade));
+            && guild.Id == guildId && (grade is null || guild.Grade == grade)
+            && (stillRelevant is null || stillRelevant()));
     }
 
     private static async ValueTask BroadcastToGuildPeersAsync(
@@ -911,7 +913,8 @@ public static class Client110GuildManageModule
         uint guildId,
         IReadOnlyList<byte[]> frames,
         bool includeSelf,
-        CancellationToken token)
+        CancellationToken token,
+        Func<bool>? stillRelevant = null)
     {
         if (frames.Count == 0)
             return;
@@ -919,7 +922,8 @@ public static class Client110GuildManageModule
         foreach (var (peer, _) in CollectOnlineGuildPeers(context, guildId, includeSelf))
         {
             await SendMemberFramesAsync(peer, guildId, frames,
-                ReferenceEquals(peer.Session, context.Session) ? token : CancellationToken.None, peer.Session.Snapshot);
+                ReferenceEquals(peer.Session, context.Session) ? token : CancellationToken.None, peer.Session.Snapshot,
+                stillRelevant: stillRelevant);
         }
     }
 

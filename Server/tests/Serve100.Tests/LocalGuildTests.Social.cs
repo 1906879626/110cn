@@ -41,6 +41,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B465 guild reward details continue across a normal save", () => RewardFrames(false));
         yield return ("110CN B466 guild late attendance cannot occupy the new day", () => LateAttendance(true));
         yield return ("110CN B466 guild same day attendance is credited once", () => LateAttendance(false));
+        yield return ("110CN B467 guild queued login expires after returning to character list", () => QueuedLogin(true));
+        yield return ("110CN B467 guild queued login survives ordinary movement", () => QueuedLogin(false));
     }
 
     private static void ChangeAfterFirstFrame(GuildClient player, bool switchActor)
@@ -280,5 +282,21 @@ internal static partial class LocalGuildTests
         Check.Equal(Client110GuildRules.CurrentDayKey(today), saved.Members[2].TodayAttendanceDay);
         Check.Equal(1, saved.MileageHistory.Count);
         Check.Equal(today.ToUnixTimeSeconds(), saved.MileageHistory.Single().Timestamp);
+    }
+
+    private static async Task QueuedLogin(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        await using var peer = new GuildClient();
+        await SelectPeer(peer);
+        var guards = new List<Func<bool>>();
+        peer.Context = peer.Context with { TrySendProjection = (_, guard, _) => { guards.Add(guard); return true; } };
+        player.Context = player.Context with { OnlinePeers = () => [peer.Context] };
+        await Client110GuildManageModule.ProjectTownEntryAsync(player.Context, null, player.Store, 1, default, GuildNow);
+        Check.True(guards.Single()());
+        await player.Select(changed ? player.Account with { Phase = LocalEntryPhase.CharacterList, Selected = null }
+            : player.Account with { Selected = player.Account.Selected! with { X = 99 } });
+        Check.Equal(!changed, guards.Single()());
     }
 }
