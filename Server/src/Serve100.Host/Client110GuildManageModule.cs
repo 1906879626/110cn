@@ -302,7 +302,7 @@ public static class Client110GuildManageModule
             // C754 推荐公会允许无公会玩家查询
             if (packet.Opcode == Client110GuildManagePackets.RecommendGuildListOpcode)
             {
-                return await HandleRecommendGuildListAsync(packet, context, now, token);
+                return await HandleRecommendGuildListAsync(packet, context, account, now, token);
             }
 
             if (actor.Gameplay.Guild is not { } membership || membership.Id == 0)
@@ -654,15 +654,20 @@ public static class Client110GuildManageModule
         private async ValueTask<RouteResult> HandleRecommendGuildListAsync(
             WirePacket packet,
             RouteContext context,
+            LocalAccountSnapshot account,
             DateTimeOffset now,
             CancellationToken token)
         {
             Client110GuildManagePackets.ReadRecommendGuildList(packet.Body);
 
+            var existing = guilds is ILocalGuildPanelStore panel
+                ? await Client110GuildSocialExtModule.ReadExistingGuildIdsSafeAsync(panel, account, token)
+                : null;
             var entries = extStore.ReadAll(now, allGuilds =>
             {
                 return allGuilds.Values
-                    .Where(rec => rec.GuildId != 0 && !string.IsNullOrWhiteSpace(ResolveGuildDisplayName(rec)))
+                    .Where(rec => rec.GuildId != 0 && (existing is null || existing.Contains(rec.GuildId))
+                        && !string.IsNullOrWhiteSpace(ResolveGuildDisplayName(rec)))
                     .OrderByDescending(rec => rec.CachedMemberCount)
                     .ThenByDescending(rec => rec.Experience)
                     .ThenBy(rec => rec.GuildId)

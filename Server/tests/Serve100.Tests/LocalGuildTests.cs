@@ -78,6 +78,8 @@ internal static class LocalGuildTests
         yield return("110CN B249 guild ranking retains the last guild on page ten",()=>DirectoryRank(300));
         yield return("110CN B250 guild my rank skips disbanded high scorers",()=>JoinedRank(false));
         yield return("110CN B250 guild my rank keeps active high scorers",()=>JoinedRank(true));
+        yield return("110CN B251 guild recommendations omit a deleted guild before taking top rows",()=>Recommendations(false));
+        yield return("110CN B251 guild recommendations retain an existing guild",()=>Recommendations(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -574,6 +576,18 @@ internal static class LocalGuildTests
         player.Store.Mutate(8, GuildNow, rec => rec.Experience = 50000);
         await WithRoster(player, store, 1498, [0, 0]);
         Check.Equal(active ? 2u : 1u, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Single().Body.AsSpan(1)));
+    }
+
+    private static async Task Recommendations(bool active)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var store = new SelectedGuildStore(player.Guild, directory: active ? [7, 8] : [7]);
+        player.Store.Mutate(7, GuildNow, rec => rec.CachedName = "Alpha");
+        player.Store.Mutate(8, GuildNow, rec => rec.CachedName = "Beta");
+        var handler = Client110GuildManageModule.Routes(player.Store, store, () => GuildNow).Single(r => r.Key.Opcode == 754).Value;
+        await handler.HandleAsync(LocalGuildGrowthHostTests.Packet(754, 11, []), player.Context, default);
+        Check.Equal(active ? 2 : 1, (int)player.Frames.Single().Body[1]);
     }
 
     private static Task Registration()
