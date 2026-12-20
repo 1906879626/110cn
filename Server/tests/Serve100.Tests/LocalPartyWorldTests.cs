@@ -7,6 +7,9 @@ internal static class LocalPartyWorldTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B352 party funding checks a regular title edit", () => FundingBeneficiary("rename"));
+        yield return ("110CN B352 party funding checks automatic succession", () => FundingBeneficiary("succession"));
+        yield return ("110CN B352 party funding checks a different beneficiary", () => FundingBeneficiary("transfer"));
         yield return ("110CN B351 party applications survive a stable leadership edit", () => LeadershipChange(2,false));
         yield return ("110CN B351 party application requires uninterrupted leadership", () => LeadershipChange(2,true));
         yield return ("110CN B351 party expulsion requires uninterrupted leadership", () => LeadershipChange(1,true));
@@ -59,6 +62,24 @@ internal static class LocalPartyWorldTests
         Check.Equal(!handoff,result.Accepted);
         Check.True(ReferenceEquals(latest,world.For(a.Identity)));
         Check.Equal(!handoff,world.InvitationFor(a.Session) is not null);
+    }
+
+    private static async Task FundingBeneficiary(string change)
+    {
+        await using var world=new LocalPartyWorld();await using var leader=await Player.Ready(1);
+        await using var payer=await Player.Ready(2);await using var alternate=await Player.Ready(3);
+        await Join(world,leader,payer);
+        var original=await Join(world,leader,alternate);
+        world.SetWeiyangFunding(original.Generation,payer.Session.Id,500);
+        Check.Equal(500,world.SnapshotWeiyangFunding(original.Generation)[payer.Session.Id]);
+        var changed=change switch
+        {
+            "transfer"=>await world.TransferLeaderAsync(leader.Identity,original,original.Members[2]),
+            "succession"=>await world.LeaveAsync(leader.Identity),
+            _=>await world.SetAsync(leader.Identity,original.Settings with {TitleBytes=[65]})
+        };
+        Check.True(changed.Accepted);
+        Check.Equal(change=="rename"?500:0,world.SnapshotWeiyangFunding(original.Generation).GetValueOrDefault(payer.Session.Id));
     }
 
     private static async Task ScopeUnion()
