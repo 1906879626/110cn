@@ -114,4 +114,15 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(!changed, completion.CardsDone.Contains(f.Anchor.Context.Session.Id));
         Check.Equal(changed, completion.PendingSessions.Contains(f.Anchor.Context.Session.Id));
     }
+
+    private static async Task CardRound(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync(ending: true);
+        var original = PendingCard(f);
+        if (changed) f.Anchor.OnSend = _ => { PendingCard(f); return ValueTask.CompletedTask; };
+        var result = await ConfirmCards(f);
+        Check.Equal(changed ? "Client110BakalCardCompletionIgnored" : "Client110BakalCardCompletionRecorded", result.Outcome);
+        Check.Equal(changed, f.Raid.CardCompletion!.PendingSessions.Contains(f.Anchor.Context.Session.Id));
+        Check.Equal(!changed, original.CardsDone.Contains(f.Anchor.Context.Session.Id));
+    }
 }

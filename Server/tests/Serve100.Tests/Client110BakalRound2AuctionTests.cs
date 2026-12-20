@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B482 Bakal old card ACK cannot advance a replacement round", () => CardRound(true));
+        yield return ("110CN B482 Bakal unchanged card round releases the original wait", () => CardRound(false));
         yield return ("110CN B481 Bakal card receipt expires across an ACK wait", () => CardOwner(true));
         yield return ("110CN B481 Bakal card receipt advances the intended player", () => CardOwner(false));
         yield return ("110CN B480 Bakal initial bidding roster retains held character", () => HeldAuctionRoster(true));

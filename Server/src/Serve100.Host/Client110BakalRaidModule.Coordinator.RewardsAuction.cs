@@ -47,6 +47,7 @@ public static partial class Client110BakalRaidModule
         {
             uint wireRaidId = 0;
             LocalCommerceOwnerScope? owner = null;
+            BakalCardCompletion? expected = null;
             lock (_gate)
             {
                 if (_options.EventDrivenEndingEnabled && request.SlotRaw == 0
@@ -58,6 +59,7 @@ public static partial class Client110BakalRaidModule
                     && CurrentRaidOwner(raid, context) is { } selection)
                 {
                     owner = selection;
+                    expected = completion;
                     wireRaidId = raid.WireRaidId;
                 }
             }
@@ -67,7 +69,8 @@ public static partial class Client110BakalRaidModule
             {
                 if (wireRaidId != 0 && _raidsByWireId.TryGetValue(wireRaidId, out var raid))
                 {
-                    if (CurrentRaidOwner(raid, context) == owner
+                    if (ReferenceEquals(raid.CardCompletion, expected)
+                        && CurrentRaidOwner(raid, context) == owner
                         && raid.CardCompletion is { CardsStarted: true } completion
                         && (completion.CardRecipients.Contains(context.Session.Id) || completion.CardsSending.Contains(context.Session.Id))
                         && completion.PendingSessions.Remove(context.Session.Id))
