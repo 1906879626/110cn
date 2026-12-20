@@ -18,6 +18,8 @@ public static class Client110EquipmentCraftTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B404 portable enchant leaves a card with independent detail untouched", () => PortableCard(true));
+        yield return ("110CN B404 portable enchant preserves the upgraded card stage", () => PortableCard(false));
         yield return ("110CN B403 portable enchant cannot spend a device outside its job mask", () => PortableDevice(true, false));
         yield return ("110CN B403 portable enchant refuses device data it cannot interpret", () => PortableDevice(false, true));
         yield return ("110CN B403 portable enchant keeps the traded device remainder", () => PortableDevice(false, false));
@@ -1342,5 +1344,15 @@ public static class Client110EquipmentCraftTests
             Raw119 = opaque ? x.Raw119.SetItem(78, 9) : x.Raw119
         });
         return VerifyPortable(account, before, request, !excluded && !opaque);
+    }
+
+    private static Task PortableCard(bool detail)
+    {
+        var (account, before, request) = PortableInputs(cardChange: x => x with
+        {
+            Attributes = x.Attributes with { EnchantUpgradeCount = 1 },
+            Raw119 = x.Raw119.SetItem(18, 1), Detail = detail ? [1] : []
+        });
+        return VerifyPortable(account, before, request, !detail);
     }
 }

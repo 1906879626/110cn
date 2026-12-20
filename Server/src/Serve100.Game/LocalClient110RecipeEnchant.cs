@@ -82,6 +82,8 @@ public sealed class LocalClient110RecipeEnchantExecutor(ILocalAssetsStore store,
                 || equipment.ResourceHash != target.Template.ResourceHash || equipment.TargetEquipmentSlot != target.Template.WornSlot)
             || enchant.CardTemplateId != card.Template.TemplateId || equipment.TemplateId != target.Template.TemplateId
             || card.Raw119[18] != stage || !enchant.UpgradeLevels.Contains(stage)
+            || !LocalItemRules.OrdinaryUsable(card with { Attributes = card.Attributes with { EnchantUpgradeCount = 0 },
+                Raw119 = card.Raw119.SetItem(18, 0) })
             || !enchant.EquipmentTypes.Contains(equipment.EquipmentType, StringComparer.OrdinalIgnoreCase)
             || !enchant.TargetRarities.IsEmpty && !enchant.TargetRarities.Contains(equipment.Rarity)
             || !enchant.TargetTemplateIds.IsEmpty && !enchant.TargetTemplateIds.Contains(equipment.TemplateId)
