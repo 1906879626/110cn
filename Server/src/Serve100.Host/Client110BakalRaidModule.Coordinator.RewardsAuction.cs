@@ -248,10 +248,13 @@ public static partial class Client110BakalRaidModule
                 if (TryFindSessionRaidLocked(context.Session.Id, out var raid)
                     && raid.Auction is { Closed: false, InBreak: false } auction
                     && raid.FindMember(context.Session.Id) is { } bidder
-                    && AuctionOwner(context, bidder) is not null)
+                    && AuctionOwner(context, bidder) is { } owner
+                    && context.Session.Snapshot is { Active: true } snapshot
+                    && snapshot.Get<LocalAccountSnapshot>() is { } account
+                    && owner.Matches(account, snapshot.Get<LocalChannelState>())
+                    && snapshot.Get<LocalAssetsSnapshot>() is { } bidderAssets && bidderAssets.Current(account))
                 {
-                    insufficientGold = context.Session.Snapshot.Get<LocalAssetsSnapshot>() is { } bidderAssets
-                        && bidderAssets.Gold < req.Price;
+                    insufficientGold = bidderAssets.Gold < req.Price;
                     if (!IsRewardEligible(bidder))
                     {
                         notEligibleForBidding = true;

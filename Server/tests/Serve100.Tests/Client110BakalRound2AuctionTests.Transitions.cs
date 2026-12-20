@@ -1,0 +1,34 @@
+using System.Reflection;
+using Serve100.Game;
+using Serve100.Host;
+using Serve100.Protocol;
+using Coord = Serve100.Host.Client110BakalRaidModule.Client110BakalRaidCoordinator;
+using Packets = Serve100.Protocol.Client110BakalRaidPackets;
+
+namespace Serve100.Tests;
+
+public static partial class Client110BakalRound2AuctionTests
+{
+    private static WirePacket Request(ushort opcode, byte[] body)
+        => new(TransportKind.Game, PacketDirection.ClientToServer, 1, opcode, 7, false, body, []);
+
+    private static async ValueTask SwitchCharacter(Player player)
+    {
+        var session = player.Context.Session;
+        var account = session.Snapshot.Get<LocalAccountSnapshot>()!;
+        var other = account.Selected! with { Id = 2001 };
+        await session.SubmitAsync(new Seed(account with { Selected = other, Characters = [other] }));
+    }
+
+    private static async Task AuctionWallet(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var lot = f.Clear().CurrentLot!;
+        var session = f.Anchor.Context.Session;
+        var wallet = session.Snapshot.Get<LocalAssetsSnapshot>()!;
+        if (changed) await session.SubmitAsync(new Seed(wallet with { Epoch = wallet.Epoch + 1 }));
+        var outcome = await f.Bid(f.Anchor, 0, lot.StartPrice);
+        Check.Equal(changed ? "Client110BakalBidRejected" : "Client110BakalBidAccepted", outcome.Outcome);
+        Check.Equal(changed ? 0u : lot.StartPrice, lot.HighestPrice);
+    }
+}

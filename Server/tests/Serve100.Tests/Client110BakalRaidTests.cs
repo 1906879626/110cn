@@ -598,6 +598,10 @@ public static partial class Client110BakalRaidTests
         frames = await harness.SendAsync(652, [0, 0], seq: 12);
         Check.True(frames.Any(f => f.Class == 1 && f.Opcode == 652 && f.Body[0] == 1));
 
+        var bidder = harness.Context.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+        var wallet = new LocalAssetsSnapshot(bidder.OwnerGuid, bidder.Epoch, bidder.Selected!.Id, bidder.Selected.Revision, [])
+            { Gold = 500_000 };
+        await harness.Context.Session.SubmitAsync(new SeedStateCommand(wallet));
         frames = await harness.SendAsync(1901, new PacketWriter(5).U8(0).U32(200_000u).Bytes(), seq: 13);
         Check.True(frames.Any(f => f.Class == 1 && f.Opcode == 1901 && f.Body[0] == 1));
 

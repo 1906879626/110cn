@@ -8,10 +8,12 @@ using Coord = Serve100.Host.Client110BakalRaidModule.Client110BakalRaidCoordinat
 
 namespace Serve100.Tests;
 
-public static class Client110BakalRound2AuctionTests
+public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B476 Bakal stale wallet cannot raise the price", () => AuctionWallet(true));
+        yield return ("110CN B476 Bakal current wallet can start bidding", () => AuctionWallet(false));
         yield return ("110CN B15 raid old Bakal slot cannot bid as another selected character", StaleBidder);
         yield return ("110CN B15 raid Bakal bid fanout skips a peer leaving during bidder ACK", () => BidAudienceChanged(false));
         yield return ("110CN B15 raid Bakal bid fanout skips same-character reselection during ACK", () => BidAudienceChanged(true));
