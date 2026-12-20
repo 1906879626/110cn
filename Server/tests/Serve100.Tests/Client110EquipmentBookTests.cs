@@ -16,6 +16,8 @@ public static class Client110EquipmentBookTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B236 fusion cannot consume a donor carrying another film", () => FusionDonorFilm(true));
+        yield return ("110CN B236 fusion transfers all three options from a plain Bakal donor", () => FusionDonorFilm(false));
         yield return ("110CN B235 fusion exchange skips an unopened bag row", () => FusionExchangeSource(0));
         yield return ("110CN B235 fusion exchange debits once after bag expansion", () => FusionExchangeSource(8));
         yield return ("110CN B234 carving cannot erase an enchantment with an empty selected field", () => CarvingSelection(true));
@@ -1297,6 +1299,30 @@ public static class Client110EquipmentBookTests
             var result = Plan().Assets;
             Check.Equal(100301599u, result.Items.Single(row => row.InstanceId == source.InstanceId).Template.TemplateId);
             Check.Equal(24u, result.Items.Single(row => row.Slot == 121).Count);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task FusionDonorFilm(bool nested)
+    {
+        var target = MakeEquip(101001101, 0, 10, LocalItemKind.Weapon, 12, 110);
+        var donor = MakeEquip(101001067, 0, 9, LocalItemKind.Weapon, 12, 105,
+            fusion: nested ? new LocalAmalgamationState(101001068) { Group = 7 } : null,
+            bakalOpt0: 15, bakalOpt1: 42, bakalOpt2: 120);
+        var account = ReadyAccount();
+        var before = MakeAssets(account, 0, target, donor);
+        LocalAssetsRules.Validate(before, account);
+        var catalog = new FakeGrowthCatalog();
+        catalog.FusionSources.Add(101001067);
+        catalog.FusionRecipes[101001067] = new(7, 101001067, 105, 110, [4, 6], false, true, false, 0, [], 0, []);
+        var request = new LocalClient110FusionCommand(1, 10, 101001101, 0, 9, 101001067, 0, -1, 0);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, catalog, 1_700_000_000, 1);
+        if (nested) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var changed = LocalItemRules.All(Plan().Assets).Single();
+            Check.True(changed.InstanceId == target.InstanceId && changed.Attributes.Amalgamation?.SourceTemplateId == 101001067);
+            Check.Bytes([15, 42, 120], changed.Raw119.AsSpan(0x72, 3).ToArray());
         }
         return Task.CompletedTask;
     }
