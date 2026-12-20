@@ -1234,8 +1234,10 @@ public static class Client110GuildSocialExtModule
                 var dir = await panelStore.ReadGuildDirectoryAsync(account, new LocalGuildSearch(2, "", 0, (byte)page), token);
                 foreach (var entry in dir.Guilds)
                     ids.Add(entry.Id);
-                if (dir.Guilds.Length < LocalGuildSearch.PageSize || ids.Count >= dir.Total)
+                if (ids.Count == dir.Total)
                     return ids;
+                if (dir.Guilds.Length < LocalGuildSearch.PageSize || ids.Count > dir.Total)
+                    return null; // A concurrent directory change can leave a gap between pages.
             }
             // A partial directory is not proof of disbandment.
             return null;

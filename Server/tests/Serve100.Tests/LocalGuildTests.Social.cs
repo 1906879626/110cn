@@ -35,6 +35,8 @@ internal static partial class LocalGuildTests
         yield return ("110CN B462 guild current participants count on the leaderboard", () => RankSize(false));
         yield return ("110CN B463 guild ranking compares scores before rounding for display", () => RankScore(true));
         yield return ("110CN B463 guild clearly distinct scores keep their order", () => RankScore(false));
+        yield return ("110CN B464 guild overlapping directory pages do not imply disbandment", () => RankDirectory(true));
+        yield return ("110CN B464 guild complete directory excludes missing guilds", () => RankDirectory(false));
     }
 
     private static async Task PacketIdAdvance(bool changed)
@@ -222,5 +224,17 @@ internal static partial class LocalGuildTests
         var ack = player.Frames.Single().Body;
         Check.Equal(7u, BinaryPrimitives.ReadUInt32LittleEndian(ack.AsSpan(6)));
         Check.Equal(1000001f, BinaryPrimitives.ReadSingleLittleEndian(ack.AsSpan(14)));
+    }
+
+    private static async Task RankDirectory(bool changed)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        var ids = Enumerable.Range(1, LocalGuildSearch.PageSize).Select(i => (uint)i)
+            .Append(changed ? 1u : 77u).ToArray();
+        var store = new SelectedGuildStore(player.Guild, directory: ids);
+        player.Store.Mutate(99, GuildNow, rec => rec.Experience = 50000);
+        await WithRoster(player, store, 1499, [0, 0, 1, 0]);
+        Check.Equal(changed ? 99u : 7u, BinaryPrimitives.ReadUInt32LittleEndian(player.Frames.Single().Body.AsSpan(6)));
     }
 }
