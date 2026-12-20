@@ -214,12 +214,13 @@ public static partial class LocalAssetsRules
         bool LockBlocks(LocalItemAsset row) => row.Attributes.Locked && !(request.Client110WearMove
             && (request.SourceList, request.DestinationList) is (0,3) or (3,0)
             && row.Template.Kind is LocalItemKind.Equipment or LocalItemKind.Weapon && row.Count == 1);
-        bool Expired(LocalItemAsset item)=>LocalFixedExpirationPolicy.IsExpired(item,now);
+        bool ExpiryBlocks(LocalItemAsset item,byte destinationList)
+            =>!(item.Location==3 && destinationList==0) && LocalFixedExpirationPolicy.IsExpired(item,now);
         bool stackingIntoLockedTarget=request.Count>0&&source is not null&&!source.Attributes.Locked&&target is not null
             &&LocalItemRules.CanReceiveStack(target,source)&&target.Count<target.Template.StackLimit;
-        if(source is not null && (LockBlocks(source) || Expired(source) && request.DestinationList==3))
+        if(source is not null && (LockBlocks(source) || ExpiryBlocks(source,request.DestinationList)))
             throw new InvalidDataException("Move source is locked or expired");
-        if(target is not null && (!stackingIntoLockedTarget && LockBlocks(target) || Expired(target) && request.SourceList==3))
+        if(target is not null && (!stackingIntoLockedTarget && LockBlocks(target) || ExpiryBlocks(target,request.SourceList)))
             throw new InvalidDataException("Move source is locked or expired");
         bool PermittedWearer(LocalItemTemplate template)
         {

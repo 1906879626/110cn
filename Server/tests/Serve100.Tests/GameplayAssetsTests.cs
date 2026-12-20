@@ -11,6 +11,8 @@ internal static partial class GameplayAssetsTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B223 cargo refuses expired deposits withdrawals and reverse swaps", ()=>CargoDeadline(true));
+        yield return ("110CN B223 cargo preserves a valid time-limited stack when moving to storage", ()=>CargoDeadline(false));
         yield return ("110CN B221 cargo extended vault expires daily stacks at the recorded cutoff", ()=>ExtendedCargoExpiry(true));
         yield return ("110CN B221 cargo extended vault retains the complete stack before its cutoff", ()=>ExtendedCargoExpiry(false));
         yield return("Gameplay weekly expiry preserves original deadline and rejects unknown resources or inconsistent core",WeeklyExpiry);
@@ -229,6 +231,28 @@ internal static partial class GameplayAssetsTests
             Check.True(LocalItemRules.Same(row,System.Text.Json.JsonSerializer.Deserialize<LocalItemAsset>(receipt.Input)!));
             Check.True(!LocalInventoryExpiryRules.HasRetirableExpired(after,now));
         }
+        return Task.CompletedTask;
+    }
+
+    private static Task CargoDeadline(bool expired)
+    {
+        var account=CargoRuleAccount();
+        var template=Stack with {FirstBagSlot=65,LastBagSlot=120,PvfGiftItem=true,RelativeLifetimeSeconds=3600};
+        var grant=LocalGiftBoxRules.Grant(template,3,DateTimeOffset.UtcNow.AddHours(expired?-2:0));
+        var row=new LocalItemAsset(Guid.NewGuid(),template,3,0,65,grant.Attributes,grant.Raw119,[]);
+        var before=new LocalAssetsSnapshot(account.OwnerGuid,account.Epoch,account.Selected!.Id,account.Selected.Revision,[])
+            {Items=[row],PersonalCargoCapacity=8};
+        var deposit=Move(row,2,0,3);
+        var stored=row with {Location=2,Slot=0};
+        if(expired)
+        {
+            Check.Throws<InvalidDataException>(()=>LocalAssetsRules.PlanContainerMove(account,before,deposit));
+            var vault=before with {Items=[stored]};
+            Check.Throws<InvalidDataException>(()=>LocalAssetsRules.PlanContainerMove(account,vault,Move(stored,0,65,1)));
+            var reverse=deposit with {SourceTemplate=0,Count=0,DestinationTemplate=template.TemplateId};
+            Check.Throws<InvalidDataException>(()=>LocalAssetsRules.PlanContainerMove(account,vault,reverse));
+        }
+        else Check.True(LocalItemRules.Same(stored,LocalAssetsRules.PlanContainerMove(account,before,deposit).Next.Items.Single()));
         return Task.CompletedTask;
     }
 }
