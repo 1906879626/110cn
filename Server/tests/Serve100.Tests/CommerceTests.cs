@@ -17,6 +17,8 @@ internal static partial class CommerceTests
         (id==490709586?"2030-04-14":"2030-12-09")+" 06:00:00`\n";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B349 sale abandons the mixed batch at the earliest source expiry",()=>SaleWindow(true));
+        yield return ("110CN B349 sale grants both credits before the first source expires",()=>SaleWindow(false));
         foreach(var test in DisassemblyMaterialTests.Cases())yield return test;
         foreach(var test in CashGiftCatalogTests.Cases())yield return test;
         yield return("Commerce independent100 request and native153 ACK vectors",()=>Run(Wire));
@@ -392,5 +394,43 @@ internal static partial class CommerceTests
             catch(InvalidDataException error){Check.Equal(reason,error.Message);return;}
             throw new InvalidOperationException("Expected cash recovery policy to reject the commodity");
         }
+    }
+    private static async Task SaleWindow(bool expired)
+    {
+        await using var f=await QuestCinematicTests.Fixture.Create("sale-window");
+        await f.Position(38,0,100,100);
+        var catalog=FixtureCatalog(budgetPolicy:ResourceBudgetPolicy.Client110,change:(texts,_)=>
+            texts["stackable/local.stk"]=texts["stackable/local.stk"].Replace("[value]\n10\n","[value]\n1000\n"));
+        var now=DateTimeOffset.FromUnixTimeSeconds(2000000000);
+        var template=new LocalItemTemplate(10,LocalItemKind.Stackable,65,120,ushort.MaxValue,1000,0,1,ushort.MaxValue,new('A',64))
+            {PvfGiftItem=true,RelativeLifetimeSeconds=60};
+        LocalItemAsset Stack(ushort slot,int age)
+        {
+            var grant=LocalGiftBoxRules.Grant(template,3,now.AddSeconds(-age));
+            return new(Guid.NewGuid(),template,3,0,slot,grant.Attributes,grant.Raw119,[]);
+        }
+        var first=Stack(65,0);
+        var second=Stack(66,30);
+        var before=f.Assets with {Items=f.Assets.Items.Add(first).Add(second)};
+        f.Assets=before;
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(f.Account,before);
+        var executor=new LocalCommerceExecutor(store,catalog,new CommerceIntegrationTests.Items(),new FoundationExecutor(),clock:()=>now);
+        var sale=new LocalSellCommand(61,0,2,[new(0,65,2),new(0,66,1)])
+            {AllowClient110Lists=true,NativeRequestIsNew=true,NativeRequestPosition=61};
+        var result=await executor.ExecuteAsync(sale,f.Context(),default);
+        using var write=result.Prepared;
+        Check.True(write is not null);
+        now=now.AddSeconds(expired?30:29);
+        var failure=write!.Commit();
+        if(expired)
+        {
+            Check.True(failure?.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.PersistenceFailure,Repurchase:null});
+            Check.True(LocalItemRules.SameAssets(before,store.CurrentAssets));
+            return;
+        }
+        Check.True(failure is null);
+        Check.Equal(before.Gold+3L*catalog.SalePrice(first),store.CurrentAssets.Gold);
+        Check.Equal(2,((LocalCommerceOutcome)write.Success.Outcome!).Repurchase!.Entries.Length);
     }
 }

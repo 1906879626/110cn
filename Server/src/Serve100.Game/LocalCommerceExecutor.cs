@@ -470,7 +470,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
             LocalSeriaExchangeProof? seriaPurchase=null;
             LocalCashFreePurchaseProof? freePurchase=null;
             (long Start,long End)? cashWindow=null;
-            long? ticketExpiry=null;
+            long? itemExpiry=null;
             long? fatigueDay=null;
             LocalPremiumPurchase? premiumPurchase=null;
             LocalSkillStylePurchase? skillStylePurchase=null;
@@ -775,6 +775,12 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                     }
                     if(sale.Rows.IsDefault || sale.Rows.Length is <1 or >255 || sale.Rows.Select(r=>(r.List,r.Slot)).Distinct().Count()!=sale.Rows.Length)throw new InvalidDataException("Sale sources invalid or repeated");
                     var debits=ImmutableArray.CreateBuilder<LocalAssetDebit>();long credit=0;
+                    void CheckSaleDeadline(long? end)
+                    {
+                        if(end is not {} deadline)return;
+                        if(deadline<=nowUnixSeconds)throw new InvalidDataException("Sale source is expired");
+                        itemExpiry=Math.Min(itemExpiry??long.MaxValue,deadline);
+                    }
                     var specialItems=nextCharacter.Gameplay.SpecialAssets.Items;
                     bool specialChanged=false;
                     foreach(var line in sale.Rows)
@@ -788,6 +794,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                             if(catalog.ValorTraceTrade?.GoldPrices.ContainsKey(row.Template.TemplateId) == true)
                                 throw new InvalidDataException("Valor trace material cannot be sold as an ordinary item");
                             if(line.Count>row.Count || row.Template.Kind!=LocalItemKind.Stackable && line.Count!=1)throw new InvalidDataException("Sale amount exceeds source quantity");
+                            CheckSaleDeadline(LocalFixedExpirationPolicy.EffectiveDeadline(row));
                             long linePrice=checked((long)catalog.SalePrice(row)*line.Count);
                             credit=checked(credit+linePrice);debits.Add(new(row.InstanceId,line.Count,row));
                             repurchase=repurchase?.Add(account,sale,row,line.Count,linePrice);
@@ -799,6 +806,8 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                                 ??throw new InvalidDataException("Sale source is absent");
                             if(line.Count!=1)throw new InvalidDataException("Sale amount exceeds source quantity");
                             if(artifact.Attributes.Locked)throw new InvalidDataException("Locked item cannot be sold");
+                            CheckSaleDeadline(LocalFixedExpirationPolicy.EffectiveExpiry(artifact));
+                            CheckSaleDeadline(LocalFixedExpirationPolicy.EffectiveResourceExpiration(artifact.Template));
                             credit=checked(credit+(long)catalog.SalePrice(artifact.Template.TemplateId));
                             specialItems=specialItems.Remove(artifact);
                             specialChanged=true;
@@ -808,6 +817,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                             // 110CN 宠物消耗品存放在 LocalAssetsSnapshot (location=7, slot 216..271)
                             var row=LocalItemRules.All(before).SingleOrDefault(a=>a.Location==7 && a.Slot==line.Slot)??throw new InvalidDataException("Sale source is absent");
                             if(line.Count>row.Count || row.Template.Kind!=LocalItemKind.Stackable && line.Count!=1)throw new InvalidDataException("Sale amount exceeds source quantity");
+                            CheckSaleDeadline(LocalFixedExpirationPolicy.EffectiveDeadline(row));
                             credit=checked(credit+(long)catalog.SalePrice(row)*line.Count);debits.Add(new(row.InstanceId,line.Count,row));
                         }
                         else
@@ -1082,7 +1092,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                         nextCharacter=character with {Gameplay=character.Gameplay with {Progression=charged}};
                     }
                     if(admissionDebits.Count>0)
-                        ticketExpiry=LocalFixedExpirationPolicy.EffectiveDeadline(admissionDebits[0].Expected!);
+                        itemExpiry=LocalFixedExpirationPolicy.EffectiveDeadline(admissionDebits[0].Expected!);
                     if(admissionDebits.Count>0 || chargedFatigue>0)
                         next=LocalAssetMutations.PlanChange(account,before,admissionDebits.ToImmutable(),[],new(),nextCharacter:nextCharacter,debitTime:admissionNow);
                     next=LocalReceiptChanges.Add(next,new(admissionKey,admissionInput,
@@ -1124,7 +1134,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                 :await store.PrepareGameplayChangeAsync(account,before,nextCharacter,next,token);
             try{return new("LocalCommerce",Prepared:new Prepared(write,account,before,nextCharacter,next,status,claims,mailId,
                 commerce is LocalSystemMailCommand or LocalGoldDebitCommand or LocalEndgameAdmissionCommand?null:request,scene,refreshPets,openedBoxTemplate,giftAttachments,giftRewards,giftDebits,seriaPurchase,
-                clock??_time.GetUtcNow,catalog,consumedTicketId,chargedFatigue,cashWindow,repurchase,returnedItem,ticketExpiry,fatigueDay));}catch{write.Dispose();throw;}
+                clock??_time.GetUtcNow,catalog,consumedTicketId,chargedFatigue,cashWindow,repurchase,returnedItem,itemExpiry,fatigueDay));}catch{write.Dispose();throw;}
         }
         catch(LocalEntryLeaseException){return Failure(LocalCommerceStatus.LeaseLost);}
         catch(LocalEntryPersistenceException ex){return Failure(LocalCommerceStatus.PersistenceFailure,ex.Phase);}
@@ -1198,11 +1208,11 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
         public Prepared(IPreparedLocalAssetsWrite write,LocalAccountSnapshot beforeAccount,LocalAssetsSnapshot before,LocalCharacter plannedCharacter,
             LocalAssetsSnapshot planned,LocalCommerceStatus status,ImmutableArray<(long Mail,long Claim)> claims,long mailId,string? request,string scene,bool refreshPets,
             uint openedBoxTemplate,ImmutableDictionary<uint,byte> giftAttachments,ImmutableArray<LocalGiftBoxReward> giftRewards,ImmutableArray<LocalAssetDebit> giftDebits,LocalSeriaExchangeProof? seria,Func<DateTimeOffset>? clock,ILocalCommerceCatalog catalog,uint consumedTicketId=0,ushort chargedFatigue=0,
-            (long Start,long End)? cashWindow=null,Client110RepurchaseLedger? repurchase=null,Client110RepurchaseEntry? returnedItem=null,long? ticketExpiry=null,long? fatigueDay=null)
+            (long Start,long End)? cashWindow=null,Client110RepurchaseLedger? repurchase=null,Client110RepurchaseEntry? returnedItem=null,long? itemExpiry=null,long? fatigueDay=null)
         {
             _seria=seria;_clock=clock;_cashWindow=cashWindow;
             _fatigueDay=fatigueDay;
-            _itemDeadline=returnedItem is null?ticketExpiry:LocalFixedExpirationPolicy.EffectiveDeadline(returnedItem.Sold);
+            _itemDeadline=returnedItem is null?itemExpiry:LocalFixedExpirationPolicy.EffectiveDeadline(returnedItem.Sold);
             _write=write;var account=write.ProposedAccount;var assets=write.ProposedAssets;
             planned=LocalBattlePassGameplayProgress.Normalize(write,beforeAccount,before,plannedCharacter,planned);
             ValidatePrepared(beforeAccount,before,plannedCharacter,planned,account,assets);
