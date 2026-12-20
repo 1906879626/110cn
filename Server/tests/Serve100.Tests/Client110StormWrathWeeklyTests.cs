@@ -13,6 +13,9 @@ public static class Client110StormWrathWeeklyTests
 
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B275 storm weekly clear rejects a receipt filed against another actor",()=>WeeklyDeath(403,0,false));
+        yield return ("110CN B275 storm weekly clear rejects a receipt filed against another room",()=>WeeklyDeath(402,1,false));
+        yield return ("110CN B275 storm weekly clear accepts an exact boss receipt",()=>WeeklyDeath(402,0,true));
         yield return ("110CN B274 storm stale entry cannot borrow a newer free retry",()=>StormWeekOrder(1,true));
         yield return ("110CN B274 storm stale entry cannot bind into the following week",()=>StormWeekOrder(2,true));
         yield return ("110CN B274 storm current week retry still waives fatigue",()=>StormWeekOrder(1,false));
@@ -23,6 +26,23 @@ public static class Client110StormWrathWeeklyTests
         yield return ("110CN weekly Storm's Wrath applies party binding and clear to every member only after the shared commit",
             PartyTransactions);
     }
+
+    private static Task WeeklyDeath(ushort actor,byte x,bool valid)
+    {
+        var (account,assets)=Fixture(99,LocalAdventureState.Empty with {StormWrathWeek=new(20261203L,[99],[])});
+        var run=Run(account,Hero,20261203L);
+        var key=LocalDungeonCombatRules.DeathKey(run,run.Definition!.Start,402);
+        var input=new LocalDungeonDeathReceiptInput(LocalDungeonCombatRules.Source,LocalDungeonCombatRules.Version,
+            account.Account,account.OwnerGuid,account.Epoch,99,run.RunId,Hero,0,x,0,1,[1],actor,1,110,3,true,Hash,1,110,Hash,0,1,39,"");
+        var result=new LocalDungeonDeathReceiptResult(actor,0,true,true,[1],1,[0,0,0,0]);
+        var death=LocalReceiptChanges.Add(assets,new(key,JsonSerializer.Serialize(input),JsonSerializer.Serialize(result)));
+        var plan=LocalStormWrathWeeklyRules.Attach(death,run,key);
+        LocalAccountSnapshot Apply()=>LocalAssetsRules.ProposedGameplayAccount(account,assets,account.Selected!,plan);
+        if(valid)Check.True(Apply().Adventure.StormWrathWeek!.Cleared.Contains((ushort)99));
+        else Check.Throws<InvalidDataException>(()=>Apply());
+        return Task.CompletedTask;
+    }
+
 
     private static Task StormWeekOrder(ushort id,bool stale)
     {

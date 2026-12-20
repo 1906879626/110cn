@@ -128,10 +128,10 @@ public static class LocalStormWrathWeeklyRules
         if(clear)
         {
             if(state?.Week!=change.Week||!state.Bound.Contains(id)||state.Cleared.Contains(id)
-                ||!change.DeathKey!.StartsWith($"dungeon-death:{change.Run:N}:",StringComparison.Ordinal)
-                ||before.Receipts.ContainsKey(change.DeathKey)||!next.Receipts.TryGetValue(change.DeathKey,out var death)
+                ||before.Receipts.ContainsKey(change.DeathKey!)||!next.Receipts.TryGetValue(change.DeathKey!,out var death)
                 ||JsonSerializer.Deserialize<LocalDungeonDeathReceiptInput>(death.Input) is not {} proof
                 ||proof.RunId!=change.Run||proof.Dungeon!=change.Dungeon||proof.Character!=id
+                ||change.DeathKey!=$"dungeon-death:{proof.RunId:N}:{proof.MazeIndex}:{proof.RoomX}:{proof.RoomY}:{proof.Actor}"
                 ||JsonSerializer.Deserialize<LocalDungeonDeathReceiptResult>(death.Result) is not {DungeonCleared:true,RoomCleared:true} result
                 ||proof.Actor!=result.Actor)
                 throw new InvalidDataException("Storm's Wrath reward requires a new committed dungeon clear");
