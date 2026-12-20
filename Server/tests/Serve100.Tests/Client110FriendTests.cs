@@ -11,6 +11,8 @@ internal static partial class Client110FriendTests
 {
     public static IEnumerable<(string Name, Func<Task> Run)> Cases()
     {
+        yield return ("110CN B366 social peer deletion preserves the matching original character name", () => DeletePublicName(false));
+        yield return ("110CN B366 social peer deletion names the saved friend after a character switch", () => DeletePublicName(true));
         yield return ("110CN B365 social invitation can use a selected character as the public name", () => FriendPublicName(1431, true));
         yield return ("110CN B365 social acceptance without a selected avatar uses the public request name", () => FriendPublicName(1432, false));
         yield return ("110CN B365 social invitation never discloses an account key from character selection", () => FriendPublicName(1431, false));
@@ -218,6 +220,28 @@ internal static partial class Client110FriendTests
             Check.True((await store.ReadAsync(login.Account, default)).OutgoingRequests.IsEmpty);
             Check.Equal((byte)0, frames.Single().Body[0]);
         }
+    }
+
+    private static async Task DeletePublicName(bool switched)
+    {
+        var store = new InMemoryClient110AccountFriendStore();
+        await using var session = new GameSession(16, new SeedExecutor());
+        await using var peer = new GameSession(16, new SeedExecutor());
+        var actor = Character(53, switched ? "Gamma" : "Alpha");
+        var login = new LocalAccountSnapshot("cloud:904", session.Id, 1, LocalEntryPhase.TownReady, [actor], actor);
+        var receiver = new LocalAccountSnapshot("cloud:905", peer.Id, 1, LocalEntryPhase.Authenticated, [], null);
+        await session.SubmitAsync(new Seed(login, new LocalAssetsSnapshot(session.Id, 1, actor.Id, 1, [])));
+        await peer.SubmitAsync(new Seed(receiver, new LocalAssetsSnapshot(peer.Id, 1, 0, 1, [])));
+        await store.MutatePairAsync(new(login, static () => true), receiver.Account, (a, b) =>
+            (a with { Friends = [new(receiver.Account, "Beta", 1, "", 1000)] },
+             b with { Friends = [new(login.Account, "Alpha", 0, "", 1000)] }), default);
+        var target = Context(peer, out var received);
+        var sender = Context(session, out var frames) with { OnlinePeers = () => [target] };
+        var handler = new Client110AccountFriendModule(store).Routes().Single(r => r.Key.Opcode == 1433).Value;
+        await handler.HandleAsync(Packet(1433, new PacketWriter().Block("beta"u8).Bytes()), sender, default);
+        Check.Bytes(Client110AccountFriendPackets.DeleteNotice("Alpha"), received.Single().Body);
+        Check.Bytes(Client110AccountFriendPackets.DeleteNotice("Beta"), frames.Last().Body);
+        Check.True((await store.ReadAsync(receiver.Account, default)).Friends.IsEmpty);
     }
 
     private static async Task FriendLookupRace(ushort replacementId)

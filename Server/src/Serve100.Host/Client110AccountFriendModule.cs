@@ -395,14 +395,13 @@ public sealed class Client110AccountFriendModule(
                 return new("Client110AccountFriendDeleteRejected", $"missing={targetAdv}");
             }
 
-            string selfAdv = string.IsNullOrWhiteSpace(account.Adventure.Name)
-                ? account.Selected?.Name ?? account.Account
-                : account.Adventure.Name!;
+            string? peerRowName = null;
             ushort err = 0;
             await module.store.MutatePairAsync(
                 Writer(context, account), entry.TargetAccount,
                 (a, b) =>
                 {
+                    peerRowName = b.Friends.FirstOrDefault(f => f.TargetAccount == account.Account)?.AdventureName;
                     var (na, nb, e) = Client110AccountFriendRules.Delete(a, b, account.Account, entry);
                     err = e;
                     return (na, nb);
@@ -414,8 +413,9 @@ public sealed class Client110AccountFriendModule(
                 return new("Client110AccountFriendDeleteRejected", $"err={err}");
             }
 
-            await NotifyPeerIfOnlineAsync(context, entry.TargetAccount, _ =>
-                [PeerNotice(Client110AccountFriendPackets.DeleteNoticeOpcode, Client110AccountFriendPackets.DeleteNotice(selfAdv))]);
+            if (!string.IsNullOrWhiteSpace(peerRowName))
+                await NotifyPeerIfOnlineAsync(context, entry.TargetAccount, _ =>
+                    [PeerNotice(Client110AccountFriendPackets.DeleteNoticeOpcode, Client110AccountFriendPackets.DeleteNotice(peerRowName))]);
             await SendAckAsync(context, packet.Opcode, packet.Sequence,
                 Client110AccountFriendPackets.DeleteAcceptedAck(entry.AdventureName), token);
             await SendNoticeAsync(context, Client110AccountFriendPackets.DeleteNoticeOpcode, packet.Sequence,
