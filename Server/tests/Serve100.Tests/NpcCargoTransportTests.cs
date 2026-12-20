@@ -11,7 +11,11 @@ namespace Serve100.Tests;
 internal static class NpcCargoTransportTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
-    {yield return("NPC cargo549 mode2 roster index exact costs complete escrow and rejection rules",Rules);}
+    {
+        yield return ("110CN B324 NPC transport cannot spend inactive material slots", () => MaterialCapacity(0));
+        yield return ("110CN B324 NPC transport uses six materials once after expansion", () => MaterialCapacity(8));
+        yield return("NPC cargo549 mode2 roster index exact costs complete escrow and rejection rules",Rules);
+    }
     public static IEnumerable<(string,Func<Task>)> MySqlCases()
     {
         yield return("NPC cargo transport MySQL recipient failure rolls back both characters and preserved escrow claims after reconnect",Storage);
@@ -287,5 +291,27 @@ internal static class NpcCargoTransportTests
         Check.Equal(account.Characters[1].Revision,after.Characters[1].Revision);Check.Equal(1,after.Characters[1].Gameplay.Mailbox.Mails.Length);
         var final=await cold.ReadAssetsAsync(after,default);Check.True(LocalItemRules.SameAssets(committed,final));
         Check.Equal(before.AccountRevision+1,final.AccountRevision);Check.Equal(before.Receipts.Count+1,final.Receipts.Count);
+    }
+
+    private static Task MaterialCapacity(ushort expansion)
+    {
+        var (account, empty) = AvatarServiceTestSeed.Empty();
+        var catalog = new Catalog();
+        var receiver = account.Selected! with { Id = 42, StorageSlot = 3, Name = "Receiver", Revision = 0 };
+        account = account with { Characters = [account.Selected!, receiver] };
+        var planned = LocalAssetsRules.PlanGrant(account, empty, LocalGiftBoxRules.Grant(catalog.Material, 10, DateTimeOffset.UtcNow),
+            LocalGiftBoxRules.Grant(catalog.Target, 1, DateTimeOffset.UtcNow));
+        var before = LocalItemRules.WithItems(planned with { BagExpansion = expansion }, LocalItemRules.All(planned).Select(row =>
+            row with { InstanceId = Guid.NewGuid(), Slot = row.Template.TemplateId == 400 ? (ushort)97 : row.Slot }));
+        LocalAssetsRules.Validate(before, account);
+        if (expansion == 0) Check.Throws<LocalCargoTransportException>(() => Plan(account, before, catalog));
+        else
+        {
+            var result = Plan(account, before, catalog);
+            LocalCargoTransportRules.ValidatePlan(account, before, result);
+            Check.Equal(4u, LocalItemRules.All(result.Assets).Single(row => row.Slot == 97).Count);
+            Escrow(LocalItemRules.All(before).Single(row => row.Template.TemplateId == 500), result.Recipient!, result.MailId);
+        }
+        return Task.CompletedTask;
     }
 }

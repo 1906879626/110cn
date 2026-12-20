@@ -48,6 +48,7 @@ public static class LocalNpcCargoTransportRules
             uint left=cost.Count;
             foreach(var row in rows.Where(row=>row.Template.TemplateId==cost.Template&&row.Template.Kind==LocalItemKind.Stackable
                 &&row.Location is 0 or 2 or 12 or LocalItemRules.CommonInventoryLocation
+                &&(row.Location!=0||LocalItemQuickSlots.OpenInventory(row,before)||LocalSharedMaterialRules.IsShared(row))
                 &&!row.Attributes.Locked&&LocalItemRules.OrdinaryNew(row)
                 &&(row.Attributes.ExpiresAt is null||row.Attributes.ExpiresAt>at.ToUnixTimeSeconds()))
                 .OrderBy(row=>row.Location switch {0=>0,LocalItemRules.CommonInventoryLocation=>1,2=>2,_=>3}).ThenBy(row=>row.Slot))
