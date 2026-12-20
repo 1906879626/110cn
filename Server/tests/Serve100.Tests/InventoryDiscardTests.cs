@@ -15,6 +15,9 @@ internal static class InventoryDiscardTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B418 pet supplies retain explicit PVF deletion restrictions", () => DiscardSupply(false, false));
+        yield return ("110CN B418 pet supply discard refuses a different saved resource", () => DiscardSupply(true, true));
+        yield return ("110CN B418 pet supply partial discard keeps the original stack", () => DiscardSupply(true, false));
         yield return ("110CN B417 discard protects installed runes in a mixed batch", () => DiscardRune(320));
         yield return ("110CN B417 discard accepts the last free rune inventory slot", () => DiscardRune(319));
         yield return("Inventory discard independent native18 protobuf request and deletion callback",Wire);
@@ -371,6 +374,22 @@ internal static class InventoryDiscardTests
             Check.True(after.Items.IsEmpty);
         }
         Check.Equal(3,account.Selected!.Gameplay.SpecialAssets.Items.Length);
+        return Task.CompletedTask;
+    }
+
+    private static Task DiscardSupply(bool allowed,bool stale)
+    {
+        var (account,empty)=AvatarServiceTestSeed.Empty();
+        var template=new LocalItemTemplate(24,LocalItemKind.Stackable,216,271,ushort.MaxValue,100,0,1,ushort.MaxValue,new('A',64))
+            {PetConsumable=true};
+        var source=new LocalItemAsset(Guid.NewGuid(),template,3,7,216,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var catalog=new TitleItems(stale?template with {ResourceHash=new('B',64)}:template,allowed);
+        var before=empty with {Items=[source]};
+        LocalAssetsRules.Validate(before,account);
+        var request=new LocalInventoryDiscardCommand(1,7,0,0,[new(1,216,24,2)]){AllowClient110Lists=true};
+        LocalAssetsSnapshot Discard()=>LocalInventoryDiscardRules.Plan(account,before,request,catalog);
+        if(!allowed||stale)Check.Throws<InvalidDataException>(()=>Discard());
+        else Check.True(LocalItemRules.Same(source with {Count=1},Discard().Items.Single()));
         return Task.CompletedTask;
     }
 }

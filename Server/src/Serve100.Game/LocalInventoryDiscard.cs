@@ -91,7 +91,10 @@ public static class LocalInventoryDiscardRules
                         || row.Template.ResourceHash!=definition.ResourceHash || !row.Detail.IsEmpty)
                         throw new InvalidDataException("Inventory discard resource does not match the item");
                 }
-                else if(catalog is not null && catalog.GetDiscard(line.Template) is {} petDef && petDef.Template!=line.Template)
+                else if(!row.Template.PetConsumable || catalog?.GetDiscard(line.Template) is not {} petDef
+                    || petDef.Template!=line.Template || petDef.ResourceHash!=row.Template.ResourceHash
+                    || templates.Get(line.Template) is not {} currentPet
+                    || !LocalItemRules.SameBoxSourceTemplate(row.Template,currentPet))
                 {
                     throw new InvalidDataException("Inventory discard resource does not match the item");
                 }
