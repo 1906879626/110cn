@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B480 Bakal initial bidding roster retains held character", () => HeldAuctionRoster(true));
+        yield return ("110CN B480 Bakal initial bidding roster omits expired hold", () => HeldAuctionRoster(false));
         yield return ("110CN B479 Bakal queue refusal retains pending replay without fallback", () => ReplayRefusal(true));
         yield return ("110CN B479 Bakal accepted auction replay clears its pending flag", () => ReplayRefusal(false));
         yield return ("110CN B478 Bakal auction replay expires on reselection", () => ReplaySelection(true));

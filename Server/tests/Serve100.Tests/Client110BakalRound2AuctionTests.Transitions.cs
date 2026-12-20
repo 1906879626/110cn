@@ -76,4 +76,17 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(0, direct);
         Check.Equal(changed, f.Raid.PendingEndingAuctionSessions.Contains(session.Id));
     }
+
+    private static async Task HeldAuctionRoster(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        long now = f.Clock.GetUtcNow().ToUnixTimeSeconds();
+        f.HoldMember(1003, 2, changed ? now + 10 : now);
+        var notices = new List<(ushort Opcode, byte[] Body)>();
+        typeof(Coord).GetMethod("CompleteRaidAndOpenAuctionLocked", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(f.Coordinator, [f.Raid, notices, false]);
+        var expected = f.Raid.GetRewardParticipants(now).Select(m => new LocalRaidBiddingJoinView(m.CharacterId, true)).ToArray();
+        Check.Equal(changed ? 3 : 2, expected.Length);
+        Check.Bytes(Packets.BiddingJoinState(expected), notices.Single(x => x.Opcode == Packets.BiddingJoinStateNoticeOpcode).Body);
+    }
 }

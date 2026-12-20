@@ -1202,7 +1202,8 @@ public static partial class Client110BakalRaidModule
                     Client110BakalRaidPackets.BiddingItems110(auction.WireItems)));
             outbound.Add((Client110BakalRaidPackets.BiddingJoinStateNoticeOpcode,
                 Client110BakalRaidPackets.BiddingJoinState(
-                    raid.Members.Select(m => new LocalRaidBiddingJoinView(m.CharacterId, Eligible: IsRewardEligible(m))).ToArray())));
+                    raid.GetRewardParticipants(_clock.GetUtcNow().ToUnixTimeSeconds())
+                        .Select(m => new LocalRaidBiddingJoinView(m.CharacterId, Eligible: IsRewardEligible(m))).ToArray())));
 
             if (auction.UsesEndingPresentation)
                 outbound.Add((Client110BakalRaidPackets.StateNoticeOpcode, Client110BakalRaidPackets.State(RaidStateAuctionPresentation, 0)));
