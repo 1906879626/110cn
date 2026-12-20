@@ -30,6 +30,8 @@ public static class Client110HostPartyTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B371 party queued network registration survives asset revisions", () => DelayedRegistration(false));
+        yield return ("110CN B371 party queued network registration cannot bind to a later login", () => DelayedRegistration(true));
         yield return ("110CN B31 party C10 delayed application cannot become a solo invitation", () => DelayedApplication(false, ApplicationRace.Left));
         yield return ("110CN B31 party C2148 delayed application cannot follow a member into another team", () => DelayedApplication(true, ApplicationRace.NewParty));
         yield return ("110CN B31 party C10 delayed application rejects the same member readmitted to the same slot", () => DelayedApplication(false, ApplicationRace.Readmitted));
@@ -1696,6 +1698,35 @@ public static class Client110HostPartyTests
         {
             await stranger.Session.DisposeAsync();
         }
+    }
+
+    private static async Task DelayedRegistration(bool takeover)
+    {
+        await using var f = await PartyHostFixture.CreateAsync(true);
+        var user = f.Players[0];
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        Task save;
+        Task<RouteResult> registration;
+        await using (await user.Session.ReserveAsync(timeout.Token))
+        {
+            if (takeover)
+            {
+                var next = user.Account with { Epoch = user.Account.Epoch + 1 };
+                var assets = f.Store.Accounts[next.Account].Assets with { Epoch = next.Epoch };
+                f.Store.Accounts[next.Account] = new(next, assets);
+                save = user.Publish(next, assets);
+            }
+            else save = user.Change(c => c with { Revision = c.Revision + 1 }, f.Store);
+            registration = f.Module.HandleAsync(ClientPacket(2, BuildUdpRegister(11121), 99),
+                null, f.Contexts[0], timeout.Token).AsTask();
+            Check.False(registration.IsCompleted);
+        }
+        await save.WaitAsync(timeout.Token);
+        var result = await registration.WaitAsync(timeout.Token);
+        Check.Equal(takeover ? "LocalPartyPeerRejected" : "LocalPartyPeerRegistered", result.Outcome);
+        Check.Equal(!takeover, LocalPartyPeerState.Ready(user.Identity));
+        if (takeover)
+            Check.Equal("LocalPartyPeerRegistered", (await f.SendAsync(0, 2, BuildUdpRegister(11122), 100)).Outcome);
     }
 
     private enum SearchChange { Reselected, Login, Unselected, Moved }

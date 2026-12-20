@@ -30,7 +30,9 @@ public sealed partial class LocalPartyModule
     private async ValueTask<RouteResult> RegisterPeerAsync(WirePacket packet,RouteContext context,CancellationToken token)
     {
         var request=LocalPartyP2pPackets.ReadRegister(packet.Body);
-        var before=context.Session.Snapshot.Get<LocalPartyPeerState>();
+        var snapshot=context.Session.Snapshot;
+        var before=snapshot.Get<LocalPartyPeerState>();
+        var login=snapshot.Get<LocalAccountSnapshot>();
         var endpoint=new LocalPartyPeerEndpoint(request.InnerAddress,request.OuterAddress,request.Port,request.NatType,request.Mtu);
         bool tcpFallback=false;
         if(!endpoint.Valid&&TryBuildTcpFallbackEndpoint(context,request.InnerAddress,request.Mtu,out var fallback))
@@ -41,7 +43,9 @@ public sealed partial class LocalPartyModule
         LocalPartyPeerOutcome? outcome=null;
         try
         {
-            var result=await context.Session.SubmitAsync(new LocalPartyPeerRegisterCommand(endpoint),token);
+            var command=new LocalPartyPeerRegisterCommand(endpoint);
+            if(context.Client110Bridge)command=command with {Login=(login?.Account,login?.Epoch)};
+            var result=await context.Session.SubmitAsync(command,token);
             outcome=result.Outcome as LocalPartyPeerOutcome??throw new ProtocolException("Missing authenticated peer registration result");
             if(outcome is {Accepted:true,Peer:{} registration})context.RecordRelaySource(registration.Endpoint.OuterAddress,registration.Endpoint.Port,registration.Endpoint.NatType);
             if(outcome is {Accepted:true,Changed:true,Peer:{} next}&&before is not null&&before.Endpoint!=next.Endpoint)

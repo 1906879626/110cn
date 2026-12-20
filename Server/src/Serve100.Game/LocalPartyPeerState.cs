@@ -16,7 +16,10 @@ public sealed record LocalPartyPeerState(Guid Owner,long Epoch,LocalPartyPeerEnd
         =>identity.IsCurrent(false)&&identity.Session.Snapshot.Get<LocalPartyPeerState>() is {} peer
             &&peer.Owner==identity.Owner&&peer.Epoch==identity.Epoch&&peer.Endpoint.Valid;
 }
-public sealed record LocalPartyPeerRegisterCommand(LocalPartyPeerEndpoint Endpoint) : SessionCommand;
+public sealed record LocalPartyPeerRegisterCommand(LocalPartyPeerEndpoint Endpoint) : SessionCommand
+{
+    public (string? Account, long? Epoch)? Login {get;init;}
+}
 public sealed record LocalPartyPeerOutcome(bool Accepted,LocalPartyPeerState? Peer,bool Changed=false) : IModuleOutcome
 {
     public string Status=>Accepted?"Registered":"Rejected";
@@ -29,6 +32,8 @@ public static class LocalPartyPeerRegistration
     {
         var account=context.Snapshot.Get<LocalAccountSnapshot>()??LocalAccountSnapshot.Empty(context.SessionId);
         if(!LocalEntryRules.Owns(account,context.SessionId))throw new LocalEntryLeaseException();
+        if(command.Login is {} original&&(original.Account!=account.Account||original.Epoch!=account.Epoch))
+            return new("LocalPartyPeer",new LocalPartyPeerOutcome(false,null));
         if(account.Selected is null)await store.ValidateLocalOwnerAsync(account,token);
         else await store.ValidateLocalCharacterAsync(account,token);
         token.ThrowIfCancellationRequested();
