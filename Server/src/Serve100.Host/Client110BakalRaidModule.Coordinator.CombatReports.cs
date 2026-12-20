@@ -101,7 +101,8 @@ public static partial class Client110BakalRaidModule
             {
                 if (TryFindSessionRaidLocked(context.Session.Id, out var raid)
                     && raid.StateRaw is RaidStateRunning or RaidStateCleared
-                    && raid.FindMember(context.Session.Id) is { } member)
+                    && raid.FindMember(context.Session.Id) is { } member
+                    && RaidMemberOwner(context, member) is not null)
                 {
                     for (int i = 0; i < member.CombatStats.Length && i < req.Stats12.Length; i++)
                     {
@@ -120,7 +121,8 @@ public static partial class Client110BakalRaidModule
                 BroadcastNoticeToMembers(context, memberSessions, Client110BakalRaidPackets.CombatReportResultNoticeOpcode, n2308);
             }
 
-            return new("Client110BakalCombatReportRecorded", $"mode={req.DungeonOrMode}");
+            return n2308 is null ? new("Client110BakalCombatReportIgnored")
+                : new("Client110BakalCombatReportRecorded", $"mode={req.DungeonOrMode}");
         }
 
         public async ValueTask<RouteResult> HandleMonsterHpReportAsync(WirePacket packet, RouteContext context, CancellationToken token)

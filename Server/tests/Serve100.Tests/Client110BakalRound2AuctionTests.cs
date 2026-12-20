@@ -12,6 +12,8 @@ public static partial class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B496 Bakal switched character cannot inflate the previous report", () => CombatOwner(true));
+        yield return ("110CN B496 Bakal current member increments its own report", () => CombatOwner(false));
         yield return ("110CN B495 Bakal removing a damage symbol ignores the obsolete payload", () => DamageRemoval(true));
         yield return ("110CN B495 Bakal setting a damage symbol preserves the other party contribution", () => DamageRemoval(false));
         yield return ("110CN B494 Bakal late HP does not reactivate a vacated invader node", () => ClearedHp(true));

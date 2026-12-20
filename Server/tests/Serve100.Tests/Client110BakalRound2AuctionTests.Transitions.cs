@@ -341,4 +341,17 @@ public static partial class Client110BakalRound2AuctionTests
         Check.Equal(500u, raid.Symbols[218]);
         Check.Equal(changed ? 9500u : 8500u, raid.MonstersByLocation[24].HpPer10000);
     }
+
+    private static async Task CombatOwner(bool changed)
+    {
+        await using var f = await Fixture.CreateAsync();
+        if (changed) await SwitchCharacter(f.Anchor);
+        byte[] stats = new byte[121];
+        stats[25] = 43;
+        int sent = 0;
+        f.Anchor.OnSend = _ => { sent++; return ValueTask.CompletedTask; };
+        await f.Coordinator.HandleCombatReportAsync(Request(2068, stats), f.Anchor.Context, default);
+        Check.Equal(changed ? 0ul : 43ul, f.Raid.Members[0].CombatStats[0]);
+        Check.Equal(changed ? 0 : 1, sent);
+    }
 }
