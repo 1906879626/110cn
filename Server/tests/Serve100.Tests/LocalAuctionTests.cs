@@ -8,6 +8,8 @@ internal static class LocalAuctionTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B331 auction cancellation and expiry recheck their lower time boundaries",()=>Run(()=>ReturnClock(true)));
+        yield return ("110CN B331 auction cancellation and expiry meet at the deadline without overlap",()=>Run(()=>ReturnClock(false)));
         yield return ("110CN B330 auction purchase rejects rollback before escrow creation",()=>Run(()=>PurchaseClock(99)));
         yield return ("110CN B330 auction purchase accepts the listing second",()=>Run(()=>PurchaseClock(100)));
         yield return ("110CN B91 auction unopened stack cannot pay a fee or enter partial escrow",()=>Run(()=>UnopenedListing(false)));
@@ -197,5 +199,29 @@ internal static class LocalAuctionTests
             Check.Equal(now,sale.RecipientNext.Character.Gameplay.Auction.Market.Sales.Single().OccurredAt);
         }
         Check.True(listed.Account.Selected!.Gameplay.Mailbox.Mails.IsEmpty);
+    }
+    private static void ReturnClock(bool rollback)
+    {
+        var policy=new Policy();
+        var seller=LocalPlayerTradeTests.Participant(1,"seller",1000000);
+        var plan=LocalAuctionRules.List(seller.Account,seller.Assets!,new(1,0,0,2681725,1,50),policy,100);
+        var owner=Listed(seller,plan);
+        var end=plan.Character.Gameplay.Auction.Listings.Single().ExpiresAt;
+        LocalAuctionPlan Close(bool expired,long when)=>LocalAuctionRules.Close(owner.Account,owner.Assets!,plan.ListingId,expired,policy,when);
+        void Verify(LocalAuctionPlan close,long now)=>LocalAuctionRules.ValidatePlan(owner.Account,owner.Assets!,close,policy,now);
+        var expiry=Close(true,end);
+        var cancel=Close(false,100);
+        if(rollback)
+        {
+            Check.Throws<InvalidDataException>(()=>Verify(expiry,end-1));
+            Check.Throws<InvalidDataException>(()=>Verify(cancel,99));
+            Check.Throws<InvalidDataException>(()=>Close(false,99));
+        }
+        else
+        {
+            Verify(cancel,end-1);Verify(expiry,end);
+            Check.Equal(1000000u,expiry.Character.Gameplay.Mailbox.Mails.Single().Gold);
+            Check.Throws<InvalidDataException>(()=>Verify(cancel,end));
+        }
     }
 }

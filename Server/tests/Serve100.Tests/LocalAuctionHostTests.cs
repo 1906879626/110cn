@@ -231,8 +231,8 @@ internal static class LocalAuctionHostTests
         using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(90));var token=deadline.Token;
         await using var database=await MySqlTestDatabase.CreateAsync(token);
         await using var lease=await MySqlLocalEntryTests.Activate(database);
-        var store=new MySqlStateStore(lease);var catalog=new Catalog();store.BindAssetCarryPolicy(catalog);store.BindAuctionPolicy(catalog);
-        var clock=new Clock();var module=new LocalAuctionModule(store,store,catalog,clock);
+        var clock=new Clock();var store=new MySqlStateStore(lease,clock);var catalog=new Catalog();store.BindAssetCarryPolicy(catalog);store.BindAuctionPolicy(catalog);
+        var module=new LocalAuctionModule(store,store,catalog,clock);
         await using var sellerSession=new GameSession(16,new Boot((owner,t)=>Seed(owner,"cloud:91","SellerHost123",3_000_000,0,true,t)));
         await using var buyerSession=new GameSession(16,new Boot((owner,t)=>Seed(owner,"cloud:92","BuyerHost",10_000,500,false,t)));
         var frames=new Dictionary<Guid,List<WirePacket>>{{sellerSession.Id,[]},{buyerSession.Id,[]}};

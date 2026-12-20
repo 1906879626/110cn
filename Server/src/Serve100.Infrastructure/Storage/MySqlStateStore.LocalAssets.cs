@@ -553,7 +553,7 @@ internal sealed partial class MySqlStateStore : ILocalAssetsStore, ILocalMedalGe
             if(fastReused is not null&&ReferenceEquals(current,expected)&&ReferenceEquals(actual,before))
             {
                 if(collection is not null)LocalCollectBoxRules.ValidatePlan(current,actual,collection,collectionCatalog!,DateTimeOffset.UtcNow);
-                if(auction is not null)LocalAuctionRules.ValidatePlan(current,actual,auction,auctionPolicy!,DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                if(auction is not null)LocalAuctionRules.ValidatePlan(current,actual,auction,auctionPolicy!,_clock.GetUtcNow().ToUnixTimeSeconds());
                 LocalOculusGuideBindingRules.ValidateTransition(actual,next);
                 if(battlePassExperienceItem is not null)
                 {
@@ -589,7 +589,7 @@ internal sealed partial class MySqlStateStore : ILocalAssetsStore, ILocalMedalGe
             if(weiyangMove is not null)LocalWeiyangMoveRules.Validate(current,actual,weiyangMove);
             townScene?.RequireTown(current);
             weiyangProof?.Invoke(current,actual);
-            if(auction is not null)LocalAuctionRules.ValidatePlan(current,actual,auction,auctionPolicy!,DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            if(auction is not null)LocalAuctionRules.ValidatePlan(current,actual,auction,auctionPolicy!,_clock.GetUtcNow().ToUnixTimeSeconds());
             LocalMythologyRules.ValidateNewWear(actual,next,_weaponTemplates);
             LocalOculusGuideBindingRules.ValidateTransition(actual,next);
             if(accountCargoGold is not null)LocalAccountCargoGoldRules.Validate(current,actual,next,accountCargoGold,accountCargoCatalog!);

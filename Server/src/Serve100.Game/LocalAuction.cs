@@ -157,7 +157,7 @@ public static partial class LocalAuctionRules
     {
         Validate(character.Gameplay.Auction,character.Id);
         var listing=character.Gameplay.Auction.Listings.SingleOrDefault(l=>l.Id==listingId);
-        if(now<=0||listing is null||listing.Status!=LocalAuctionStatus.Active||expired&&listing.ExpiresAt>now||!expired&&listing.ExpiresAt<=now)
+        if(now<=0||listing is null||listing.CreatedAt>now||listing.Status!=LocalAuctionStatus.Active||expired&&listing.ExpiresAt>now||!expired&&listing.ExpiresAt<=now)
             throw new InvalidDataException("Auction listing is unavailable for closing");
         if(listing.Subtype==1&&(policy.GoldAmount(listing.ItemId)<=0||policy.GoldAmount(listing.ItemId)>int.MaxValue/listing.Quantity||policy.GoldAmount(listing.ItemId)*listing.Quantity!=listing.GoldAmount))
             throw new InvalidDataException("Auction gold resource changed");
@@ -175,8 +175,12 @@ public static partial class LocalAuctionRules
             throw new InvalidDataException("Auction mutation differs from its complete frozen proof");
         if(plan.Request is not null&&currentTime is {} now&&now>=verified.Character.Gameplay.Auction.Listings[^1].ExpiresAt)
             throw new InvalidDataException("Auction listing expired while waiting for its transaction");
-        if(plan.Request is null&&!plan.Expired&&currentTime is {} current&&account.Selected!.Gameplay.Auction.Listings.Single(l=>l.Id==plan.ListingId).ExpiresAt<=current)
-            throw new InvalidDataException("Auction cancellation expired while waiting for its transaction");
+        if(plan.Request is null&&currentTime is {} current)
+        {
+            var listing=account.Selected!.Gameplay.Auction.Listings.Single(l=>l.Id==plan.ListingId);
+            if(current<listing.CreatedAt||plan.Expired!=(current>=listing.ExpiresAt))
+                throw new InvalidDataException("Auction close no longer belongs to its cancellation or expiry window");
+        }
     }
     public static void RequireTradable(LocalItemAsset row,ILocalAuctionPolicy policy,long now)
         =>LocalAuctionItemRules.RequireTradable(row,policy,now);
