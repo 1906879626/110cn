@@ -44,7 +44,8 @@ public static class LocalPetEvolutionRules
 
     public static LocalSpecialAsset? FindTarget(LocalSpecialAssetsState state, LocalPetEvolutionDefinition definition, LocalPetEvolutionCommand request)
     {
-        if (request.Argument0 is 3 or 7 && request.Argument1 <= ushort.MaxValue)
+        if (request.Argument0 == 3 && request.Argument1 == 26
+            || request.Argument0 == 7 && request.Argument1 <= 159)
             return state.Items.SingleOrDefault(x => x.Location == (byte)request.Argument0 && x.Slot == (ushort)request.Argument1);
         if (request.Argument0 == 0 && request.Argument1 <= 159)
         {

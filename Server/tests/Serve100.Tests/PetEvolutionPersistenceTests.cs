@@ -15,6 +15,9 @@ internal static partial class PetEvolutionPersistenceTests
 
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B420 pet stone leaves the unlocked appearance slot untouched", () => EvolveAt(3, 33, true));
+        yield return ("110CN B420 active pet evolves in place with its serial", () => EvolveAt(3, 26, false));
+        yield return ("110CN B420 pet evolution reaches the end of the bag", () => EvolveAt(7, 159, false));
         yield return ("110CN B419 epic conversion preserves an attached film and its host", () => EpicInput(true, false));
         yield return ("110CN B419 epic conversion refuses to erase selection lanes", () => EpicInput(false, true));
         yield return ("110CN B419 epic conversion still consumes plain equipment", () => EpicInput(false, false));
@@ -515,6 +518,45 @@ internal static partial class PetEvolutionPersistenceTests
             var result = plan.Assets.Items.Single();
             Check.Equal(100050868u, result.Template.TemplateId);
             Check.Equal(result.Slot, plan.TargetSlot);
+        }
+        return Task.CompletedTask;
+    }
+
+    private sealed class PetConversion(LocalSpecialTemplate input, LocalSpecialTemplate output) : ILocalPetEvolutionCatalog
+    {
+        public LocalItemTemplate Voucher { get; } = StackConverter.Template(Stone, 65);
+        public LocalPetEvolutionDefinition? GetEvolution(uint id) => id == Stone
+            ? new(Voucher, ImmutableDictionary<uint,uint>.Empty.Add(Input, Output), true) : null;
+        public LocalPetEvolutionTarget? GetTarget(uint id) =>
+            id == Input ? new(input, "PET") : id == Output ? new(output, "NEW") : null;
+    }
+
+    private static Task EvolveAt(byte list, ushort slot, bool reject)
+    {
+        var (account, empty) = AvatarServiceTestSeed.Empty();
+        var pet = SpecialAssetsTests.Asset(LocalSpecialItemKind.Pet, id: Input) with { Location = list, Slot = slot };
+        var hero = account.Selected!;
+        hero = hero with { Gameplay = hero.Gameplay with { PetSkinUnlocked = true, SpecialAssets = new([pet]) } };
+        account = account with { Selected = hero, Characters = [hero] };
+        var output = SpecialAssetsTests.Template(LocalSpecialItemKind.Pet, id: Output);
+        var catalog = new PetConversion(pet.Template, output);
+        var before = empty with { Items = [StackConverter.Row(catalog.Voucher, 65)] };
+        LocalAssetsRules.Validate(before, account);
+        var request = new LocalPetEvolutionCommand(1, 65, 0, 0, 146, list, slot);
+        LocalPetEvolutionPlan Apply() => LocalPetEvolutionRules.Plan(account, before, request, catalog, 1900000000);
+        if (reject) Check.Throws<InvalidDataException>(() => Apply());
+        else
+        {
+            var plan = Apply();
+            LocalPetEvolutionRules.ValidatePlan(account, before, plan);
+            var result = plan.Character.Gameplay.SpecialAssets.Items.Single();
+            Check.Equal(Output, result.Template.TemplateId);
+            Check.Equal(pet.InstanceId, result.InstanceId);
+            Check.Equal(pet.Pet!.DetailId, result.Pet!.DetailId);
+            Check.Equal(pet.Pet.NativeSerial, result.Pet.NativeSerial);
+            Check.Equal(list, result.Location);
+            Check.Equal(slot, result.Slot);
+            Check.True(plan.Assets.Items.IsEmpty);
         }
         return Task.CompletedTask;
     }
