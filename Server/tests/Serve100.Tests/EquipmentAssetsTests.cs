@@ -18,6 +18,10 @@ internal static class EquipmentAssetsTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B417 medal unequip returns expired gear to its own inventory", () => MedalExpiry(true, true));
+        yield return ("110CN B417 medal reverse removal keeps expired gear and socket data", () => MedalExpiry(true, true, true));
+        yield return ("110CN B417 medal bag still forbids wearing an expired medal", () => MedalExpiry(false, true));
+        yield return ("110CN B417 medal bag still permits wearing a current medal", () => MedalExpiry(false, false));
         foreach(var test in LocalTitleEnchantCoreTests.Cases())yield return test;
         yield return("Ordinary native equipment all slots swap preserve UID and reject wrong wearer legacy mapping and full bag",Rules);
         yield return("Ordinary native count1 empty bag to worn unequip preserves complete weapon and equipment facts and rejects invalid fields",ReverseRules);
@@ -119,6 +123,32 @@ internal static class EquipmentAssetsTests
         Check.Throws<InvalidDataException>(()=>LocalAssetsRules.Plan(account,full,Move(worn,0,ushort.MaxValue)));
         return Task.CompletedTask;
     }
+    private static Task MedalExpiry(bool worn, bool expired, bool reverse = false)
+    {
+        var account = Account();
+        const byte bag = LocalMedalInventory.Location;
+        var medal = Item(Template(32, 100380058), worn ? (ushort)32 : (ushort)10, worn ? (byte)3 : bag);
+        var core = medal.Raw119.ToArray();
+        BinaryPrimitives.WriteUInt16LittleEndian(core.AsSpan(0x65), 83);
+        if (expired) BinaryPrimitives.WriteInt32LittleEndian(core.AsSpan(56), 1);
+        medal = medal with { Attributes = medal.Attributes with { ExpiresAt = expired ? 1 : null }, Raw119 = core.ToImmutableArray() };
+        var before = LocalItemRules.WithItems(new LocalAssetsSnapshot(account.OwnerGuid, 1, 1, 0, []), [medal]);
+        var hero = account.Selected! with { Worn = before.Worn };
+        account = account with { Selected = hero, Characters = [hero] };
+        LocalAssetsRules.Validate(before, account);
+        var move = reverse ? Reverse(medal) with { SourceList = bag }
+            : worn ? Move(medal, bag, 10) with { Count = 1 } : Move(medal, 3, 32);
+        if (!worn && expired) Check.Throws<InvalidDataException>(() => LocalAssetsRules.Plan(account, before, move));
+        else
+        {
+            var after = LocalAssetsRules.Plan(account, before, move).Next;
+            var expected = worn ? medal with { Location = bag, Slot = 10 } : medal with { Location = 3, Slot = 32 };
+            Check.True(LocalItemRules.Same(expected, LocalItemRules.All(after).Single()));
+            LocalAssetsRules.Validate(after, LocalAssetsRules.ProposedGameplayAccount(account, before, hero, after));
+        }
+        return Task.CompletedTask;
+    }
+
     private static Task ReverseRules()
     {
         // Opaque fields and typed attributes belong to an existing instance;

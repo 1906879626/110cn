@@ -215,7 +215,8 @@ public static partial class LocalAssetsRules
             && (request.SourceList, request.DestinationList) is (0,3) or (3,0)
             && row.Template.Kind is LocalItemKind.Equipment or LocalItemKind.Weapon && row.Count == 1);
         bool ExpiryBlocks(LocalItemAsset item,byte destinationList)
-            =>!(item.Location==3 && destinationList==0) && LocalFixedExpirationPolicy.IsExpired(item,now);
+            =>!(item.Location==3 && destinationList==LocalItemRules.BagLocation(item.Template))
+                && LocalFixedExpirationPolicy.IsExpired(item,now);
         bool stackingIntoLockedTarget=request.Count>0&&source is not null&&!source.Attributes.Locked&&target is not null
             &&LocalItemRules.CanReceiveStack(target,source)&&target.Count<target.Template.StackLimit;
         if(source is not null && (LockBlocks(source) || ExpiryBlocks(source,request.DestinationList)))

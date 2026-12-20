@@ -15,6 +15,8 @@ internal static class InventoryDiscardTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B417 discard protects installed runes in a mixed batch", () => DiscardRune(320));
+        yield return ("110CN B417 discard accepts the last free rune inventory slot", () => DiscardRune(319));
         yield return("Inventory discard independent native18 protobuf request and deletion callback",Wire);
         yield return("110CN title drop matches its same-resource historical box template", BoxTitleDiscard);
         yield return("110CN C26 parses the observed 21 pet artifacts with isolated list range", PetArtifactWire);
@@ -348,5 +350,27 @@ internal static class InventoryDiscardTests
     {
         public LocalItemTemplate? Get(uint id)=>null;
         public LocalInventoryDiscardDefinition? GetDiscard(uint id)=>id==discard.Template?discard:null;
+    }
+
+    private static Task DiscardRune(ushort slot)
+    {
+        var talisman=RuneEquipmentTests.Item() with {Location=3,Slot=34};
+        var first=RuneEquipmentTests.Stone();
+        var second=RuneEquipmentTests.Stone(slot,10605202);
+        var account=RuneEquipmentTests.Account(talisman,first,second);
+        var before=new LocalAssetsSnapshot(account.OwnerGuid,account.Epoch,account.Selected!.Id,account.Selected.Revision,[]);
+        var request=new LocalInventoryDiscardCommand(1,46,0,0,
+            [new(1,first.Slot,first.Template.TemplateId,1),new(1,slot,second.Template.TemplateId,1)]){AllowClient110Lists=true};
+        LocalAssetsRules.Validate(before,account);
+        if(slot>=320)Check.Throws<InvalidDataException>(()=>
+            LocalInventoryDiscardRules.PlanWithCharacter(account,before,request,new Items(),out _));
+        else
+        {
+            var after=LocalInventoryDiscardRules.PlanWithCharacter(account,before,request,new Items(),out var next);
+            Check.True(LocalSpecialAssetsRules.Same(talisman,next.Gameplay.SpecialAssets.Items.Single()));
+            Check.True(after.Items.IsEmpty);
+        }
+        Check.Equal(3,account.Selected!.Gameplay.SpecialAssets.Items.Length);
+        return Task.CompletedTask;
     }
 }

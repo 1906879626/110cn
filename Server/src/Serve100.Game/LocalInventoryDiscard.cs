@@ -103,6 +103,8 @@ public static class LocalInventoryDiscardRules
                 byte loc=(byte)request.List;
                 var special=specialItems.SingleOrDefault(r=>r.Location==loc && r.Slot==line.Slot)
                     ??throw new InvalidDataException("Inventory discard source is absent");
+                if(loc==46&&!LocalRuneAssetsRules.NativeBagSlot(special.Template.Kind,line.Slot))
+                    throw new InvalidDataException("Only runes and talismans in their bag pages may be discarded");
                 if(special.Template.TemplateId!=line.Template)
                     throw new InvalidDataException("Inventory discard source template changed");
                 if(line.Count!=1)

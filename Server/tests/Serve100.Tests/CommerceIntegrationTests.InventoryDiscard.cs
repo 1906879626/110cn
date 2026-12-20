@@ -12,14 +12,24 @@ internal static partial class CommerceIntegrationTests
     {
         string folder=Path.Combine(Program.Work,"discard-tcp");Directory.CreateDirectory(folder);await using var database=await CommerceTestDatabase.CreateAsync();
         await Seed(database);var store=await database.OpenStoreAsync();
-        await using(var owner=Owner(store))
+        await using(var owner=new GameSession(8,new LocalCommerceExecutor(store,CommerceTests.FixtureCatalog(),new Items(),
+            new LocalAssetsExecutor(store,new LocalEntryExecutor(store,new Characters())))))
         {
             await Enter(owner);
             var draft=new LocalSystemMailDraft("Synthetic","Discard","Independent ordinary fixture",0,
                 [new(new Items().Get(10)!,5,new(0,0),new byte[119].ToImmutableArray()),new(new Items().Get(20)!,1,new(123,10),new byte[119].ToImmutableArray())]);
             await Run(owner,new LocalSystemMailCommand("synthetic-discard-fixture",draft,1));
             var claims=Account(owner).Selected!.Gameplay.Mailbox.Mails.Single().Attachments.Select(a=>a.ClaimId).ToImmutableArray();
-            await Run(owner,new LocalMailClaimCommand(980,claims));await owner.SubmitAsync(new LocalExitCommand(0));
+            var reward=await Run(owner,new LocalMailClaimCommand(980,claims));
+            Check.Equal(LocalCommerceStatus.MailClaimed,reward.Result);
+            // Mail prefers quick slots. The independent C18 fixture below targets slot 65.
+            var granted=LocalItemRules.All(reward.Assets!).Single(row=>row.Template.TemplateId==10);
+            Check.True(LocalItemQuickSlots.Slot(granted.Slot));
+            var move=new LocalAssetMove(979,0,granted.Slot,10,0,0,65,0,0,uint.MaxValue,0,0);
+            var moved=(LocalAssetsOutcome)(await owner.SubmitAsync(new LocalAssetsMoveCommand(move))).Outcome!;
+            Check.Equal(LocalAssetsStatus.Moved,moved.Result);
+            Check.True(LocalItemRules.Same(granted with {Slot=65},LocalItemRules.All(moved.Assets!).Single(row=>row.Template.TemplateId==10)));
+            await owner.SubmitAsync(new LocalExitCommand(0));
         }
         await using var fixture=await Fixture.Create(folder,database,items:new InventoryDiscardTests.Items(),fate:new NoFate());
         using var socket=await fixture.Open();await Enter(socket);
