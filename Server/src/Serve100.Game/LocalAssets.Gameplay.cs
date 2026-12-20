@@ -221,6 +221,15 @@ public static partial class LocalAssetsRules
             throw new InvalidDataException("Move source is locked or expired");
         if(target is not null && (!stackingIntoLockedTarget && LockBlocks(target) || Expired(target) && request.SourceList==3))
             throw new InvalidDataException("Move source is locked or expired");
+        bool PermittedWearer(LocalItemTemplate template)
+        {
+            byte job=account.Selected!.Job;
+            if(LocalItemRules.PermitsJob(template,job))return true;
+            // Older mixed-job saves may predate the separate Archer flag.
+            return job==16 && templates?.Get(template.TemplateId) is {ArcherPermitted:true} current
+                && current.TemplateId==template.TemplateId && current.Kind==template.Kind
+                && current.ResourceHash==template.ResourceHash && current.UsableJobs==template.UsableJobs;
+        }
         void Position(LocalItemAsset row,byte list,ushort slot)
         {
             var moved=row with {Location=list,Slot=slot};
@@ -229,10 +238,10 @@ public static partial class LocalAssetsRules
                 || list==3 && (row.Attributes.HasUnidentifiedAmplification
                 || !LocalPremiumRules.AllowsLevel(account,row.Template.MinimumLevel,
                     LocalPremiumRules.Eligible(row.Template),DateTimeOffset.FromUnixTimeSeconds(now),allowPremium)
-                || (account.Selected!.Job<=15?(row.Template.UsableJobs&(1<<account.Selected.Job))==0:row.Template.UsableJobs==0)
-                || row.Template.Kind==LocalItemKind.Weapon && !row.Template.WeaponQualification.Allows(account.Selected.Job,account.Selected.Gameplay.Skills)
+                || !PermittedWearer(row.Template)
+                || row.Template.Kind==LocalItemKind.Weapon && !row.Template.WeaponQualification.Allows(account.Selected!.Job,account.Selected.Gameplay.Skills)
                 || slot==LocalOffhandWeaponRules.Slot&&!LocalOffhandWeaponRules.Allows(account.Selected!,row.Template)
-                || !LocalQuestRewardWeapons.CanEquip(row.Template.TemplateId,account.Selected)))throw new InvalidDataException("Asset does not fit destination category, capacity or wearer");
+                || !LocalQuestRewardWeapons.CanEquip(row.Template.TemplateId,account.Selected!)))throw new InvalidDataException("Asset does not fit destination category, capacity or wearer");
         }
         uint count=request.Count;
         uint acknowledgedCount=count;

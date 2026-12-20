@@ -20,6 +20,8 @@ internal static partial class AssetsTests
     private static readonly Guid Instance=Guid.Parse("11223344-5566-7788-99aa-bbccddeeff00");
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B222 wear archer cannot use a class-only bracelet or stale resource permission", ()=>ArcherWear(false));
+        yield return ("110CN B222 wear archer accepts a confirmed mixed profession bracelet and compatible old save", ()=>ArcherWear(true));
         yield return("110CN wear-bound equipment uses independent trade counter and attach type on C19 and C1421",WearTrade);
         if(Environment.GetEnvironmentVariable("DNF110_PVF_PATH") is {Length:>0} pvf
             &&Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH") is {Length:>0} profile)
@@ -681,5 +683,31 @@ internal static partial class AssetsTests
             }
             Check.Equal(0,Server.ActiveConnections);Check.True(Sessions.All(session=>session.Completion.IsCompleted));
         }
+    }
+
+    private static Task ArcherWear(bool allowed)
+    {
+        var account=Account(null);
+        var character=account.Selected! with {Job=16,Level=110};
+        account=account with {Selected=character,Characters=[character]};
+        var wrist=new LocalItemTemplate(100313226,LocalItemKind.Equipment,9,64,20,1,0,100,2,new string('B',64))
+            {WornSlotIsNative=true,ArcherPermitted=allowed};
+        var row=new LocalItemAsset(Instance,wrist,1,0,9,new(Quality,0),Raw(),[]);
+        var before=new LocalAssetsSnapshot(account.OwnerGuid,account.Epoch,character.Id,character.Revision,[]){Items=[row]};
+        var move=Move(sourceTemplate:wrist.TemplateId,to:20,destinationTemplate:0) with {Client110WearMove=true};
+        if(!allowed)
+        {
+            Check.Throws<InvalidDataException>(()=>LocalAssetsRules.PlanContainerMove(account,before,move));
+            var stale=new WearCatalog(wrist with {ArcherPermitted=true,ResourceHash=new string('C',64)});
+            Check.Throws<InvalidDataException>(()=>LocalAssetsRules.PlanContainerMove(account,before,move,templates:stale));
+        }
+        else
+        {
+            Check.Equal(Instance,LocalAssetsRules.PlanContainerMove(account,before,move).Next.Worn.Single().InstanceId);
+            var legacy=before with {Items=[row with {Template=wrist with {ArcherPermitted=false}}]};
+            var equipped=LocalAssetsRules.PlanContainerMove(account,legacy,move,templates:new WearCatalog(wrist)).Next.Items.Single();
+            Check.True(equipped.Location==3&&equipped.InstanceId==Instance&&!equipped.Template.ArcherPermitted);
+        }
+        return Task.CompletedTask;
     }
 }
