@@ -67,7 +67,7 @@ public static partial class LocalAuctionRules
             ??throw new InvalidDataException("Auction seller character no longer exists");
         Validate(sellerCharacter.Gameplay.Auction,sellerCharacterId);
         var listing=sellerCharacter.Gameplay.Auction.Listings.SingleOrDefault(l=>l.Id==listingId);
-        if(listing is null||listing.Status!=LocalAuctionStatus.Active||listing.ExpiresAt<=now||listing.Subtype!=subtype
+        if(listing is null||listing.Status!=LocalAuctionStatus.Active||listing.CreatedAt>now||listing.ExpiresAt<=now||listing.Subtype!=subtype
             ||listing.ItemId!=expectedItem||quantity==0||quantity>listing.Quantity||expectedPrice!=checked(listing.UnitPrice*quantity)
             ||subtype==1&&quantity!=listing.Quantity)
             throw new InvalidDataException("Auction listing quantity price or lifetime changed");

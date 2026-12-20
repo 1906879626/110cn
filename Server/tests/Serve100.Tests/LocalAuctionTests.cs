@@ -8,6 +8,8 @@ internal static class LocalAuctionTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B330 auction purchase rejects rollback before escrow creation",()=>Run(()=>PurchaseClock(99)));
+        yield return ("110CN B330 auction purchase accepts the listing second",()=>Run(()=>PurchaseClock(100)));
         yield return ("110CN B91 auction unopened stack cannot pay a fee or enter partial escrow",()=>Run(()=>UnopenedListing(false)));
         yield return ("110CN B91 auction validation rejects a whole listing built with another bag capacity",()=>Run(()=>UnopenedListing(true)));
         yield return ("110CN B91 auction expanded slot can list part and retain the seller UID",()=>Run(()=>AllowedListing(153,8,3)));
@@ -178,5 +180,22 @@ internal static class LocalAuctionTests
             var cancelled=LocalAuctionRules.Close(listedSeller.Account,listedSeller.Assets!,listing.ListingId,false,policy,now);
             Check.Equal(item.InstanceId,cancelled.Character.Gameplay.Mailbox.Mails.Single().Attachments.Single().Asset.InstanceId);
         }
+    }
+    private static void PurchaseClock(long now)
+    {
+        var policy=new Policy();
+        var seller=LocalPlayerTradeTests.Participant(1,"seller",10000,LocalPlayerTradeTests.Item(3));
+        var plan=LocalAuctionRules.List(seller.Account,seller.Assets!,new(0,0,121,110,3,50),policy,100);
+        var listed=Listed(seller,plan);
+        var buyer=LocalPlayerTradeTests.Participant(2,"buyer",100);
+        LocalSocialTransferPlan Buy()=>LocalAuctionRules.Purchase(buyer,listed,1,plan.ListingId,1,50,110,0,policy,now);
+        if(now<100)Check.Throws<InvalidDataException>(()=>Buy());
+        else
+        {
+            var sale=Buy();
+            Check.Equal(50L,sale.SenderNext.Assets!.Gold);
+            Check.Equal(now,sale.RecipientNext.Character.Gameplay.Auction.Market.Sales.Single().OccurredAt);
+        }
+        Check.True(listed.Account.Selected!.Gameplay.Mailbox.Mails.IsEmpty);
     }
 }
