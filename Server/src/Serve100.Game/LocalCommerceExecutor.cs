@@ -1164,6 +1164,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
             {
                 foreach(var row in all.Where(r=>r.Location==location && r.Template.Kind==LocalItemKind.Stackable
                     && r.Template.TemplateId==material.TemplateId && !r.Attributes.Locked
+                    && (location!=0||LocalSharedMaterialRules.IsShared(r)||LocalItemQuickSlots.OpenInventory(r,assets))
                     && !LocalFixedExpirationPolicy.IsExpired(r,now)).OrderBy(r=>r.Slot))
                 {
                     uint take=(uint)Math.Min(left,row.Count);if(take>0)debits.Add(new(row.InstanceId,take,row));left-=take;if(left==0)break;

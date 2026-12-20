@@ -46,6 +46,8 @@ internal static partial class NpcPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("110CN B327 npc ordinary material purchase cannot top up from an unopened stack",()=>OrdinaryPayment(0));
+        yield return ("110CN B327 npc ordinary material purchase debits gold and open stacks together",()=>OrdinaryPayment(8));
         yield return ("110CN B326 npc exchange cannot debit an unopened material slot",()=>PaymentSlot(153,0,false));
         yield return ("110CN B326 npc exchange uses an expanded stack",()=>PaymentSlot(153,8,true));
         yield return ("110CN B326 npc exchange still accepts a quick stack",()=>PaymentSlot(3,0,true));
@@ -572,5 +574,38 @@ internal static partial class NpcPurchaseTests
         }
         Check.Equal(4u,before.Items.Single().Count);
         return Task.CompletedTask;
+    }
+    private sealed class MaterialShop(params LocalNpcOffer[] offers):ILocalCommerceCatalog
+    {
+        public LocalNpcOffer ResolveNpc(LocalCharacter character,uint npc,uint shop,uint template)=>offers.Single(o=>o.TemplateId==template);
+        public LocalCashOffer ResolveCash(LocalCharacter character,uint commodity)=>throw new InvalidDataException();
+        public uint SalePrice(uint template)=>1;
+        public IReadOnlyDictionary<uint,uint> DisassemblyRewards(uint template,Random? random=null)=>throw new InvalidDataException();
+        public void RequireNpc(LocalCharacter character,uint npc){}
+    }
+
+    private static async Task OrdinaryPayment(ushort expansion)
+    {
+        await using var f=await QuestCinematicTests.Fixture.Create("ordinary-material-slots");
+        await f.Position(38,0,100,100);
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        var lower=LocalPlayerTradeTests.Item(2);
+        var upper=LocalPlayerTradeTests.Item(3,153);
+        var before=f.Assets with {Gold=50,BagExpansion=expansion,Items=f.Assets.Items.Add(lower).Add(upper)};
+        f.Assets=before;
+        store.Seed(f.Account,before);
+        var catalog=new MaterialShop(new LocalNpcOffer(10,7,false){Materials=[new(110,3)]});
+        var executor=new LocalCommerceExecutor(store,catalog,new CommerceIntegrationTests.Items(),new FoundationExecutor());
+        var effect=await executor.ExecuteAsync(new LocalNpcBuyCommand(2,10,1,1,2),f.Context(),default);
+        using var write=effect.Prepared;
+        if(expansion==0)
+        {
+            Check.True(write is null&&effect.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.Rejected});
+            Check.True(LocalItemRules.SameAssets(before,store.CurrentAssets));
+            return;
+        }
+        Check.True(write is not null&&write.Commit() is null);
+        Check.Equal(43L,store.CurrentAssets.Gold);
+        Check.True(LocalItemRules.Same(upper with {Count=2},store.CurrentAssets.Items.Single(x=>x.Template.TemplateId==110)));
     }
 }
