@@ -315,6 +315,17 @@ public static class Client110GuildManageModule
                 return new("Client110GuildManageRejected", "Character has no guild");
             }
 
+            if (context.NativeRequestIsNew == false && packet.Opcode is
+                Client110GuildManagePackets.ChangeGradeAuthorityOpcode or Client110GuildManagePackets.ChangeGradeNameOpcode
+                or Client110GuildManagePackets.MemberNamingOpcode or Client110GuildManagePackets.ChangeMarkOpcode
+                or Client110GuildManagePackets.ChangeGuildNameOpcode or Client110GuildManagePackets.RecommendChannelOpcode
+                or Client110GuildManagePackets.FlagAuraOpcode)
+            {
+                if (packet.Opcode != Client110GuildManagePackets.FlagAuraOpcode)
+                    await SendAckAsync(context, packet, Client110GuildManagePackets.Rejected(0), token);
+                return new("Client110GuildManageRejected", "stale_request");
+            }
+
             LocalGuildSnapshot? coreGuild = await TryReadCoreGuildAsync(guilds, account, membership.Id, token);
 
             if (guilds is not null)

@@ -84,6 +84,8 @@ internal static class LocalGuildTests
         yield return("110CN B252 guild existing ranking entry appears once",()=>DetachedRanking(true));
         yield return("110CN B253 guild attendance history reports only the room left under both caps",()=>AttendanceCredit(7));
         yield return("110CN B253 guild attendance with room reports the full award",()=>AttendanceCredit(100));
+        yield return("110CN B254 guild late officer request cannot restore superseded permissions",()=>PermissionReplay(false));
+        yield return("110CN B254 guild new officer request may change the same grade again",()=>PermissionReplay(true));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -639,6 +641,18 @@ internal static class LocalGuildTests
         Check.Equal((int)Math.Min(50u, room), row.DeltaPoints);
         Check.Equal(funds + (uint)row.DeltaFunds, guild.PublicFunds);
         Check.Equal(coins + (uint)row.DeltaPoints, guild.Members[2].GuildCoin);
+    }
+
+    private static async Task PermissionReplay(bool fresh)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        await Manage(player, player.Guild, 740, [3, 4, 0, 0, 0]);
+        player.Context = player.Context with { NativeRequestIsNew = fresh };
+        await Manage(player, player.Guild, 740, [3, 2, 0, 0, 0]);
+        Check.Equal(fresh ? 2u : 4u, player.Store.Read(7, GuildNow, rec => rec.GradePermissions[3]));
+        await Manage(player, player.Guild, 738, []);
+        Check.Equal((byte)1, player.Frames.Last().Body[0]);
     }
 
     private static Task Registration()
