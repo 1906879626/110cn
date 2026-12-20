@@ -1145,9 +1145,11 @@ public static partial class LocalClient110GrowthRules
 
             if (cmd.IsLevelReroll)
             {
-                // C2054 词条等级重随：在 [Lv.50..Lv.75] 间抽取不低于当前经验的新等级（若已 >= Lv.75 则至少 +1 级至上限）
+                // C2054 等级重随上限为 80，75 级起至少提升一级。
                 int currentLv = catalog.LevelForExp(currentOpt.OptionExp);
-                int minLv = Math.Clamp(Math.Max(50, currentLv), 1, 75);
+                if (currentLv >= 80 || currentOpt.OptionExp >= catalog.MaxExp())
+                    throw new InvalidDataException("Equipment reached the level reroll limit");
+                int minLv = currentLv >= 75 ? currentLv + 1 : Math.Max(50, currentLv);
                 int rolledLv = minLv + (int)((uint)seed % (uint)(80 - minLv + 1));
                 ulong rolledExp = Math.Max(currentOpt.OptionExp, catalog.ExpForLevel(rolledLv));
                 nextOpt = currentOpt with { OptionExp = rolledExp };

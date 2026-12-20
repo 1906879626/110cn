@@ -20,6 +20,9 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B315 level reroll cannot charge for level 75 twice", () => LevelRollLimit(75));
+        yield return ("110CN B315 capped option level retains crystal", () => LevelRollLimit(80));
+        yield return ("110CN B315 last legal reroll reaches 80", () => LevelRollLimit(79));
         yield return ("110CN B314 one click equip records first-wear binding on each eligible item", () => OneClickBinding(true));
         yield return ("110CN B314 one click equip leaves unrestricted gear unbound", () => OneClickBinding(false));
         yield return ("110CN B313 max growth equipment keeps its material and ticket", () => GrowthAtCap(0));
@@ -5323,6 +5326,23 @@ public static class Client110ItemsAndGrowthTests
         {
             if (binds) Check.True(row.Attributes.TradeState is { BoundByWear: true, Completed: 1, Limit: 1 });
             else Check.True(row.Attributes.TradeState is null);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task LevelRollLimit(int level)
+    {
+        var catalog = new StubGrowthCatalog();
+        var target = MakeEquipment(0, 9, 10510001, 14, 105, new(catalog.ExpForLevel(level), 1001, 1002, 1003, 1004));
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [target, MakeStackable(65, 3600003, 2)]);
+        var request = new LocalClient110OptionLotteryCommand(1, 0, 9, 10510001, 0, IsLevelReroll: true);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, request, catalog, 1_750_000_000, level == 79 ? 5 : 0);
+        if (level == 80) Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var rows = LocalItemRules.All(Plan().Assets);
+            Check.Equal(catalog.ExpForLevel(level + 1), rows.Single(row => row.Slot == 9).Attributes.Epic110Options!.OptionExp);
+            Check.Equal(1u, rows.Single(row => row.Slot == 65).Count);
         }
         return Task.CompletedTask;
     }
