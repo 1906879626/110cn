@@ -94,6 +94,8 @@ internal static class LocalGuildTests
         yield return("110CN B257 guild cancel accepts the station that started the craft",()=>StationCancel(true));
         yield return("110CN B258 guild hall refresh with another guild snapshot withholds member data",()=>RefreshHall(false));
         yield return("110CN B258 guild hall refresh with a current roster sends member data",()=>RefreshHall(true));
+        yield return("110CN B259 guild a role switch during contribution lookup prevents stale rewards",()=>ClearCredit(true));
+        yield return("110CN B259 guild a stable selection earns the contribution and coins",()=>ClearCredit(false));
         foreach(var test in LocalGuildProgressPacketTests.Cases())yield return test;
         yield return("Native100 guild verified entry routes exist without obsolete90 search opcodes",Registration);
         yield return("Native100 guild request exact widths names and complete info member boundaries",Wire);
@@ -722,6 +724,17 @@ internal static class LocalGuildTests
         var popup = Client110GuildHallModule.WrapHallPopup(inner, player.Store, store);
         await popup.HandleAsync(LocalGuildGrowthHostTests.Packet(1761, 6, []), player.Context, default);
         Check.Equal(current, player.Frames.Any(f => f.Opcode == 1821));
+    }
+
+    private static async Task ClearCredit(bool switched)
+    {
+        await using var player = new GuildClient();
+        await player.Select();
+        await Client110GuildHallModule.AwardDungeonClearAsync(
+            player.Context, player.Store, SwitchingRoster(player, switched), 8500, 9, default, GuildNow);
+        Check.Equal(switched ? 0u : 5000u, player.Store.Read(7, GuildNow, rec => rec.WeeklyContribution));
+        Check.Equal(switched ? 0u : 30u, player.Store.Read(7, GuildNow, rec => rec.Members.GetValueOrDefault((ushort)2)?.GuildCoin ?? 0));
+        Check.Equal(!switched, player.Frames.Any(f => f.Opcode == 70));
     }
 
     private static Task Registration()

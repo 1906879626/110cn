@@ -130,7 +130,8 @@ internal static class Client110GuildRuntimeBridge
 
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
-            var beforeRun = context.Session.Snapshot.Get<LocalDungeonState>();
+            var initial = context.Session.Snapshot;
+            var beforeRun = initial.Get<LocalDungeonState>();
             Guid runId = beforeRun?.RunId ?? Guid.Empty;
             uint dungeonId = beforeRun?.Definition?.Id ?? 0u;
 
@@ -143,7 +144,7 @@ internal static class Client110GuildRuntimeBridge
                 || result.Outcome.Contains("Ignored", StringComparison.OrdinalIgnoreCase))
                 return result;
 
-            if (context.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected?.Gameplay.Guild is null)
+            if (initial.Get<LocalAccountSnapshot>()?.Selected?.Gameplay.Guild is null || !SameMember(initial, context.Session))
                 return result;
 
             bool firstForRun;

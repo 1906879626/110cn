@@ -151,10 +151,15 @@ public static class Client110GuildHallModule
         if (!context.Client110Bridge)
             return;
 
+        var initial = context.Session.Snapshot;
         if (!TryCaptureActorWithGuild(context, out var account, out var actor, out var membership))
             return;
 
         LocalGuildSnapshot? coreGuild = await TryReadCoreGuildAsync(guilds, account, token);
+        if (!Client110GuildRuntimeBridge.SameMember(initial, context.Session)
+            || guilds is not null && (coreGuild is null || coreGuild.Id != membership.Id
+                || !coreGuild.Members.Any(m => m.Id == actor.Id)))
+            return;
         byte grade = ResolveMemberGrade(coreGuild, actor.Id, membership.Grade);
         DateTimeOffset ts = now ?? DateTimeOffset.UtcNow;
         long unix = ts.ToUnixTimeSeconds();
