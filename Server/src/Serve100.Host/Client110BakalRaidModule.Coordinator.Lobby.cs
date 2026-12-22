@@ -2266,6 +2266,8 @@ public static partial class Client110BakalRaidModule
         public async ValueTask<RouteResult> HandleSymbolAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
             var req = Client110BakalRaidPackets.ReadSymbol(packet.Body);
+            if (req.KeyRaw == SymbolHardOpening)
+                return new("Client110BakalSymbolIgnored", "Palace opening is server controlled");
             byte[]? n570 = null;
             byte[]? dmgN2294 = null;
             bool isPartyDamageSymbol = false;

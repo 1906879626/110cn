@@ -280,6 +280,9 @@ public static class LocalInventorySortRules
         if(positions.IsDefaultOrEmpty)return before;
 
         int count=positions.Length;
+        if(command.List==LocalWeiyangAssetRules.OddInventory
+            &&(command.Category is not (20 or 21)||count>LocalWeiyangAssetRules.OddSlotCount))
+            throw new InvalidDataException("Invalid odd inventory sort category or size");
         ValidatePermutation(positions);
         ushort maxSlotExclusive=command.List switch
         {
@@ -302,7 +305,10 @@ public static class LocalInventorySortRules
             r=>r.InstanceId,
             r=>!r.Attributes.Locked&&(command.List!=0||r.Slot>=9&&LocalItemQuickSlots.OpenInventory(r,before))
                 &&(!IsBagSortLockContainer(command.List)||r.Raw119[Client110BagSortLockOffset]==0),
-            slot=>slot<count&&slot<maxSlotExclusive,
+            slot=>slot<count&&slot<maxSlotExclusive
+                &&(command.List!=LocalWeiyangAssetRules.OddInventory
+                    ||(command.Category==20?slot<=LocalWeiyangAssetRules.RealBagLast
+                        :slot is >=LocalWeiyangAssetRules.VirtualBagFirst and <=LocalWeiyangAssetRules.VirtualBagLast)),
             (item,targetSlot)=>command.List!=0||(targetSlot>=item.Template.FirstBagSlot&&targetSlot<=LocalItemRules.BagLastSlot(item,before)),
             positions,
             bySlot);

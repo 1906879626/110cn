@@ -3,16 +3,21 @@ using System.Text.Json;
 
 namespace Serve100.Game;
 
-public sealed record LocalInventoryExpiryCommand : SessionCommand;
+public sealed record LocalInventoryExpiryCommand : SessionCommand
+{
+    public bool ValorTracesOnly { get; init; }
+}
 
 public static class LocalInventoryExpiryRules
 {
-    private static bool EligibleLocation(LocalItemAsset row)=>row.Location is 0 or 2 or 3 or 12 or LocalItemRules.ExtendedPersonalCargoLocation;
+    private static bool InScope(LocalItemAsset row,bool valorTracesOnly)
+        => row.Location is (0 or 2 or 3 or 12 or LocalItemRules.ExtendedPersonalCargoLocation)
+            && (!valorTracesOnly || LocalValorTraceTrade.IsWeeklyTrace(row.Template));
 
-    public static bool HasRetirableExpired(LocalAssetsSnapshot before,DateTimeOffset now)
+    public static bool HasRetirableExpired(LocalAssetsSnapshot before,DateTimeOffset now,bool valorTracesOnly=false)
     {
         long nowSeconds=now.ToUnixTimeSeconds();
-        return LocalItemRules.All(before).Any(row=>EligibleLocation(row)
+        return LocalItemRules.All(before).Any(row=>InScope(row,valorTracesOnly)
             && LocalFixedExpirationPolicy.EffectiveExpiry(row) is {} end && end>0 && end<=nowSeconds
             && (row.Attributes.CompoundEmblemDeadline
                 || row.Template.RentalWeapon
@@ -23,7 +28,7 @@ public static class LocalInventoryExpiryRules
     }
     // Retirement uses the original instance deadline and a matching prepared resource.
     public static LocalAssetsSnapshot Plan(LocalAccountSnapshot account,LocalAssetsSnapshot before,
-        ILocalItemTemplates templates,DateTimeOffset now,ILocalWeaponRentalCatalog? rentals=null)
+        ILocalItemTemplates templates,DateTimeOffset now,ILocalWeaponRentalCatalog? rentals=null,bool valorTracesOnly=false)
     {
         LocalAssetsRules.Validate(before,account);
         HashSet<Guid>? received=null;
@@ -38,7 +43,7 @@ public static class LocalInventoryExpiryRules
                 .SelectMany(r=>r.Destinations).Select(d=>d.InstanceId).ToHashSet();
             return received.Contains(row.InstanceId);
         }
-        var expired=LocalItemRules.All(before).Where(row=>EligibleLocation(row)
+        var expired=LocalItemRules.All(before).Where(row=>InScope(row,valorTracesOnly)
             && LocalFixedExpirationPolicy.EffectiveExpiry(row) is {} end && end>0 && end<=now.ToUnixTimeSeconds() && Retire(row,end)
             && ((row.Template.RentalWeapon?rentals?.Template(row.Template.TemplateId):null)??templates.Get(row.Template.TemplateId)) is {} prepared
             && LocalFatigueItemRules.SameSource(row.Template,row.Attributes.CompoundEmblemDeadline?prepared with {PvfGiftItem=row.Template.PvfGiftItem}:prepared,
