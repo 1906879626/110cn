@@ -21,8 +21,8 @@ public sealed class TcpServer : IAsyncDisposable
     private readonly CloudTunnelAdmission? _cloudAdmission;
 #if !CLIENT110_ONLY
     private readonly CloudDirectAdmission? _cloudDirectAdmission;
-    private LocalAdventureDirectory? AdventureDirectory {get;}
 #endif
+    private LocalAdventureDirectory? AdventureDirectory {get;}
     private readonly Client110DirectAdmission? _client110DirectAdmission;
     private readonly bool _ownsPlayers;
     public LocalPlayerConnections Players {get;}
@@ -183,10 +183,10 @@ public sealed class TcpServer : IAsyncDisposable
             ||(cloudDirectAdmission is not null&&options.Client110BridgeEnabled))
             throw new InvalidOperationException("Direct cloud listeners require exclusive matching admission and explicit direct configuration");
         _cloudDirectAdmission=cloudDirectAdmission;
-        AdventureDirectory=adventureDirectory;
         _evildomWar=evildomWar;
         _evildomChallenge=evildomChallenge;
 #endif
+        AdventureDirectory=adventureDirectory;
         _client110DirectAdmission=client110DirectAdmission;
         _ownsPlayers=playerConnections is null;Players=playerConnections??new(options.MaximumConnections);
         if(Players.MaximumConnections!=options.MaximumConnections)
@@ -1174,10 +1174,8 @@ public sealed class TcpServer : IAsyncDisposable
                                     ||priorAdventure.Adventure.CapsuleCharge!=afterAdventure.Adventure.CapsuleCharge)
                                     await LocalAdventureEconomyModule.SendProgressAsync(context,afterAdventure,packet.Sequence,_closed.Token);
                             }
-#if !CLIENT110_ONLY
-                            if(!_server._options.Client110BridgeEnabled&&_server.AdventureDirectory is {} challenges)
+                            if(_server.AdventureDirectory is {} challenges)
                                 await LocalAdventureModule.SendChallengeLevelChangesAsync(context,priorAdventure,afterAdventure,challenges,packet.Sequence,_closed.Token);
-#endif
                         }
                         _appearance.CheckScene(context);
                         if(!pickupBatch)await Trace(raw,result.Outcome,result.Detail,payload:payload);
