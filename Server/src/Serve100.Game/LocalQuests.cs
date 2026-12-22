@@ -13,6 +13,11 @@ public sealed record LocalQuestDungeonEvent(string Key,int Dungeon,LocalQuestDun
 {
     // The accepted combat owner supplies the frozen spawn type, never C33.
     public byte MonsterType {get;init;}
+    public short DuskyOperation {get;init;}
+
+    internal static LocalQuestDungeonEvent Cleared(LocalDungeonState run,uint mapId)
+        =>new($"dungeon-clear:{run.RunId:N}",checked((int)run.Definition!.Id),LocalQuestDungeonEventKind.DungeonCleared,
+            MapId:mapId,Difficulty:run.Definition.Difficulty) { DuskyOperation=run.DuskyOperation };
 }
 public sealed record LocalQuestTarget(int Job,int Grow,int Awakening)
 {public bool Matches(LocalCharacter c)=> (Job<0||Job==c.Job)&&(Grow<0||Grow==(c.Gameplay.Progression.GrowType&15))&&(Awakening<0||Awakening==(c.Gameplay.Progression.GrowType>>4));}
@@ -308,10 +313,6 @@ public static partial class LocalQuestsRules
             _=>false
         };
     }
-    // Operation rows carry an operation identifier between the legion and its count (Q22544: 103,17,1).
-    private static uint LegionCount(LocalQuestDefinition q)
-        =>q.Data.Length<2?1u:(uint)Math.Clamp(q.ObjectiveType=="legion operation clear"?q.Data[^1]:q.Data[1],1,511);
-
     internal static LocalActiveQuest InitialActive(LocalQuestDefinition q,DateTimeOffset? acceptedAt=null)
     {
         ImmutableArray<uint> remaining=q.Kind==LocalQuestKind.RaidPhaseClear?(q.Id==8746?[2u,2u]:[1u])
@@ -321,7 +322,7 @@ public static partial class LocalQuestsRules
             :q.Kind==LocalQuestKind.ClearDungeonIndex
                 ?(q.Client110Verified&&q.Subtype==2?[1u]:q.Data.Length>=2&&q.Data[1]>1?[checked((uint)Math.Min(q.Data[1],511))]:[1u])
             :q.Kind==LocalQuestKind.LegionContentClear
-                ?[LegionCount(q)]
+                ?[LegionRequiredCount(q)]
             :[checked((uint)(q.Kind==LocalQuestKind.ClearCondition&&q.Subtype is 6 or 11&&q.Data.Length==3&&q.Data[2] is >1 and <=511?q.Data[2]:1))];
         var receipts=q.Kind==LocalQuestKind.DuelTraining?ImmutableHashSet.Create("duel-accept:"+Guid.NewGuid().ToString("N"))
             :q.Kind==LocalQuestKind.ExpertTutorial?ImmutableHashSet.Create("expert-accept:"+Guid.NewGuid().ToString("N")):ImmutableHashSet<string>.Empty;
@@ -341,7 +342,6 @@ public static partial class LocalQuestsRules
     public static uint Remaining(LocalCharacter c,LocalAssetsSnapshot assets,LocalQuestDefinition q,ILocalQuestCatalog catalog,bool inDungeon=false)
     {
         if(!c.Gameplay.Quests.Active.TryGetValue(q.Id,out var active))throw new InvalidDataException("Quest is not active");ValidateActive(q,active);
-        if(q.Kind==LocalQuestKind.LegionContentClear)return Math.Min(active.Remaining[0],LegionCount(q));
         if(q.Kind is LocalQuestKind.HuntEnemy or LocalQuestKind.HuntMonster or LocalQuestKind.DuelTraining or LocalQuestKind.RaidPhaseClear)
         {uint packed=0;for(int i=0;i<active.Remaining.Length;i++)packed|=active.Remaining[i]<<(9*i);return packed;}
         if(q.Kind==LocalQuestKind.UseItemAndMeetNpc)return active.Remaining[0]|(active.NpcMet||LocalCommunicatorRules.Client110UseOnly(q)?0u:1u<<9);
@@ -390,6 +390,8 @@ public static partial class LocalQuestsRules
             // guide objectives read the character's saved facts on every projection.
             if(satisfied||ReadsCharacterProgress(q))return satisfied?0u:1u;
         }
+        // Old operation quests stored the operation id as the count when the required count was one.
+        if(q.Kind==LocalQuestKind.LegionContentClear)return Math.Min(active.Remaining[0],LegionRequiredCount(q));
         return active.Remaining[0];
     }
     // NPC dialogue and the narrowly supported native movie-end callback are
@@ -546,6 +548,17 @@ public static partial class LocalQuestsRules
     public static bool IsDungeonObjective(LocalQuestDefinition q)=>q.Kind is LocalQuestKind.ClearMap
         or LocalQuestKind.HuntEnemy or LocalQuestKind.HuntMonster or LocalQuestKind.ClearCondition
         or LocalQuestKind.ClearDungeonIndex or LocalQuestKind.LegionContentClear;
+    private static uint LegionRequiredCount(LocalQuestDefinition quest)
+        =>quest.Data.Length<2?1u:(uint)Math.Clamp(quest.ObjectiveType=="legion operation clear"?quest.Data[^1]:quest.Data[1],1,511);
+
+    private static bool MatchesLegionClear(LocalQuestDefinition quest,LocalQuestDungeonEvent evidence)
+    {
+        // 幽暗岛因果毁灭之力 [103, 17, 1]：作战卡 17 只对应最终关，不计前两关或普通拉尔戈。
+        if(quest.ObjectiveType=="legion operation clear" && quest.Data is [103, 17, _])
+            return evidence.Dungeon==100003433 && evidence.DuskyOperation==17;
+        return !quest.Data.IsEmpty && MatchesClient110LegionDungeon(quest.Data[0],evidence.Dungeon);
+    }
+
     internal static bool MatchesClient110LegionDungeon(int legionId,int dungeonId)=>legionId switch
     {
         0=>dungeonId is 100002985 or 100002986 or 100002987 or 100002988 or 100003223,
@@ -595,7 +608,9 @@ public static partial class LocalQuestsRules
                         if(row/5>=active.Remaining.Length||active.Remaining[row/5]==0)continue;
                         int dungeon=quest.Data[row],code=quest.Data[row+2],kind=quest.Data[row+3];
                         if(dungeon!=-1&&dungeon!=definition.Id||quest.Data[row+1]>definition.Difficulty)continue;
-                        if(kind==3?room.PassiveObjectCodes.Contains((uint)code):room.Monsters.Any(monster=>monster.Code==(uint)code))return true;
+                        if(kind==3
+                            ?code>0&&room.PassiveObjectCodes.Contains((uint)code)
+                            :room.Monsters.Any(monster=>MatchesHuntRoomTarget(quest,code,kind,monster)))return true;
                     }
                     break;
                 case LocalQuestKind.HuntMonster:
@@ -608,7 +623,7 @@ public static partial class LocalQuestsRules
                         if(regional?(!quest.DestinationDungeons.IsEmpty&&!quest.DestinationDungeons.Any(id=>id==definition.Id))
                             :dungeon!=-1&&dungeon!=definition.Id)continue;
                         int minimum=quest.Data[row+(regional?2:1)],code=quest.Data[row+(regional?3:2)];
-                        if(minimum<=definition.Difficulty&&room.Monsters.Any(monster=>monster.Code==(uint)code))return true;
+                        if(minimum<=definition.Difficulty&&room.Monsters.Any(monster=>MatchesHuntRoomTarget(quest,code,1,monster)))return true;
                     }
                     break;
                 case LocalQuestKind.ClearMap:
@@ -837,8 +852,10 @@ public static partial class LocalQuestsRules
     {
         if(run.Definition is not {} definition||room.Monsters.IsDefaultOrEmpty)return false;
         ushort first=LocalDungeonNavigation.ActorBase(run with {Room=room});
-        bool Alive(uint code)=>room.Monsters.Select((monster,index)=>(monster,index)).Any(row=>row.monster.Code==code
-            &&!run.DeadActors.Contains(checked((ushort)(first+row.index))));
+        bool AliveMatch(LocalQuestDefinition quest,int targetCode,int targetKind)
+            =>room.Monsters.Select((monster,index)=>(monster,index)).Any(row=>
+                MatchesHuntRoomTarget(quest,targetCode,targetKind,row.monster)
+                &&!run.DeadActors.Contains(checked((ushort)(first+row.index))));
         foreach(var (id,active) in c.Gameplay.Quests.Active)
         {
             if(quests.Get(id) is not {} quest||active.Remaining.IsDefault||LocalDailyHuntQuestRules.Supported(quest)
@@ -848,7 +865,7 @@ public static partial class LocalQuestsRules
                 for(int row=0;row<quest.Data.Length/4&&row<active.Remaining.Length;row++)
                     if(active.Remaining[row]>0&&(quest.Data[row*4]==-1||quest.Data[row*4]==definition.Id)
                         &&(quest.Data[row*4+1]==-1||quest.Data[row*4+1]==definition.Difficulty)
-                        &&Alive(checked((uint)quest.Data[row*4+2])))return true;
+                        &&AliveMatch(quest,quest.Data[row*4+2],1))return true;
             }
             else if(quest.Kind==LocalQuestKind.HuntEnemy&&quest.Client110Verified)
             {
@@ -856,7 +873,7 @@ public static partial class LocalQuestsRules
                     if(active.Remaining[row]>0&&quest.Data[row*5+3]==1
                         &&(quest.Data[row*5]==-1||quest.Data[row*5]==definition.Id)
                         &&(quest.Data[row*5+1]==-1||quest.Data[row*5+1]==definition.Difficulty)
-                        &&Alive(checked((uint)quest.Data[row*5+2])))return true;
+                        &&AliveMatch(quest,quest.Data[row*5+2],1))return true;
             }
         }
         return false;
@@ -874,7 +891,7 @@ public static partial class LocalQuestsRules
                 for(int row=0;row<quest.Data.Length/4&&row<active.Remaining.Length;row++)
                     if(active.Remaining[row]>0&&(quest.Data[row*4]==-1||quest.Data[row*4]==definition.Id)
                         &&(quest.Data[row*4+1]==-1||quest.Data[row*4+1]==definition.Difficulty)
-                        &&quest.Data[row*4+2]==(int)code)return true;
+                        &&MatchesHuntKillCode(quest,quest.Data[row*4+2],1,code))return true;
             }
             else if(quest.Kind==LocalQuestKind.HuntEnemy&&quest.Client110Verified)
             {
@@ -882,7 +899,7 @@ public static partial class LocalQuestsRules
                     if(active.Remaining[row]>0&&quest.Data[row*5+3]==1
                         &&(quest.Data[row*5]==-1||quest.Data[row*5]==definition.Id)
                         &&(quest.Data[row*5+1]==-1||quest.Data[row*5+1]==definition.Difficulty)
-                        &&quest.Data[row*5+2]==(int)code)return true;
+                        &&MatchesHuntKillCode(quest,quest.Data[row*5+2],1,code))return true;
             }
         }
         return false;
@@ -901,8 +918,8 @@ public static partial class LocalQuestsRules
                 {
                     if(active.Remaining[row]<=0||(quest.Data[row*4]!=-1&&quest.Data[row*4]!=definition.Id))continue;
                     if(quest.Data[row*4+1]!=-1&&quest.Data[row*4+1]!=definition.Difficulty)continue;
-                    uint target=checked((uint)quest.Data[row*4+2]);
-                    if(target!=code||!room.Monsters.Any(m=>m.Code==target))continue;
+                    int target=quest.Data[row*4+2];
+                    if(!MatchesHuntKillCode(quest,target,1,code)||!room.Monsters.Any(m=>MatchesHuntRoomTarget(quest,target,1,m)))continue;
                     if(active.Remaining[row]>1)continue;
                     matched=true;
                 }
@@ -913,8 +930,8 @@ public static partial class LocalQuestsRules
                 {
                     if(active.Remaining[row]<=0||quest.Data[row*5+3]!=1||(quest.Data[row*5]!=-1&&quest.Data[row*5]!=definition.Id))continue;
                     if(quest.Data[row*5+1]!=-1&&quest.Data[row*5+1]!=definition.Difficulty)continue;
-                    uint target=checked((uint)quest.Data[row*5+2]);
-                    if(target!=code||!room.Monsters.Any(m=>m.Code==target))continue;
+                    int target=quest.Data[row*5+2];
+                    if(!MatchesHuntKillCode(quest,target,1,code)||!room.Monsters.Any(m=>MatchesHuntRoomTarget(quest,target,1,m)))continue;
                     if(active.Remaining[row]>1)continue;
                     matched=true;
                 }
@@ -1204,7 +1221,7 @@ public static partial class LocalQuestsRules
             throw new InvalidDataException("Dungeon hunt callback does not name the first current task target");
         ValidateActive(q,active);
         if(active.Remaining[target]!=0)throw new InvalidDataException("Passive hunt target is not complete");
-        uint code=checked((uint)q.Data[at+2]);
+        int targetCode=q.Data[at+2];
         if(q.Data[at+3]==1)
         {
             // 普通目标：进度必须已由击杀owner提交；这里只核对当前run确有该spawn的
@@ -1214,7 +1231,7 @@ public static partial class LocalQuestsRules
                 ushort first=LocalDungeonNavigation.ActorBase(run with {Room=room});
                 for(int i=0;i<room.Monsters.Length;i++)
                 {
-                    if(room.Monsters[i].Code!=code)continue;
+                    if(!MatchesHuntRoomTarget(q,targetCode,1,room.Monsters[i]))continue;
                     ushort actor=checked((ushort)(first+i));
                     if(!run.DeadActors.Contains(actor))continue;
                     LocalDungeonCombatRules.ReadCommittedDeath(account,assets,run,room,actor);
@@ -1223,6 +1240,8 @@ public static partial class LocalQuestsRules
             }
             throw new InvalidDataException("Dungeon hunt confirmation has no committed current-run spawn death");
         }
+        if(targetCode<=0)throw new InvalidDataException("Dungeon hunt confirmation has no committed current-run spawn death");
+        uint code=checked((uint)targetCode);
         foreach(var room in LocalDungeonNavigation.OrderedRooms(definition).Where(room=>room.PassiveObjectCodes.Contains(code)))
         {
             string key=LocalDungeonCombatRules.PassiveKey(run,room,code);
@@ -1415,6 +1434,13 @@ public static partial class LocalQuestsRules
         }
         return false;
     }
+    static int HuntSpawnKind(LocalDungeonMonster monster)=>monster.AiScriptIndex is null?1:2;
+    static bool MatchesHuntKillCode(LocalQuestDefinition quest,int targetCode,int targetKind,uint monsterCode,int monsterKind=1,byte monsterType=0)
+        =>monsterCode>0&&monsterCode<=int.MaxValue
+            &&MatchesHuntCodeAndKind(quest,targetCode,targetKind,
+                new("",1,LocalQuestDungeonEventKind.MonsterKilled,(int)monsterCode,monsterKind){MonsterType=monsterType});
+    static bool MatchesHuntRoomTarget(LocalQuestDefinition quest,int targetCode,int targetKind,LocalDungeonMonster monster)
+        =>MatchesHuntKillCode(quest,targetCode,targetKind,monster.Code,HuntSpawnKind(monster),monster.Type);
     private static bool MatchesHuntCodeAndKind(LocalQuestDefinition q,int targetCode,int targetKind,LocalQuestDungeonEvent evidence)
     {
         if(targetCode>0)return targetCode==evidence.MonsterCode&&(targetKind==evidence.MonsterKind||q.Client110Verified&&targetKind==10&&evidence.MonsterKind==1);
@@ -1483,8 +1509,8 @@ public static partial class LocalQuestsRules
             {next[0]--;changed=true;}
             else if(q.Kind==LocalQuestKind.ClearDungeonIndex&&evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared&&MatchesClearDungeonIndex(q,evidence.Dungeon)&&next[0]>0)
             {next[0]--;changed=true;}
-            else if(q.Kind==LocalQuestKind.LegionContentClear&&evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared&&!q.Data.IsEmpty&&MatchesClient110LegionDungeon(q.Data[0],evidence.Dungeon)&&next[0]>0)
-            {next[0]=Math.Min(next[0],LegionCount(q))-1;changed=true;}
+            else if(q.Kind==LocalQuestKind.LegionContentClear&&evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared&&MatchesLegionClear(q,evidence)&&next[0]>0)
+            {next[0]=Math.Min(next[0],LegionRequiredCount(q))-1;changed=true;}
             else if(q.Client110Verified&&q.Kind==LocalQuestKind.RaidPhaseClear&&q.Id!=8746&&evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared&&next[0]>0)
             {next[0]--;changed=true;}
             if(changed)c=Set(c,q.Id,active with {Remaining=next.ToImmutableArray(),Receipts=active.Receipts.Add(evidence.Key)});
