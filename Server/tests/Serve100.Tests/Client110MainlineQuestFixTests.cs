@@ -1407,8 +1407,11 @@ public static class Client110MainlineQuestFixTests
             c = c with { Gameplay = c.Gameplay with { Quests = state with { Active = state.Active.SetItem(q.Id,old) } } };
             Check.Equal(1u, LocalQuestsRules.Remaining(c, f.Bag, q, catalog));
         }
-        LocalCharacter Clear(LocalCharacter actor) => LocalQuestsRules.AdvanceDungeon(actor, f.Bag,
-            new("legion-final", 100003431, LocalQuestDungeonEventKind.DungeonCleared, Difficulty: 0), catalog);
+        var final = new LocalQuestDungeonEvent("legion-final", 100003433, LocalQuestDungeonEventKind.DungeonCleared)
+            { DuskyOperation = 17 };
+        foreach (var other in new[] { final with { Dungeon = 100003431 }, final with { DuskyOperation = 0 } })
+            Check.True(ReferenceEquals(c, LocalQuestsRules.AdvanceDungeon(c, f.Bag, other, catalog)));
+        LocalCharacter Clear(LocalCharacter actor) => LocalQuestsRules.AdvanceDungeon(actor, f.Bag, final, catalog);
         Check.Equal(count - 1, LocalQuestsRules.Remaining(Clear(Clear(c)), f.Bag, q, catalog));
         return Task.CompletedTask;
     }
